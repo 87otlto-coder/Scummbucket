@@ -65,8 +65,10 @@ def _read_frame(path, row):
     from PIL import Image
 
     path = Path(path)
+    if path.is_symlink() or not path.is_file():
+        raise ValueError("Room 7 frame must be a regular file: " + path.name)
     raw = path.read_bytes()
-    if (raw[0:8] != b"\x89PNG\r\n\x1a\n" or raw[12:16] != b"IHDR"
+    if (len(raw) < 26 or raw[0:8] != b"\x89PNG\r\n\x1a\n" or raw[12:16] != b"IHDR"
             or raw[24] != 8 or raw[25] != 3 or digest(raw) != row.get("png_sha256")):
         raise ValueError("Room 7 PNG format or source hash mismatch: " + path.name)
     with Image.open(BytesIO(raw)) as image:
@@ -119,6 +121,11 @@ def build_room7_segment_package(
     selected = source_frames[start_index:start_index + count]
     if len(selected) != count:
         raise ValueError("Incomplete selected frame range")
+    selection_ends_segment = start_index + count == len(source_frames)
+    if final_hold_ms is not None and not selection_ends_segment:
+        raise ValueError("final-hold-ms is only valid when the selection includes the segment's last captured frame")
+    if selection_ends_segment and final_hold_ms is None:
+        raise ValueError("The selected range ends at the last captured frame; supply --final-hold-ms explicitly")
 
     rows = []
     for offset, row in enumerate(selected):
@@ -193,7 +200,9 @@ def build_room7_segment_package(
             "durationSource": duration_source, "payload": payload_path,
         })
 
-    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", asset_id or "") or ".." in asset_id:
+    if asset_id is None:
+        asset_id = f"room7-segment-{segment_number}-frames-{start_frame}-{start_frame + count - 1}"
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", asset_id) or ".." in asset_id:
         raise ValueError("asset-id must be 1-128 safe ASCII characters")
     archive_evidence = {key: ROOM7_ARCHIVES[key] for key in sorted(ROOM7_ARCHIVES)}
     provenance = {
@@ -211,6 +220,7 @@ def build_room7_segment_package(
         "selectedLastFrame": start_frame + count - 1,
         "sourceGapPolicy": "segments remain separate; no missing ticks interpolated",
         "finalFrameHoldPolicy": "operator-specified and explicitly marked when the source segment ends",
+        **({"finalFrameHoldMs": final_hold_ms} if selection_ends_segment else {}),
     }
     asset_manifest = {
         "schema": SCHEMA,
@@ -276,7 +286,9 @@ def _verify_gif(rendered, report, package, package_info, scale):
             if (encoded.get("id") != source["id"]
                     or encoded.get("sourceDurationMs") != source["durationMs"]
                     or encoded.get("x") != 0 or encoded.get("y") != 0
-                    or encoded.get("width") != WIDTH or encoded.get("height") != HEIGHT):
+                    or encoded.get("width") != WIDTH * scale
+                    or encoded.get("height") != HEIGHT * scale
+                    or encoded.get("sourcePlacement") != {"x": 0, "y": 0, "width": WIDTH, "height": HEIGHT}):
                 raise ValueError("BigR GIF frame timing/order/geometry mismatch")
         compared_pixels = 0
         with Image.open(BytesIO(gif_bytes)) as gif:
@@ -323,9 +335,6 @@ def export_room7_segment(
         raise FileExistsError(str(output))
     if not output.parent.is_dir():
         raise ValueError("Output parent must already exist")
-    if asset_id is None:
-        first = start_frame if start_frame is not None else "segment"
-        asset_id = f"room7-segment-{segment}-{first}"
     with tempfile.TemporaryDirectory(prefix=".scummbucket-bigr-m2-", dir=output.parent) as temp:
         root = Path(temp)
         package, rendered = root / "package", root / "rendered"

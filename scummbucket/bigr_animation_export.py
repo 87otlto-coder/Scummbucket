@@ -343,7 +343,7 @@ def export_room7_segment(
             manifest_path, segment, package, asset_id=asset_id,
             start_frame=start_frame, frame_count=frame_count, final_hold_ms=final_hold_ms,
         )
-        backend = BigR(cli, node)
+        backend = BigR(cli, node, timeout=300)
         caps = backend.capabilities()
         try:
             render_caps = caps["render"]

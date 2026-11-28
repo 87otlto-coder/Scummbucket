@@ -7,10 +7,8 @@ an operator must supply one rather than the adapter inventing it.
 """
 from __future__ import annotations
 
-from hashlib import sha256
 from io import BytesIO
 import json
-import os
 from pathlib import Path
 import re
 import shutil
@@ -19,6 +17,7 @@ import tempfile
 from .bigr_export import BigR, BackendError, SCHEMA, canonical, digest
 
 ROOM7_SCHEMA = "room7-navigation-native-export/1"
+ROOM7_FRAME_COUNT = 1149
 ROOM7_MANIFEST_SHA256 = "2c9606a85358da9cf254d7de9c35dbedf8f4a509449099a8188a0ba058ee1974"
 ROOM7_ARCHIVES = {
     "MONKEY2.000": "cde7aa8980317e3a750fbb3b49884cdddaf1ff3d4231a0c840b22cceed9033f1",
@@ -46,7 +45,7 @@ def _load_source(manifest_path):
             or manifest.get("edition") != "Monkey Island 2, original DOS VGA"
             or manifest.get("room_id") != 7
             or manifest.get("geometry") != [WIDTH, HEIGHT]
-            or manifest.get("frame_count") != 1149
+            or manifest.get("frame_count") != ROOM7_FRAME_COUNT
             or manifest.get("all_indexed_comparisons_exact") is not True
             or manifest.get("palette_source") !=
             "engine-observed post-presentation palette; not independently forecast here"
@@ -276,6 +275,7 @@ def _verify_gif(rendered, report, package, package_info, scale):
                 or output.get("format") != "gif"
                 or output.get("width") != width or output.get("height") != height
                 or output.get("frameCount") != package_info["frameCount"]
+                or output.get("durationMs") != animation.get("encodedDurationMs")
                 or output.get("sha256") != digest(gif_bytes)
                 or animation.get("sourceDurationMs") != package_info["sourceDurationMs"]
                 or not isinstance(animation.get("frames"), list)

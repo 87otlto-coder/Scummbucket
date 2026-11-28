@@ -24,7 +24,7 @@ jobs:
         uses: actions/checkout@v5
         with:
           repository: 87otlto-coder/BigR
-          ref: 4748826f922a335999651b14951ed2584f6f4ded
+          ref: da74f612748e89441307de4ce3215a42da2d28fd
           path: .bigr-test-sidecar
           persist-credentials: false
       - name: Set up Node for real sidecar acceptance

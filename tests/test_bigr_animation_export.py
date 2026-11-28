@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import patch
 
 from scummbucket import bigr_animation_export as animation_export
-from scummbucket.bigr_export import digest
+from scummbucket.bigr_export import BigR, SCHEMA, canonical, digest
 
 try:
     from PIL import Image
@@ -166,6 +166,54 @@ class Room7AnimationPackageTests(unittest.TestCase):
             self.assertEqual(gif.n_frames, 2)
             self.assertEqual(gif.info.get("loop"), 0)
             self.assertEqual([gif.seek(i) or gif.info.get("duration") for i in range(2)], [20, 100])
+
+
+    @unittest.skipUnless(os.environ.get("BIGR_TEST_CLI"), "Set BIGR_TEST_CLI for real BigR M2 acceptance")
+    def test_bigr_binary_transparency_decodes_correctly_in_pillow(self):
+        package = self.root / "transparency-package"
+        data = package / "data"
+        data.mkdir(parents=True)
+        frame_pixels = [
+            bytes([255, 0, 0, 255, 0, 255, 0, 255]),
+            bytes([0, 0, 255, 255, 0, 0, 0, 0]),
+        ]
+        payloads = {}
+        frames = []
+        for index, pixels in enumerate(frame_pixels, 1):
+            path = f"data/frame-{index:04d}-pixels.bin"
+            (package / path).write_bytes(pixels)
+            payloads[path] = {"byteLength": len(pixels), "sha256": digest(pixels)}
+            frames.append({
+                "x": 0, "y": 0, "durationMs": 20, "id": f"transparent-test-{index}",
+                "raster": {"width": 2, "height": 1, "format": "rgba8", "pixels": path},
+            })
+        manifest = {
+            "schema": SCHEMA,
+            "assetId": "synthetic-transparent-animation",
+            "kind": "animation",
+            "animation": {"canvas": {"width": 2, "height": 1}, "frames": frames},
+            "payloads": payloads,
+            "provenance": {"source": "synthetic-transparency-test"},
+        }
+        (package / "manifest.json").write_bytes(canonical(manifest))
+        backend = BigR(os.environ["BIGR_TEST_CLI"])
+        caps = backend.capabilities()
+        self.assertIn("gif", caps["render"]["outputFormats"])
+        checked = backend.run("validate", "--input", package)
+        self.assertTrue(checked["valid"])
+        output = self.root / "transparent-gif"
+        report = backend.run("render", "--input", package, "--output", output,
+                             "--format", "gif")
+        self.assertEqual(report["output"]["frameCount"], 2)
+        with Image.open(output / "animation.gif") as gif:
+            self.assertEqual(gif.format, "GIF")
+            self.assertEqual(gif.info.get("loop"), 0)
+            self.assertEqual(gif.n_frames, 2)
+            gif.seek(0)
+            self.assertEqual(gif.convert("RGBA").tobytes(), frame_pixels[0])
+            gif.seek(1)
+            self.assertEqual(gif.convert("RGBA").tobytes(), frame_pixels[1])
+            self.assertEqual([gif.seek(i) or gif.info.get("duration") for i in range(2)], [20, 20])
 
 
 if __name__ == "__main__":

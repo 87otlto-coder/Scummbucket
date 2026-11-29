@@ -24,6 +24,10 @@ def main(argv=None) -> int:
     scene = sub.add_parser("scene", help="Validate or render a compiled scene package")
     actions = scene.add_subparsers(dest="scene_action", required=True)
     actions.add_parser("validate").add_argument("input", type=Path)
+    compile_scene_args = actions.add_parser("compile", help="Compile supported archive room assets")
+    compile_scene_args.add_argument("input", type=Path)
+    compile_scene_args.add_argument("--recipe", type=Path, required=True)
+    compile_scene_args.add_argument("--output-dir", type=Path, required=True)
     render_scene = actions.add_parser("render")
     render_scene.add_argument("input", type=Path)
     render_scene.add_argument("--output-dir", type=Path, required=True)
@@ -151,13 +155,23 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
     if args.command == "scene":
         from .compiled_scene import load_scene
+        from .inspector import InspectionError
+        from .object_images import ImageDecodeError
+        from .palette_probe import PaletteProbeError
+        from .scene_compile import compile_scene
 
         try:
+            if args.scene_action == "compile":
+                recipe = json.loads(args.recipe.read_text(encoding="utf-8"))
+                manifest = compile_scene(args.input, recipe, args.output_dir)
+                print(json.dumps({"status": "success", "manifest": str(manifest)}))
+                return 0
             scene = load_scene(args.input)
             result = {"status": "success", "size": scene.size, "duration_ms": scene.duration_ms}
             if args.scene_action == "render":
                 result["frames"] = scene.export_png(args.output_dir, args.fps)
-        except (OSError, ValueError, TypeError, KeyError, ZeroDivisionError, ImportError) as exc:
+        except (OSError, ValueError, TypeError, KeyError, ZeroDivisionError, ImportError,
+                InspectionError, ImageDecodeError, PaletteProbeError) as exc:
             print(f"Scene failed: {exc}", file=sys.stderr)
             return 2
         print(json.dumps(result))

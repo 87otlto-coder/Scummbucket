@@ -21,3 +21,30 @@ row-major byte plane. Provide size as [width, height] and palette as a key in th
 top-level palettes mapping. Each palette entry references a checksummed 768-byte RGB file.
 An optional transparent_index selects a transparent pixel value. Palette choice is explicit
 per asset; the compositor converts to RGBA before blending.
+
+## Compile a room from an archive
+
+Pass a recipe with a numeric room ID and an explicit timeline. Object positions are authored world coordinates. Object image states are decoded from OBIM, and their timing comes from the recipe.
+
+```json
+{
+  "room": 1,
+  "duration_ms": 200,
+  "room_masks": ["ZP01"],
+  "objects": [
+    {"id": "prop", "object": 99, "states": [
+      {"at_ms": 0, "image": "IM01", "position": [0, 0]},
+      {"at_ms": 100, "image": "IM02", "position": [0, 0], "occlusion_mask": "ZP01"}
+    ]}
+  ]
+}
+```
+
+The IDs above belong to the synthetic regression fixture. The compiler accepts the archive inputs supported by the inspector. A recipe can also set camera and size. Omit objects and room_masks for a static room package.
+
+```powershell
+python -B -m scummbucket scene compile $archive --recipe $recipe --output-dir $package
+python -B -m scummbucket scene render (Join-Path $package 'scene.json') --output-dir $frames --fps 24
+```
+
+The package records archive fingerprints, room hash, background offsets and decoded object-state metadata. Compilation validates the entire package before moving it into a new destination. Supported room masks are explicit IM00 Z-plane selections. Runtime script timing, palette cycling, sparse plane layouts beyond the current decoder, and COST actor animation compilation require additional work.

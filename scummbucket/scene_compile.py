@@ -1,0 +1,106 @@
+"""Compile supported archive room and object images into a playback package."""
+
+from hashlib import sha256
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from .compiled_scene import load_scene
+from .inspector import chunks, inspect_archive
+from .object_images import _decode_zplane, decode_object_state
+from .palette_probe import decode_room_background_indexed
+
+
+def compile_scene(archive, recipe, output):
+    """Decode a room, explicitly timed object states and selected background masks."""
+    output = Path(output).resolve()
+    if output.exists():
+        raise FileExistsError(output)
+    if not isinstance(recipe, dict):
+        raise ValueError("Scene recipe must be a JSON object")
+    extra = recipe.keys() - {"room", "duration_ms", "camera", "size", "objects", "room_masks"}
+    if extra:
+        raise ValueError(f"Unsupported recipe fields: {', '.join(sorted(extra))}")
+
+    report, data = inspect_archive(archive)
+    if data is None or report["status"] != "success":
+        raise ValueError("Archive inspection failed: " + json.dumps(report["diagnostics"]))
+    room_id = recipe["room"]
+    rooms = [r for r in report["scene_inventory"]["rooms"] if r["room_id"] == room_id]
+    if len(rooms) != 1:
+        raise ValueError(f"No unique archive room {room_id}")
+    room = rooms[0]
+    offset, size = room["room_offset"], room["room_size"]
+    bg = decode_room_background_indexed(data, room_offset=offset, room_length=size)
+    room_chunks = chunks(data, offset + 8, offset + size, str(archive))
+    width, height = bg["width"], bg["height"]
+    im00 = bg["source"]["im00_offset"]
+    im00_length = int.from_bytes(data[im00 + 4:im00 + 8], "big")
+    plane_chunks = {p.tag: p for p in chunks(data, im00 + 8, im00 + im00_length,
+                                            str(archive)) if p.tag.startswith("ZP")}
+
+    with TemporaryDirectory(prefix=".scene-", dir=output.parent) as temp:
+        package = Path(temp) / "package"
+        package.mkdir()
+
+        def write(filename, payload):
+            (package / filename).write_bytes(payload)
+            return {"path": filename, "sha256": sha256(payload).hexdigest()}
+
+        spec = {
+            "version": 1, "duration_ms": recipe["duration_ms"],
+            "background": dict(write("room.idx", bg["indexed_pixels"]),
+                               encoding="indexed8", size=[width, height], palette="room"),
+            "palettes": {"room": write("room.rgb", bg["initial_palette"])},
+            "sequences": {}, "entities": [], "occlusion_masks": {},
+            "source": {"archive": report["sources"], "room_id": room_id,
+                       "room_sha256": sha256(data[offset:offset + size]).hexdigest(),
+                       "background_offsets": bg["source"],
+                       "background_diagnostics": bg["diagnostics"]},
+        }
+        for field in ("camera", "size"):
+            if field in recipe:
+                spec[field] = recipe[field]
+        for name in recipe.get("room_masks", []):
+            if name not in plane_chunks:
+                raise ValueError(f"Room {room_id} has no background mask {name}")
+            plane = plane_chunks[name]
+            pixels = _decode_zplane(data, plane, width=width, height=height)
+            packed = bytes(sum((pixels[i + bit] != 0) << (7 - bit) for bit in range(8))
+                           for i in range(0, len(pixels), 8))
+            spec["occlusion_masks"][name] = dict(
+                write(f"mask-{len(spec['occlusion_masks'])}.bin", packed), encoding="packed-msb",
+                source_offset=plane.offset)
+
+        objects = recipe.get("objects", [])
+        if objects:
+            trans = [p for p in room_chunks if p.tag == "TRNS" and p.length >= 9]
+            if len(trans) != 1:
+                raise ValueError(f"Room {room_id} needs one TRNS chunk for object decoding")
+            transparent = data[trans[0].offset + 8]
+        for obj in objects:
+            object_id = obj["object"]
+            images = [o["image"]["source_offset"] for o in room["objects"]
+                      if o["object_id"] == object_id and o["image"] is not None]
+            if len(images) != 1:
+                raise ValueError(f"Room {room_id} has no unique OBIM for object {object_id}")
+            states = []
+            for state in obj["states"]:
+                tag = state["image"]
+                key = f"object-{object_id}-{tag}"
+                if key not in spec["sequences"]:
+                    meta, png, _ = decode_object_state(
+                        data, obim_offset=images[0], state_tag=tag, palette=bg["initial_palette"],
+                        transparent_color=transparent, include_masks=False)
+                    ref = write(f"state-{len(spec['sequences'])}.png", png)
+                    spec["sequences"][key] = {
+                        "provenance": meta, "frames": [dict(ref, duration_ms=1)]}
+                states.append({**{k: v for k, v in state.items() if k != "image"},
+                               "sequence": key})
+            spec["entities"].append({"id": obj["id"], "states": states})
+
+        manifest = package / "scene.json"
+        manifest.write_text(json.dumps(spec, indent=2) + "\n", encoding="utf-8")
+        load_scene(manifest)
+        package.rename(output)
+    return output / "scene.json"

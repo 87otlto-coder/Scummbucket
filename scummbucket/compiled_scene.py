@@ -58,9 +58,35 @@ def load_scene(path):
             raise ValueError(f"Asset hash differs: {source}")
         return data
 
+    palettes = {}
+    for name, ref in spec.get("palettes", {}).items():
+        colors = asset_bytes(ref)
+        if len(colors) != 768:
+            raise ValueError(f"Palette {name} must contain exactly 256 RGB entries")
+        palettes[name] = colors
+
     def image(ref):
-        with Image.open(BytesIO(asset_bytes(ref)), formats=["PNG"]) as pixels:
-            return pixels.convert("RGBA")
+        encoding = ref.get("encoding", "png")
+        if encoding == "png":
+            with Image.open(BytesIO(asset_bytes(ref)), formats=["PNG"]) as pixels:
+                return pixels.convert("RGBA")
+        if encoding != "indexed8":
+            raise ValueError(f"Unsupported image encoding: {encoding}")
+        width, height = pair(ref["size"], "indexed image size", 1)
+        data = asset_bytes(ref)
+        if len(data) != width * height:
+            raise ValueError("Indexed image has an invalid byte count")
+        name = ref["palette"]
+        if name not in palettes:
+            raise ValueError(f"Unknown indexed palette: {name}")
+        pixels = Image.frombytes("P", (width, height), data)
+        pixels.putpalette(palettes[name])
+        transparent = ref.get("transparent_index")
+        if transparent is not None:
+            if integer(transparent, "transparent index") > 255:
+                raise ValueError("Transparent index must be in 0..255")
+            pixels.info["transparency"] = transparent
+        return pixels.convert("RGBA")
 
     background = image(spec["background"])
     size = pair(spec.get("size", list(background.size)), "size", 1)
@@ -85,7 +111,7 @@ def load_scene(path):
     for name, ref in spec.get("occlusion_masks", {}).items():
         encoding = ref.get("encoding", "png-alpha")
         if encoding == "png-alpha":
-            mask = image(ref).getchannel("A")
+            mask = image({**ref, "encoding": "png"}).getchannel("A")
         elif encoding == "packed-msb":
             width, height = background.size
             stride = (width + 7) // 8

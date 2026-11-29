@@ -58,6 +58,22 @@ class CompiledSceneTests(unittest.TestCase):
         self.assertEqual(scene.export_png(out, "20"), 6)
         with Image.open(out / "frame-000002.png") as exported:
             self.assertEqual(exported.tobytes(), scene.frame_at(100).tobytes())
+        palette = bytes((0, 0, 0, 210, 0, 0, 0, 0, 210)) + bytes(759)
+        indices = bytes((2, 2))
+        (root / "palette.rgb").write_bytes(palette)
+        (root / "frame.idx").write_bytes(indices)
+        spec["palettes"] = {"room": {"path": "palette.rgb",
+                                     "sha256": hashlib.sha256(palette).hexdigest()}}
+        indexed = spec["sequences"]["pulse"]["frames"][1]
+        indexed.update(path="frame.idx", sha256=hashlib.sha256(indices).hexdigest(),
+                       encoding="indexed8", size=[2, 1], palette="room",
+                       transparent_index=0)
+        path.write_text(json.dumps(spec), encoding="utf-8")
+        self.assertEqual(load_scene(path).frame_at(0).tobytes(), scene.frame_at(0).tobytes())
+        indexed["transparent_index"] = 2
+        path.write_text(json.dumps(spec), encoding="utf-8")
+        self.assertEqual(load_scene(path).frame_at(0).getpixel((0, 0)), red)
+        indexed["transparent_index"] = 0
         mask = Image.new("RGBA", shape, transparent)
         mask.putpixel(tuple(camera), (0, 0, 0, 255))
         mask_path = root / "foreground.png"

@@ -2,16 +2,18 @@
     static const bool render = Common::FSNode(Common::Path("mi2-audio.render")).exists();
     if (render && _game.id == GID_MONKEY2 && _currentRoom && !mi2AudioRendering) {
         Common::File job;
-        if (!job.open(Common::Path("mi2-audio.render")) || job.size() != 10)
+        if (!job.open(Common::Path("mi2-audio.render")) || (job.size() != 10 && job.size() != 12))
             error("MI2 audio render job is invalid");
         const uint room = job.readUint16LE();
         const uint sound = job.readUint16LE();
         const uint soundSlots = job.readUint16LE();
+        const bool explicitDriver = job.size() == 12;
+        const uint driver = explicitDriver ? job.readUint16LE() : uint(MDT_ADLIB);
         const uint32 requestedFrames = job.readUint32LE();
         if (!room || _currentRoom == room) {
-            if (!_imuse || _sound->_musicType != MDT_ADLIB ||
+            if (_sound->_musicType != driver || (driver == MDT_MIDI && !_native_mt32) ||
                 _mixer->getOutputRate() != 48000 || !requestedFrames)
-                error("MI2 audio render requires AdLib and a 48000 Hz mixer");
+                error("MI2 audio render could not initialize the requested driver at 48000 Hz");
 
             SDL_PauseAudio(1);
             _mixer->muteSoundType(Audio::Mixer::kSFXSoundType, true);
@@ -19,7 +21,14 @@
             mi2AudioRendering = true;
             _rnd.setSeed(20261129);
             if (sound) {
-                _imuse->stopAllSounds();
+                _sound->stopAllSounds();
+                if (explicitDriver) {
+                    mi2AudioSound = sound;
+                    mi2AudioTag = driver == MDT_ADLIB ? MKTAG('A', 'D', 'L', ' ') :
+                                  driver == MDT_MIDI ? MKTAG('R', 'O', 'L', ' ') :
+                                  MKTAG('S', 'P', 'K', ' ');
+                    _res->nukeResource(rtSound, sound);
+                }
                 _sound->startSound(sound);
             }
             _sound->processSound();
@@ -27,8 +36,13 @@
             for (uint id = 1; id < soundSlots; ++id)
                 if (_sound->isSoundRunning(id))
                     warning("MI2A active sound=%u", id);
-            if (sound && !_sound->isSoundRunning(sound))
-                error("MI2 audio renderer could not start requested sound %u", sound);
+            if (sound) {
+                const byte *rendition = getResourceAddress(rtSound, sound);
+                if (!rendition || !_sound->isSoundRunning(sound))
+                    error("MI2 audio renderer could not start requested sound %u", sound);
+                const uint32 tag = READ_BE_UINT32(rendition);
+                warning("MI2A rendition sound=%u tag=%08x", sound, tag);
+            }
 
             const Common::Path pcmPath("audio.s16le");
             Common::DumpFile pcm;

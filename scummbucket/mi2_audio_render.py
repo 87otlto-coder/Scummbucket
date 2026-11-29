@@ -1,4 +1,4 @@
-"""Render MI2 DOS AdLib audio with the optional headless ScummVM backend."""
+"""Render MI2 DOS audio with the optional headless ScummVM backend."""
 
 import argparse
 from array import array
@@ -14,13 +14,18 @@ import sys
 import wave
 
 from .inspector import inspect_archive
-from .music import resources
+from .music import inventory, resources
 
 
 RATE = 48000
 
 
-def render(game, renderer, output, *, seconds, sound=0, room=0, save=None, runtime_bin=None):
+DRIVERS = {"adlib": (8, "ADL "), "mt32": (1024, "ROL "), "pcspk": (1, "SPK ")}
+MT32_ROMS = ("MT32_CONTROL.ROM", "MT32_PCM.ROM")
+
+
+def render(game, renderer, output, *, seconds, sound=0, room=0, save=None,
+           runtime_bin=None, hardware=None, rom_dir=None):
     """Render one archive sound or the music state of a saved room."""
     if bool(sound) == bool(room) or (room and not save):
         raise ValueError("Select a sound ID or provide a room ID with a save")
@@ -48,25 +53,45 @@ def render(game, renderer, output, *, seconds, sound=0, room=0, save=None, runti
         if not runtime_bin.is_dir():
             raise ValueError(f"Runtime directory does not exist: {runtime_bin}")
         env["PATH"] = f"{runtime_bin}{os.pathsep}{env['PATH']}"
+    driver = hardware or "adlib"
+    driver_code, expected_tag = DRIVERS[driver]
+    rom_hashes = {}
+    if driver == "mt32":
+        rom_dir = Path(rom_dir or game).resolve()
+        if any(all((directory / name).is_file()
+                   for name in ("CM32L_CONTROL.ROM", "CM32L_PCM.ROM"))
+               for directory in {game, rom_dir}):
+            raise ValueError("MT-32 rendering requires a search path without a CM-32L ROM pair")
+        for filename in MT32_ROMS:
+            path = rom_dir / filename
+            if not path.is_file():
+                raise ValueError(f"MT-32 synthesis requires {path}")
+            rom_hashes[filename] = sha256(path.read_bytes()).hexdigest()
+
     output.mkdir(parents=True, exist_ok=False)
     saves = output / "saves"
     saves.mkdir()
     if save:
         shutil.copyfile(save, saves / "monkey2.s01")
     frames = round(seconds * RATE)
-    (output / "mi2-audio.render").write_bytes(struct.pack("<HHHI", room, sound, archive["index"]["DSOU"]["slots"], frames))
+    slots = archive["index"]["DSOU"]["slots"]
+    job = (struct.pack("<HHHHI", room, sound, slots, driver_code, frames) if hardware else
+           struct.pack("<HHHI", room, sound, slots, frames))
+    (output / "mi2-audio.render").write_bytes(job)
     config = output / "scummvm.ini"
     config.write_text(
         f"[scummvm]\nautosave_period=0\nsavepath={saves}\n"
         "output_channels=2\nmusic_volume=255\nsfx_volume=0\n"
         "[monkey2]\ngameid=monkey2\nengineid=scumm\nplatform=pc\nlanguage=en\n"
-        f"path={game}\nopl_driver=db\n", encoding="utf-8",
+        f"path={game}\nopl_driver=db\n"
+        + (f"native_mt32=true\nextrapath={rom_dir}\n" if driver == "mt32" else ""),
+        encoding="utf-8",
     )
     command = [
         str(renderer), f"--config={config}", f"--logfile={output / 'runtime.log'}",
         "--gfx-mode=surfacesdl", "--no-fullscreen", "--scaler=normal", "--scale-factor=1",
         "--no-aspect-ratio", "--no-filtering", "--stretch-mode=center",
-        "--music-driver=adlib", "--output-rate=48000",
+        f"--music-driver={driver}", "--output-rate=48000",
     ]
     if save:
         command.append("--save-slot=1")
@@ -88,6 +113,11 @@ def render(game, renderer, output, *, seconds, sound=0, room=0, save=None, runti
     actual_room, actual_sound = map(int, started.groups())
     if (room and actual_room != room) or actual_sound != sound:
         raise ValueError("Backend rendered a different job")
+    rendition = re.search(r"MI2A rendition sound=(\d+) tag=([0-9a-fA-F]{8})", trace)
+    observed_tag = bytes.fromhex(rendition[2]).decode("ascii", errors="replace") if rendition else None
+    if hardware and sound and (not rendition or int(rendition[1]) != sound or observed_tag != expected_tag):
+        raise ValueError(f"Expected native {expected_tag.strip()} rendition for sound {sound}, "
+                         f"observed {observed_tag!r}. Inspect {log}")
     pcm = (output / "audio.s16le").read_bytes()
     if len(pcm) != frames * 4:
         raise ValueError("Mixer output length differs from the completion trace")
@@ -108,6 +138,7 @@ def render(game, renderer, output, *, seconds, sound=0, room=0, save=None, runti
 
     result = {
         "wav": filename, "mode": "sound" if sound else "saved-room",
+        "hardware": driver, "rendition_tag": observed_tag, "rom_sha256": rom_hashes,
         "engine_room": actual_room, "requested_sound": sound or None,
         "running_sound_ids_at_start": [int(i) for i in re.findall(r"MI2A active sound=(\d+)", trace)],
         "frames": frames, "sample_rate": RATE, "channels": 2, "sample_width_bytes": 2,
@@ -122,6 +153,48 @@ def render(game, renderer, output, *, seconds, sound=0, room=0, save=None, runti
     return result
 
 
+def render_hardware(game, renderer, output, *, sound, seconds, runtime_bin=None, rom_dir=None):
+    """Extract one sound and render every supported hardware tag it contains."""
+    if not 1 <= sound <= 255 or not 1 <= seconds <= 600:
+        raise ValueError("Sound ID must be 1-255 and duration must be 1-600 seconds")
+    output = Path(output).resolve()
+    output.mkdir(parents=True, exist_ok=False)
+    extracted = inventory(game, output / "resources", {sound})
+    cue = next((row for row in extracted["sounds"] if row["id"] == sound), None)
+    if not cue or not cue.get("renditions"):
+        raise ValueError(f"Sound {sound} has no extractable renditions")
+    tags = {row["tag"]: row for row in cue["renditions"]}
+    results = {}
+    for driver, (_, tag) in DRIVERS.items():
+        if tag not in tags:
+            results[driver] = {"status": "absent_from_resource", "tag": tag}
+            continue
+        try:
+            report = render(game, renderer, output / driver, sound=sound, seconds=seconds,
+                            runtime_bin=runtime_bin, hardware=driver, rom_dir=rom_dir)
+        except (ValueError, OSError, wave.Error) as exc:
+            results[driver] = {"status": "failed", "tag": tag, "error": str(exc)}
+        else:
+            results[driver] = {"status": "rendered", "tag": tag,
+                               "wav": f"{driver}/{report['wav']}",
+                               "pcm_sha256": report["pcm_sha256"]}
+    if tags.get("SBL ", {}).get("status") == "pcm_parsed":
+        index = next(i for i, row in enumerate(cue["renditions"]) if row["tag"] == "SBL ")
+        results["soundblaster"] = {"status": "decoded_native_audio", "tag": "SBL ",
+                                   "wav": f"resources/{sound:03}_{index:02}.wav"}
+    elif "SBL " in tags:
+        results["soundblaster"] = {"status": tags["SBL "]["status"], "tag": "SBL "}
+    else:
+        results["soundblaster"] = {"status": "absent_from_resource", "tag": "SBL "}
+    known_tags = {row["tag"] for row in results.values()}
+    result = {"sound": sound, "archive_storage_room": cue["room"], "variants": results,
+              "unhandled_tags": sorted(tags.keys() - known_tags)}
+    (output / "hardware.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+    if any(row["status"] in ("failed", "unsupported_native_audio") for row in results.values()):
+        raise ValueError(f"One or more hardware variants failed. See {output / 'hardware.json'}")
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("game", type=Path)
@@ -133,9 +206,21 @@ def main():
     parser.add_argument("--save", type=Path)
     parser.add_argument("--seconds", type=float, required=True)
     parser.add_argument("--runtime-bin", type=Path)
+    parser.add_argument("--hardware", choices=DRIVERS)
+    parser.add_argument("--rom-dir", type=Path)
+    parser.add_argument("--all-hardware", action="store_true")
     args = parser.parse_args()
     try:
-        result = render(**vars(args))
+        params = vars(args)
+        if params.pop("all_hardware"):
+            if not args.sound or args.save or args.hardware:
+                raise ValueError("--all-hardware requires --sound without --save or --hardware")
+            params.pop("room")
+            params.pop("save")
+            params.pop("hardware")
+            result = render_hardware(**params)
+        else:
+            result = render(**params)
     except (OSError, ValueError, wave.Error) as exc:
         parser.exit(1, f"MI2 audio render failed: {exc}\n")
     print(json.dumps(result, indent=2))

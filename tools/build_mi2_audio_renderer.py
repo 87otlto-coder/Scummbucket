@@ -2,6 +2,7 @@
 import argparse
 import concurrent.futures
 import os
+import re
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
@@ -24,6 +25,8 @@ namespace Scumm {
 
 bool mi2AudioRendering = false;
 uint32 mi2AudioFrame = 0;
+uint32 mi2AudioTag = 0;
+uint mi2AudioSound = 0;
 ''')
     start = text.index('    static uint32 probeStart = 0;')
     end = text.index('\n\tscummLoop_handleSound();', start)
@@ -37,6 +40,14 @@ def prepare_player(text):
         warning("MI2A jump frame=%u sound=%u from_track=%u to_track=%u source_tick=%u destination_tick=%u",
                 mi2AudioFrame, _id, _track_index, track, _parser->getTick(), (beat - 1) * TICKS_PER_BEAT + tick);
 """)
+
+
+def prepare_sound(text):
+    text = replace(text, 'namespace Scumm {',
+                   'namespace Scumm {\nextern uint32 mi2AudioTag;\nextern uint mi2AudioSound;')
+    return replace(text, '\t\t\tif (pri > best_pri) {', """\t\t\tif (mi2AudioTag && idx == mi2AudioSound)
+                pri = tag == mi2AudioTag ? 100 : -1;
+            if (pri > best_pri) {""")
 
 
 def prepare_mixer(text):
@@ -57,11 +68,19 @@ def run(args, root, compiler):
     env = dict(os.environ, PATH=f"{compiler}{os.pathsep}{os.environ['PATH']}")
     subprocess.run([str(compiler / "g++.exe"), *map(str, args)], cwd=root, env=env, check=True)
 
+def enable_mt32(text):
+    marker = '#ifdef USE_MT32EMU'
+    index = text.index(marker)
+    return text[:index] + '#define USE_MT32EMU 1\n' + text[index:]
+
+
 def compile_source(root, compiler, work, source, prepare):
     original = root/source
-    edited = work/original.name
-    edited.write_text(prepare(original.read_text(encoding='utf-8')), encoding='utf-8')
-    obj = edited.with_suffix('.o')
+    edited = original
+    if prepare is not None:
+        edited = work / original.name
+        edited.write_text(prepare(original.read_text(encoding="utf-8")), encoding="utf-8")
+    obj = work / (source.replace("/", "_") + ".o")
     run(['-DHAVE_CONFIG_H','-DENABLE_SCUMM=STATIC_PLUGIN','-DWIN32','-DSDL_BACKEND','-DUSE_SDL2',
          '-DUNICODE','-D_UNICODE','-I.','-Iengines',f'-I{compiler.parent/"include/SDL2"}',
          '-std=gnu++11','-fno-operator-names','-Wno-multichar','-c',edited,'-o',obj], root, compiler)
@@ -75,17 +94,22 @@ def build(root, compiler, output):
     libraries = sorted(root.rglob("lib*.a"))
     if not platform or not libraries:
         raise ValueError("Expected the prepared instrumented ScummVM tree with compiled objects")
-    prepare = (prepare_scumm, prepare_player, prepare_mixer, prepare_display)
+    jobs = list(zip(sources, (prepare_scumm, prepare_player, prepare_mixer, prepare_display)))
+    jobs.append(("engines/scumm/sound.cpp", prepare_sound))
+    munt = "audio/softsynth/mt32"
+    module = (root / munt / "module.mk").read_text(encoding="utf-8")
+    jobs.extend((f"{munt}/{stem}.cpp", None) for stem in re.findall(r"^\s+([\w/]+)\.o", module, re.M))
+    jobs.extend((source, enable_mt32) for source in ("base/plugins.cpp", "audio/softsynth/mt32.cpp"))
     output.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix="mi2-audio-build-", dir=output.parent) as temporary:
         work = Path(temporary)
-        with concurrent.futures.ThreadPoolExecutor() as pool:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
             futures = [pool.submit(compile_source, root, compiler, work, source, patch)
-                       for source, patch in zip(sources, prepare)]
+                       for source, patch in jobs]
             objects = [future.result() for future in futures]
         exe = work / output.name
         run(["-static-libgcc", "-static-libstdc++", *objects,
-             probe / "1.o", probe / "2.o", probe / "3.o", probe / "5.o", *platform,
+             probe / "1.o", probe / "3.o", probe / "5.o", *platform,
              root / "engines/scumm/detection.o", "-Wl,--start-group", *libraries,
              "-Wl,--end-group", f"-L{compiler.parent / 'lib'}", "-lmingw32",
              "-lSDL2main", "-lSDL2", "-lwinmm", "-lgdi32", "-lz", "-lole32",

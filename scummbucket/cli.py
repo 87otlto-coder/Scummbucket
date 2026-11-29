@@ -1,5 +1,6 @@
 """Command-line tools for read-only inspection and selective raw chunk export."""
 import argparse
+from pathlib import Path
 import json
 import sys
 
@@ -20,6 +21,14 @@ from .palette_bundle_render import render_palette_event_bundle
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="scummbucket", description="SCUMM resource investigation (initial MI2 DOS scope)")
     sub = parser.add_subparsers(dest="command", required=True)
+    scene = sub.add_parser("scene", help="Validate or render a compiled scene package")
+    actions = scene.add_subparsers(dest="scene_action", required=True)
+    actions.add_parser("validate").add_argument("input", type=Path)
+    render_scene = actions.add_parser("render")
+    render_scene.add_argument("input", type=Path)
+    render_scene.add_argument("--output-dir", type=Path, required=True)
+    render_scene.add_argument("--fps", default="24")
+
     command = sub.add_parser("inspect", help="Inspect a ZIP, game folder or MONKEY2.000 file")
     command.add_argument("input")
     command.add_argument("--json", action="store_true", help="Print complete JSON report")
@@ -140,6 +149,20 @@ def main(argv=None) -> int:
     event_render.add_argument("--json", action="store_true",
                               help="Print complete result as JSON")
     args = parser.parse_args(argv)
+    if args.command == "scene":
+        from .compiled_scene import load_scene
+
+        try:
+            scene = load_scene(args.input)
+            result = {"status": "success", "size": scene.size, "duration_ms": scene.duration_ms}
+            if args.scene_action == "render":
+                result["frames"] = scene.export_png(args.output_dir, args.fps)
+        except (OSError, ValueError, TypeError, KeyError, ZeroDivisionError, ImportError) as exc:
+            print(f"Scene failed: {exc}", file=sys.stderr)
+            return 2
+        print(json.dumps(result))
+        return 0
+
     if args.command == "music":
         try:
             report = music_inventory(args.input, args.output_dir, set(args.export), args.woodtick_trace)

@@ -1,0 +1,153 @@
+"""Deterministic playback for compiled, provenance-labelled scene assets."""
+
+from bisect import bisect_right
+from dataclasses import dataclass
+from fractions import Fraction
+import hashlib
+import json
+from pathlib import Path
+
+
+def integer(value, label, minimum=0):
+    if type(value) is not int or value < minimum:
+        raise ValueError(f"{label} must be an integer >= {minimum}")
+    return value
+
+
+def pair(value, label, minimum=-(2**31)):
+    if not isinstance(value, list) or len(value) != 2:
+        raise ValueError(f"{label} must have two integers")
+    return tuple(integer(n, label, minimum) for n in value)
+
+
+@dataclass(frozen=True)
+class Frame:
+    image: object
+    offset: tuple
+    end_ms: int
+
+
+@dataclass(frozen=True)
+class Sequence:
+    frames: tuple
+    ends: tuple
+
+    def sample(self, elapsed, loop):
+        duration = self.ends[-1]
+        position = elapsed % duration if loop else min(elapsed, duration - 1)
+        return self.frames[bisect_right(self.ends, position)]
+
+
+def load_scene(path):
+    """Validate version 1 and decode all referenced images before export."""
+    from PIL import Image
+
+    path = Path(path).resolve()
+    root = path.parent
+    spec = json.loads(path.read_text(encoding="utf-8"))
+    if spec["version"] != 1:
+        raise ValueError("Unsupported scene format version")
+
+    def image(ref):
+        source = (root / ref["path"]).resolve()
+        if not source.is_relative_to(root):
+            raise ValueError(f"Asset escapes package: {source}")
+        from io import BytesIO
+        data = source.read_bytes()
+        if hashlib.sha256(data).hexdigest() != ref["sha256"]:
+            raise ValueError(f"Asset hash differs: {source}")
+        with Image.open(BytesIO(data), formats=["PNG"]) as pixels:
+            return pixels.convert("RGBA")
+
+    background = image(spec["background"])
+    size = pair(spec.get("size", list(background.size)), "size", 1)
+    camera = pair(spec.get("camera", [0, 0]), "camera", 0)
+    if any(origin + extent > bound for origin, extent, bound in zip(camera, size, background.size)):
+        raise ValueError("Camera viewport exceeds the background")
+    duration = integer(spec["duration_ms"], "duration_ms", 1)
+    sequences = {}
+    for name, asset in spec["sequences"].items():
+        if not asset.get("provenance"):
+            raise ValueError(f"Sequence {name} needs provenance")
+        end = 0
+        frames = []
+        for frame in asset["frames"]:
+            end += integer(frame["duration_ms"], "frame duration", 1)
+            frames.append(Frame(image(frame), pair(frame.get("offset", [0, 0]), "offset"), end))
+        if not frames:
+            raise ValueError(f"Empty sequence: {name}")
+        sequences[name] = Sequence(tuple(frames), tuple(frame.end_ms for frame in frames))
+
+    entities = []
+    ids = set()
+    for entity in spec["entities"]:
+        name = entity["id"]
+        if not isinstance(name, str) or not name or name in ids:
+            raise ValueError(f"Invalid or duplicate entity ID: {name}")
+        ids.add(name)
+        states = []
+        for key in entity["states"]:
+            time = integer(key["at_ms"], "state time")
+            if (not states and time != 0) or (states and states[-1][0] >= time) or time >= duration:
+                raise ValueError(f"Expected increasing in-range state times from zero: {name}")
+            sequence = key["sequence"]
+            if sequence not in sequences:
+                raise ValueError(f"Unknown sequence {sequence} for {name}")
+            loop, visible = key.get("loop", False), key.get("visible", True)
+            if type(loop) is not bool or type(visible) is not bool:
+                raise ValueError(f"Invalid loop or visibility flag: {name}")
+            states.append((time, sequences[sequence], pair(key["position"], "position"),
+                           integer(key.get("depth", 0), "depth", -(2**31)),
+                           integer(key.get("scale_percent", 100), "scale_percent", 1),
+                           integer(key.get("phase_ms", 0), "phase_ms"), loop, visible))
+        if not states:
+            raise ValueError(f"Empty entity timeline: {name}")
+        entities.append((name, tuple(state[0] for state in states), tuple(states)))
+
+    return Scene(background, camera, size, duration, tuple(entities))
+
+
+@dataclass(frozen=True)
+class Scene:
+    background: object
+    camera: tuple
+    size: tuple
+    duration_ms: int
+    entities: tuple
+
+    def frame_at(self, time_ms):
+        from PIL import Image
+
+        if not 0 <= time_ms < self.duration_ms:
+            raise ValueError("Time outside scene duration")
+        left, top = self.camera
+        width, height = self.size
+        canvas = self.background.crop((left, top, left + width, top + height))
+        draws = []
+        for name, times, states in self.entities:
+            start, sequence, position, depth, scale, phase, loop, visible = states[
+                bisect_right(times, time_ms) - 1]
+            if visible:
+                frame = sequence.sample(time_ms - start + phase, loop)
+                draws.append((depth, position[1], name, position, scale, frame))
+        for _, _, _, (x, y), scale, frame in sorted(draws):
+            sprite = frame.image
+            if scale != 100:
+                size = tuple(max(1, n * scale // 100) for n in sprite.size)
+                sprite = sprite.resize(size, Image.Resampling.NEAREST)
+            dx, dy = (n * scale // 100 for n in frame.offset)
+            canvas.alpha_composite(sprite, (x + dx - left, y + dy - top))
+        return canvas
+
+    def export_png(self, output, fps):
+        fps = Fraction(fps)
+        if not 0 < fps <= 240:
+            raise ValueError("Expected FPS greater than zero and at most 240")
+        output = Path(output)
+        output.mkdir(parents=True, exist_ok=False)
+        step = 1000 / fps
+        count = 0
+        while (time := count * step) < self.duration_ms:
+            self.frame_at(time).save(output / f"frame-{count:06}.png")
+            count += 1
+        return count

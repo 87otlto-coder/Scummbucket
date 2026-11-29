@@ -1,0 +1,17 @@
+# M3 compiled scene checkpoint
+
+The scene player runs the same versioned JSON format for any compatible compiled asset package. It has no room IDs, actor IDs, or game-specific behavior. The present checkpoint starts with checksummed PNGs and timed frame metadata produced upstream. It does not decode costume streams or nested limbs.
+
+- Set version to 1 and provide background as a path and SHA-256 relative to the scene file. Supply duration_ms and optionally camera and size as integer pairs.
+- Under sequences, assign a name to each animation or object state. Each entry needs a provenance value and frames with path, sha256, duration_ms, and optional offset relative to the instance anchor.
+- Under entities, give every instance a unique id and a states array. Each state specifies at_ms, sequence, and position. Start at zero and use increasing times. Optional fields are depth, scale_percent, phase_ms, loop, and visible.
+- Draw order is explicit depth, then anchor Y, then instance ID. Scaling uses nearest neighbor. Explicit looping repeats a sequence. One-shot playback holds the last frame. Changing state starts the new sequence clock, with phase_ms placing it at the desired offset.
+- World coordinates are cropped to the camera rectangle. Foreground imagery can be a transparent layer with higher depth. Native SCUMM Z-plane decoding and indexed palette semantics are outside this checkpoint.
+
+```powershell
+python -B -m scummbucket scene validate path\to\scene.json
+python -B -m scummbucket scene render path\to\scene.json --output-dir path\to\new-output --fps 24
+python -B -m unittest discover -s tests -p test_compiled_scene.py
+```
+
+The local baseline is fbd5fa1; the equivalent GitHub tree is b339551. The remote visual branch research/p4-room24-event-replay resolves to a267a34 and was absent locally. Its native rendering evidence remains separate from the compiled scene player. Two independently configured synthetic packages exercise the shared player. Archive-to-package compilation and game fidelity checks are still open.

@@ -1,0 +1,64 @@
+import hashlib
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+from scummbucket.compiled_scene import load_scene
+
+try:
+    from PIL import Image
+except ImportError:
+    Image = None
+
+
+@unittest.skipIf(Image is None, "Pillow is required")
+class CompiledSceneTests(unittest.TestCase):
+    def test_two_packages_share_playback_and_depth_rules(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for shape, camera in [((8, 8), [0, 0]), ((13, 15), [3, 5])]:
+                with self.subTest(shape=shape):
+                    self.check_package(Path(tmp), shape, camera)
+
+    def check_package(self, root, shape, camera):
+        def asset(name, size, color):
+            path = root / (name + ".png")
+            Image.new("RGBA", size, color).save(path)
+            return {"path": path.name, "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+
+        red = (210, 0, 0, 255)
+        blue = (0, 0, 210, 255)
+        transparent = (0, 0, 0, 0)
+        states = {"at_ms": 0, "sequence": "pulse", "position": camera, "loop": True}
+        spec = {
+            "version": 1, "duration_ms": 300, "size": [5, 3], "camera": camera,
+            "background": asset("background", shape, (0, 0, 0, 255)),
+            "sequences": {
+                "pulse": {"provenance": "synthetic test artwork", "frames": [
+                    dict(asset("one", (2, 1), red), duration_ms=100, offset=[-1, 0]),
+                    dict(asset("two", (2, 1), blue), duration_ms=100)]},
+                "mask": {"provenance": "synthetic test artwork", "frames": [
+                    dict(asset("clear", (1, 1), transparent), duration_ms=300)]},
+            },
+            "entities": [
+                {"id": "first", "states": [states]},
+                {"id": "second", "states": [
+                    dict(states, depth=1, phase_ms=100),
+                    dict(states, at_ms=150, depth=1, sequence="mask")]},
+            ],
+        }
+        path = root / "scene.json"
+        path.write_text(json.dumps(spec), encoding="utf-8")
+        scene = load_scene(path)
+        self.assertEqual(scene.frame_at(0).getpixel((0, 0)), blue)
+        self.assertEqual(scene.frame_at(100).getpixel((0, 0)), red)
+        self.assertEqual(scene.frame_at(200).getpixel((0, 0)), red)
+        self.assertEqual(scene.frame_at(100).tobytes(), load_scene(path).frame_at(100).tobytes())
+        out = root / f"frames-{shape[0]}"
+        self.assertEqual(scene.export_png(out, "20"), 6)
+        with Image.open(out / "frame-000002.png") as exported:
+            self.assertEqual(exported.tobytes(), scene.frame_at(100).tobytes())
+        spec["entities"][0]["states"][0]["sequence"] = "unavailable"
+        path.write_text(json.dumps(spec), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "Unknown sequence"):
+            load_scene(path)

@@ -62,3 +62,11 @@ limb offsets and mirroring. Event opcodes, noncyclic limb ranges, inherited stat
 actor palette overrides and native scaling tables need more verification. The compiler rejects
 unsupported command ranges. Playback timing is recipe-authored. The destination room initial
 CLUT is used for colors, so cross-room palette fidelity requires independent verification.
+
+### Inspect a costume before compiling
+
+```powershell
+python -B -m scummbucket scene inspect-costume $archive --costume 32
+```
+
+This read-only catalog checks each direction and animation slot advertised by the COST header, including cel decoding. Supported rows give the number of ticks in the direct-cel cycle. Unsupported rows include the reason, including empty or unused slots. Tick duration and palette overrides still need verification against runtime state.

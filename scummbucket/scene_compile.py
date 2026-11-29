@@ -13,6 +13,53 @@ from .object_images import _decode_zplane, decode_object_state
 from .palette_probe import decode_room_background_indexed
 
 
+def read_archive(archive):
+    report, data = inspect_archive(archive)
+    if data is None or report["status"] != "success":
+        raise ValueError("Archive inspection failed: " + json.dumps(report["diagnostics"]))
+    return report, data
+
+
+def linked_costumes(report):
+    return {entry["id"]: entry for entry in report["directory_links"]["entries"]
+            if entry["directory"] == "DCOS" and entry["status"] == "linked"}
+
+
+def read_costume(data, entry):
+    start, length = entry["source_offset"], entry["byte_length"]
+    return ClassicCostume(data[start:start + length])
+
+
+def inspect_costume(archive, resource_id):
+    """Report playable direct-cel ranges without writing or rendering assets."""
+    report, data = read_archive(archive)
+    costumes = linked_costumes(report)
+    if resource_id not in costumes:
+        raise ValueError(f"No linked COST resource {resource_id}")
+    source = costumes[resource_id]
+    costume = read_costume(data, source)
+    sequences = []
+    for index in range(costume.data[8] + 1):
+        animation = index // 4
+        facing = (270, 90, 180, 0)[index % 4]
+        row = {"animation": animation, "facing": facing}
+        try:
+            poses = cyclic_poses(costume, animation, facing)
+            active = {(limb, position) for pose in poses for limb, position in enumerate(pose)
+                      if position != 65535}
+            if not active:
+                raise ValueError("Animation has no active cels")
+            for limb, position in sorted(active):
+                costume.limb(limb, position)
+            row.update(status="supported", ticks=len(poses))
+        except ValueError as exc:
+            row.update(status="unsupported", reason=str(exc))
+        sequences.append(row)
+    return {"costume_id": resource_id, "source": source, "palette_slots": costume.colors,
+            "scope": "direct cel decoding; timing and palette fidelity are not verified",
+            "sequences": sequences}
+
+
 def compile_scene(archive, recipe, output):
     """Decode a room, explicitly timed object states and selected background masks."""
     output = Path(output).resolve()
@@ -24,9 +71,7 @@ def compile_scene(archive, recipe, output):
     if extra:
         raise ValueError(f"Unsupported recipe fields: {', '.join(sorted(extra))}")
 
-    report, data = inspect_archive(archive)
-    if data is None or report["status"] != "success":
-        raise ValueError("Archive inspection failed: " + json.dumps(report["diagnostics"]))
+    report, data = read_archive(archive)
     room_id = recipe["room"]
     rooms = [r for r in report["scene_inventory"]["rooms"] if r["room_id"] == room_id]
     if len(rooms) != 1:
@@ -101,8 +146,7 @@ def compile_scene(archive, recipe, output):
                                "sequence": key})
             spec["entities"].append({"id": obj["id"], "states": states})
 
-        costumes = {entry["id"]: entry for entry in report["directory_links"]["entries"]
-                    if entry["directory"] == "DCOS" and entry["status"] == "linked"}
+        costumes = linked_costumes(report)
         for actor in recipe.get("actors", []):
             resource_id = integer(actor["costume"], "costume ID")
             if resource_id not in costumes:
@@ -110,7 +154,7 @@ def compile_scene(archive, recipe, output):
             source = costumes[resource_id]
             start, length = source["source_offset"], source["byte_length"]
             raw = data[start:start + length]
-            costume = ClassicCostume(raw)
+            costume = read_costume(data, source)
             states = []
             for state in actor["states"]:
                 animation = integer(state["animation"], "COST animation")

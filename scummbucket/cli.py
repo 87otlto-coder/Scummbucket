@@ -24,6 +24,9 @@ def main(argv=None) -> int:
     scene = sub.add_parser("scene", help="Validate or render a compiled scene package")
     actions = scene.add_subparsers(dest="scene_action", required=True)
     actions.add_parser("validate").add_argument("input", type=Path)
+    costume_scene = actions.add_parser("inspect-costume", help="List compilable COST animations")
+    costume_scene.add_argument("input", type=Path)
+    costume_scene.add_argument("--costume", type=int, required=True)
     compile_scene_args = actions.add_parser("compile", help="Compile supported archive room assets")
     compile_scene_args.add_argument("input", type=Path)
     compile_scene_args.add_argument("--recipe", type=Path, required=True)
@@ -158,9 +161,12 @@ def main(argv=None) -> int:
         from .inspector import InspectionError
         from .object_images import ImageDecodeError
         from .palette_probe import PaletteProbeError
-        from .scene_compile import compile_scene
+        from .scene_compile import compile_scene, inspect_costume
 
         try:
+            if args.scene_action == "inspect-costume":
+                print(json.dumps(inspect_costume(args.input, args.costume), indent=2))
+                return 0
             if args.scene_action == "compile":
                 recipe = json.loads(args.recipe.read_text(encoding="utf-8"))
                 manifest = compile_scene(args.input, recipe, args.output_dir)

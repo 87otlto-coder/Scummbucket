@@ -6,6 +6,7 @@ import unittest
 
 from scummbucket.cli import main
 from scummbucket.compiled_scene import load_scene
+from scummbucket.scene_compile import inspect_costume
 from test_classic_costume import sample
 from test_inspector import chunk, index, make_zip
 from test_object_images import synth_obim
@@ -44,6 +45,10 @@ class SceneCompileTests(unittest.TestCase):
             old_dcos = chunk("DCOS", struct.pack("<HBI", 1, 0, 0))
             make_zip(archive, a=index().replace(old_dcos, dcos),
                      b=chunk("LECF", loff + chunk("LFLF", room + costume)))
+            catalog = inspect_costume(archive, 1)
+            self.assertIn({"animation": 2, "facing": 270, "status": "supported", "ticks": 2},
+                          catalog["sequences"])
+            self.assertTrue(any(row["status"] == "unsupported" for row in catalog["sequences"]))
             recipe = root / "recipe.json"
             recipe.write_text(json.dumps({
                 "room": 1, "duration_ms": 200, "room_masks": ["ZP01"],

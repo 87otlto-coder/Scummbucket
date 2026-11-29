@@ -1,6 +1,6 @@
 # M3 compiled scene checkpoint
 
-The scene player runs the same versioned JSON format for any compatible compiled asset package. It has no room IDs, actor IDs, or game-specific behavior. The present checkpoint starts with checksummed PNGs or indexed byte planes and timed frame metadata produced upstream. It does not decode costume streams or nested limbs.
+The scene player runs the same versioned JSON format for any compatible compiled asset package. It has no room IDs, actor IDs, or game-specific behavior. The present checkpoint starts with checksummed PNGs or indexed byte planes and timed frame metadata produced upstream. The archive compiler below can decode a bounded subset of classic costume limb streams.
 
 - Set version to 1 and provide background as a path and SHA-256 relative to the scene file. Supply duration_ms and optionally camera and size as integer pairs.
 - Under sequences, assign a name to each animation or object state. Each entry needs a provenance value and frames with path, sha256, duration_ms, and optional offset relative to the instance anchor.
@@ -47,4 +47,18 @@ python -B -m scummbucket scene compile $archive --recipe $recipe --output-dir $p
 python -B -m scummbucket scene render (Join-Path $package 'scene.json') --output-dir $frames --fps 24
 ```
 
-The package records archive fingerprints, room hash, background offsets and decoded object-state metadata. Compilation validates the entire package before moving it into a new destination. Supported room masks are explicit IM00 Z-plane selections. Runtime script timing, palette cycling, sparse plane layouts beyond the current decoder, and COST actor animation compilation require additional work.
+The package records archive fingerprints, room hash, background offsets and decoded object-state metadata. Compilation validates the entire package before moving it into a new destination. Supported room masks are explicit IM00 Z-plane selections. Runtime script timing, palette cycling, and sparse plane layouts beyond the current decoder require additional work.
+
+### Compile compatible actor animations
+
+Add actors to the recipe with an instance id, a linked numeric costume ID, and states.
+Each state requires at_ms, animation, facing (0, 90, 180, or 270), tick_ms and position.
+Set loop to true to repeat the authored cyclic limb ranges. phase_ms offsets an instance
+within its sequence. Multiple instances can share the same compiled frames.
+The compiler reuses the classic 16/32-color COST decoder from visual checkpoint a267a34.
+
+Supported poses start from an empty limb state, use direct cel commands, and preserve native
+limb offsets and mirroring. Event opcodes, noncyclic limb ranges, inherited state, script timing,
+actor palette overrides and native scaling tables need more verification. The compiler rejects
+unsupported command ranges. Playback timing is recipe-authored. The destination room initial
+CLUT is used for colors, so cross-room palette fidelity requires independent verification.

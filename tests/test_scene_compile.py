@@ -6,6 +6,7 @@ import unittest
 
 from scummbucket.cli import main
 from scummbucket.compiled_scene import load_scene
+from test_classic_costume import sample
 from test_inspector import chunk, index, make_zip
 from test_object_images import synth_obim
 from test_palette_probe import fixture
@@ -18,7 +19,7 @@ except ImportError:
 
 @unittest.skipIf(PIL is None, "Pillow is required")
 class SceneCompileTests(unittest.TestCase):
-    def test_archive_to_timed_object_render(self):
+    def test_archive_to_timed_actor_and_object_render(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             archive = root / "synthetic.zip"
@@ -31,10 +32,27 @@ class SceneCompileTests(unittest.TestCase):
             children += chunk("TRNS", b"\x05") + synth_obim()
             children += chunk("OBCD", chunk("CDHD", struct.pack("<H", 99) + bytes(11)))
             loff = chunk("LOFF", b"\x01\x01" + struct.pack("<I", 30))
-            make_zip(archive, a=index(), b=chunk("LECF", loff + chunk("LFLF", chunk("ROOM", children))))
+            room = chunk("ROOM", children)
+            costume = bytearray(sample().data)
+            costume[11:13] = bytes([5, 6])
+            costume[86:91] = bytes([0, 128, 0, 0, 1])
+            costume[96:98] = bytes([0, 1])
+            costume[106:108] = (len(costume) - 2).to_bytes(2, "little")
+            costume.extend(struct.pack("<HHhhhh", 1, 1, 0, 0, 0, 0) + bytes([0x21]))
+            costume[4:8] = len(costume).to_bytes(4, "big")
+            dcos = chunk("DCOS", struct.pack("<HBBII", 2, 0, 1, 0, len(room)))
+            old_dcos = chunk("DCOS", struct.pack("<HBI", 1, 0, 0))
+            make_zip(archive, a=index().replace(old_dcos, dcos),
+                     b=chunk("LECF", loff + chunk("LFLF", room + costume)))
             recipe = root / "recipe.json"
             recipe.write_text(json.dumps({
                 "room": 1, "duration_ms": 200, "room_masks": ["ZP01"],
+                "actors": [{"id": "actor", "costume": 1, "states": [
+                    {"at_ms": 0, "animation": 2, "facing": 270, "tick_ms": 50,
+                     "position": [4, 5], "depth": 1, "loop": True}]},
+                    {"id": "second", "costume": 1, "states": [
+                    {"at_ms": 0, "animation": 2, "facing": 270, "tick_ms": 50,
+                     "position": [6, 5], "phase_ms": 50, "depth": 1, "loop": True}]}],
                 "objects": [{"id": "prop", "object": 99, "states": [
                     {"at_ms": 0, "image": "IM01", "position": [0, 0]},
                     {"at_ms": 100, "image": "IM02", "position": [0, 0], "occlusion_mask": "ZP01"},
@@ -47,4 +65,9 @@ class SceneCompileTests(unittest.TestCase):
             self.assertEqual(scene.frame_at(0).getpixel((0, 0)), (250, 10, 20, 255))
             self.assertEqual(scene.frame_at(100).getpixel((0, 0)), (250, 10, 20, 255))
             self.assertEqual(scene.frame_at(100).getpixel((1, 0)), (0, 0, 0, 255))
+            self.assertEqual(scene.frame_at(50).getpixel((4, 5)), (5, 30, 240, 255))
+            self.assertEqual(scene.frame_at(0).getpixel((4, 3)), (5, 30, 240, 255))
+            self.assertEqual(scene.frame_at(50).getpixel((4, 3)), (250, 10, 20, 255))
+            self.assertEqual(scene.frame_at(0).getpixel((6, 3)), (250, 10, 20, 255))
+            self.assertEqual(scene.frame_at(50).getpixel((6, 3)), (5, 30, 240, 255))
             self.assertEqual(scene.export_png(root / "frames", 10), 2)

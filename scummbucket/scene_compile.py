@@ -5,7 +5,9 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from .compiled_scene import load_scene
+from .classic_costume import ClassicCostume
+from .compiled_scene import integer, load_scene
+from .costume_playback import cyclic_poses, pose_png
 from .inspector import chunks, inspect_archive
 from .object_images import _decode_zplane, decode_object_state
 from .palette_probe import decode_room_background_indexed
@@ -18,7 +20,7 @@ def compile_scene(archive, recipe, output):
         raise FileExistsError(output)
     if not isinstance(recipe, dict):
         raise ValueError("Scene recipe must be a JSON object")
-    extra = recipe.keys() - {"room", "duration_ms", "camera", "size", "objects", "room_masks"}
+    extra = recipe.keys() - {"room", "duration_ms", "camera", "size", "objects", "room_masks", "actors"}
     if extra:
         raise ValueError(f"Unsupported recipe fields: {', '.join(sorted(extra))}")
 
@@ -98,6 +100,40 @@ def compile_scene(archive, recipe, output):
                 states.append({**{k: v for k, v in state.items() if k != "image"},
                                "sequence": key})
             spec["entities"].append({"id": obj["id"], "states": states})
+
+        costumes = {entry["id"]: entry for entry in report["directory_links"]["entries"]
+                    if entry["directory"] == "DCOS" and entry["status"] == "linked"}
+        for actor in recipe.get("actors", []):
+            resource_id = integer(actor["costume"], "costume ID")
+            if resource_id not in costumes:
+                raise ValueError(f"No linked COST resource {resource_id}")
+            source = costumes[resource_id]
+            start, length = source["source_offset"], source["byte_length"]
+            raw = data[start:start + length]
+            costume = ClassicCostume(raw)
+            states = []
+            for state in actor["states"]:
+                animation = integer(state["animation"], "COST animation")
+                facing = integer(state["facing"], "COST facing")
+                tick_ms = integer(state["tick_ms"], "COST tick duration", 1)
+                key = f"costume-{resource_id}-{animation}-{facing}-{tick_ms}"
+                if key not in spec["sequences"]:
+                    poses = cyclic_poses(costume, animation, facing)
+                    sequence_number = len(spec["sequences"])
+                    frames = []
+                    for tick, pose in enumerate(poses):
+                        png, anchor = pose_png(costume, pose, facing, bg["initial_palette"])
+                        ref = write(f"actor-{sequence_number}-{tick}.png", png)
+                        frames.append(dict(ref, duration_ms=tick_ms, offset=anchor))
+                    spec["sequences"][key] = {"frames": frames, "provenance": {
+                        "costume_id": resource_id, "source_offset": start, "source_length": length,
+                        "sha256": sha256(raw).hexdigest(), "animation": animation, "facing": facing,
+                        "timing": "recipe tick_ms", "palette": "destination room initial CLUT",
+                    }}
+                states.append({**{k: v for k, v in state.items()
+                                  if k not in ("animation", "facing", "tick_ms")},
+                               "sequence": key})
+            spec["entities"].append({"id": actor["id"], "states": states})
 
         manifest = package / "scene.json"
         manifest.write_text(json.dumps(spec, indent=2) + "\n", encoding="utf-8")

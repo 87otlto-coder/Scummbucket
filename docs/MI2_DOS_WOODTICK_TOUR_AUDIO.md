@@ -15,8 +15,13 @@ Set-Location 'F:\Dev\SCUMMBUCKET\SOURCE\ScummBucket-Music'
 python -m pip install numpy
 $root = 'F:\Dev\SCUMMBUCKET'
 # Supply the precise capture.wav and validation.json paths produced by the converter.
-$wav = 'F:\Dev\SCUMMBUCKET\FIXTURE\OUTPUT\<performance-run>\Woodtick_Original_Performance\capture.wav'
-$validation = 'F:\Dev\SCUMMBUCKET\FIXTURE\OUTPUT\<performance-run>\Woodtick_Original_Performance\validation.json'
+$run = Get-ChildItem "$root\FIXTURE\OUTPUT" -Directory |
+    Where-Object { $_.Name -like 'MI2-Woodtick-Performance-*' } |
+    Sort-Object LastWriteTime -Descending | Select-Object -First 1
+if (!$run) { throw 'No performance directory found' }
+$wav = Join-Path $run.FullName 'Woodtick_Original_Performance\capture.wav'
+$validation = Join-Path $run.FullName 'Woodtick_Original_Performance\validation.json'
+if (!(Test-Path $wav) -or !(Test-Path $validation)) { throw 'Expected converter output not found' }
 $out = Join-Path $root ('FIXTURE\REPORTS\Woodtick-Tour-' + [guid]::NewGuid().ToString('N'))
 python tools\mi2_woodtick_tour.py analyze $wav --output $out --validation $validation --expected-pcm-sha 9fe1ac7110f67f693781ad13bf0e6349c3f129e4c62271629ab2fd63f28a8984
 ```
@@ -39,7 +44,7 @@ Splitting preserves every PCM sample, does not alter the source, and rejects exi
 ## Tests
 
 ```powershell
-python -m unittest tests.test_mi2_woodtick_tour -v
+python -m unittest discover -s tests -p test_mi2_woodtick_tour.py -v
 ```
 
 The tests use synthetic tones only and check candidate detection and byte-exact PCM section conservation. They do not validate the actual MI2 music, room sounds, or iMUSE behavior. Earlier Woodtick-to-Bar runtime evidence remains separate engine-observed verification.

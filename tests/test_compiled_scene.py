@@ -70,6 +70,24 @@ class CompiledSceneTests(unittest.TestCase):
         self.assertEqual(occluded.frame_at(0).getpixel((0, 0)), red)
         self.assertEqual(occluded.frame_at(0).getpixel((1, 0)), blue)
         self.assertEqual(scene.frame_at(0).getpixel((0, 0)), blue)
+        stride = (shape[0] + 7) // 8
+        packed = bytearray(stride * shape[1])
+        x, y = camera
+        packed[y * stride + x // 8] = 0x80 >> (x % 8)
+        raw_path = root / "foreground.bin"
+        raw_path.write_bytes(packed)
+        mask_ref = spec["occlusion_masks"]["foreground"]
+        mask_ref.update(path=raw_path.name, sha256=hashlib.sha256(packed).hexdigest(),
+                        encoding="packed-msb")
+        path.write_text(json.dumps(spec), encoding="utf-8")
+        self.assertEqual(load_scene(path).frame_at(0).tobytes(), occluded.frame_at(0).tobytes())
+        raw_path.write_bytes(packed[:-1])
+        mask_ref["sha256"] = hashlib.sha256(packed[:-1]).hexdigest()
+        path.write_text(json.dumps(spec), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "invalid byte count"):
+            load_scene(path)
+        raw_path.write_bytes(packed)
+        mask_ref["sha256"] = hashlib.sha256(packed).hexdigest()
         spec["entities"][1]["states"][0]["occlusion_mask"] = "missing"
         path.write_text(json.dumps(spec), encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "Unknown occlusion mask"):

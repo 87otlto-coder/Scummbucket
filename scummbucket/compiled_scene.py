@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from fractions import Fraction
 import hashlib
 import json
+from io import BytesIO
 from pathlib import Path
 
 
@@ -48,15 +49,17 @@ def load_scene(path):
     if spec["version"] != 1:
         raise ValueError("Unsupported scene format version")
 
-    def image(ref):
+    def asset_bytes(ref):
         source = (root / ref["path"]).resolve()
         if not source.is_relative_to(root):
             raise ValueError(f"Asset escapes package: {source}")
-        from io import BytesIO
         data = source.read_bytes()
         if hashlib.sha256(data).hexdigest() != ref["sha256"]:
             raise ValueError(f"Asset hash differs: {source}")
-        with Image.open(BytesIO(data), formats=["PNG"]) as pixels:
+        return data
+
+    def image(ref):
+        with Image.open(BytesIO(asset_bytes(ref)), formats=["PNG"]) as pixels:
             return pixels.convert("RGBA")
 
     background = image(spec["background"])
@@ -80,7 +83,18 @@ def load_scene(path):
 
     masks = {}
     for name, ref in spec.get("occlusion_masks", {}).items():
-        mask = image(ref).getchannel("A")
+        encoding = ref.get("encoding", "png-alpha")
+        if encoding == "png-alpha":
+            mask = image(ref).getchannel("A")
+        elif encoding == "packed-msb":
+            width, height = background.size
+            stride = (width + 7) // 8
+            packed = asset_bytes(ref)
+            if len(packed) != stride * height:
+                raise ValueError(f"Occlusion mask {name} has an invalid byte count")
+            mask = Image.frombytes("1", background.size, packed).convert("L")
+        else:
+            raise ValueError(f"Unsupported occlusion mask encoding: {encoding}")
         if mask.size != background.size or any(mask.histogram()[1:255]):
             raise ValueError(f"Occlusion mask {name} must match the background and have binary alpha")
         masks[name] = mask

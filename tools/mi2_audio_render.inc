@@ -1,0 +1,55 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+    static const bool render = Common::FSNode(Common::Path("mi2-audio.render")).exists();
+    if (render && _game.id == GID_MONKEY2 && _currentRoom && !mi2AudioRendering) {
+        Common::File job;
+        if (!job.open(Common::Path("mi2-audio.render")) || job.size() != 10)
+            error("MI2 audio render job is invalid");
+        const uint room = job.readUint16LE();
+        const uint sound = job.readUint16LE();
+        const uint soundSlots = job.readUint16LE();
+        const uint32 requestedFrames = job.readUint32LE();
+        if (!room || _currentRoom == room) {
+            if (!_imuse || _sound->_musicType != MDT_ADLIB ||
+                _mixer->getOutputRate() != 48000 || !requestedFrames)
+                error("MI2 audio render requires AdLib and a 48000 Hz mixer");
+
+            SDL_PauseAudio(1);
+            _mixer->muteSoundType(Audio::Mixer::kSFXSoundType, true);
+            _mixer->muteSoundType(Audio::Mixer::kSpeechSoundType, true);
+            mi2AudioRendering = true;
+            _rnd.setSeed(20261129);
+            if (sound) {
+                _imuse->stopAllSounds();
+                _sound->startSound(sound);
+            }
+            _sound->processSound();
+            warning("MI2A start room=%u requested_sound=%u", uint(_currentRoom), sound);
+            for (uint id = 1; id < soundSlots; ++id)
+                if (_sound->isSoundRunning(id))
+                    warning("MI2A active sound=%u", id);
+            if (sound && !_sound->isSoundRunning(sound))
+                error("MI2 audio renderer could not start requested sound %u", sound);
+
+            const Common::Path pcmPath("audio.s16le");
+            Common::DumpFile pcm;
+            if (Common::FSNode(pcmPath).exists() || !pcm.open(pcmPath))
+                error("MI2 audio renderer cannot create PCM output");
+
+            auto mixer = static_cast<Audio::MixerImpl *>(_mixer);
+            const uint block = 128;
+            int16 samples[2 * block];
+            while (mi2AudioFrame < requestedFrames) {
+                const uint count = MIN<uint32>(block, requestedFrames - mi2AudioFrame);
+                const uint bytes = count * 2 * sizeof(int16);
+                memset(samples, 0, bytes);
+                mixer->mixCallback(reinterpret_cast<byte *>(samples), bytes);
+                if (pcm.write(samples, bytes) != bytes)
+                    error("MI2 audio render PCM write failed");
+                mi2AudioFrame += count;
+            }
+            pcm.close();
+            warning("MI2A complete frames=%u", mi2AudioFrame);
+            quitGame();
+            return;
+        }
+    }

@@ -1,0 +1,102 @@
+"""Build the optional MI2 DOS audio backend from the instrumented ScummVM SDL2 tree."""
+import argparse
+import concurrent.futures
+import os
+from pathlib import Path
+import subprocess
+from tempfile import TemporaryDirectory
+
+recipe = Path(__file__).resolve().with_name("mi2_audio_render.inc")
+sources = ['engines/scumm/scumm.cpp','engines/scumm/imuse/imuse_player.cpp',
+           'backends/mixer/sdl/sdl-mixer.cpp', 'backends/graphics/surfacesdl/surfacesdl-graphics.cpp']
+
+def replace(text, before, after):
+    if text.count(before) != 1:
+        raise ValueError(before)
+    return text.replace(before, after)
+
+def prepare_scumm(text):
+    text = replace(text, 'namespace Scumm {', '''#include "audio/mixer_intern.h"
+
+extern "C" void SDL_PauseAudio(int);
+
+namespace Scumm {
+
+bool mi2AudioRendering = false;
+uint32 mi2AudioFrame = 0;
+''')
+    start = text.index('    static uint32 probeStart = 0;')
+    end = text.index('\n\tscummLoop_handleSound();', start)
+    return text[:start] + recipe.read_text(encoding="utf-8") + text[end:]
+
+def prepare_player(text):
+    text = replace(text, 'namespace Scumm {',
+                   'namespace Scumm {\nextern bool mi2AudioRendering;\nextern uint32 mi2AudioFrame;')
+    return replace(text, 'bool Player::jump(uint track, uint beat, uint tick) {', """bool Player::jump(uint track, uint beat, uint tick) {
+    if (mi2AudioRendering && _parser)
+        warning("MI2A jump frame=%u sound=%u from_track=%u to_track=%u source_tick=%u destination_tick=%u",
+                mi2AudioFrame, _id, _track_index, track, _parser->getTick(), (beat - 1) * TICKS_PER_BEAT + tick);
+""")
+
+
+def prepare_mixer(text):
+    text = replace(text, '#include "common/debug.h"', '#include "common/debug.h"\n#include "common/file.h"')
+    return replace(text, '\tSDL_PauseAudio(0);\n#endif\n}', '''    if (!Common::FSNode(Common::Path("mi2-audio.render")).exists())
+        SDL_PauseAudio(0);
+#endif
+}''')
+
+def prepare_display(text):
+    return replace(text, 'void SurfaceSdlGraphicsManager::internUpdateScreen() {', '''void SurfaceSdlGraphicsManager::internUpdateScreen() {
+    static const bool render = Common::FSNode(Common::Path("mi2-audio.render")).exists();
+    if (render)
+        return;
+''')
+
+def run(args, root, compiler):
+    env = dict(os.environ, PATH=f"{compiler}{os.pathsep}{os.environ['PATH']}")
+    subprocess.run([str(compiler / "g++.exe"), *map(str, args)], cwd=root, env=env, check=True)
+
+def compile_source(root, compiler, work, source, prepare):
+    original = root/source
+    edited = work/original.name
+    edited.write_text(prepare(original.read_text(encoding='utf-8')), encoding='utf-8')
+    obj = edited.with_suffix('.o')
+    run(['-DHAVE_CONFIG_H','-DENABLE_SCUMM=STATIC_PLUGIN','-DWIN32','-DSDL_BACKEND','-DUSE_SDL2',
+         '-DUNICODE','-D_UNICODE','-I.','-Iengines',f'-I{compiler.parent/"include/SDL2"}',
+         '-std=gnu++11','-fno-operator-names','-Wno-multichar','-c',edited,'-o',obj], root, compiler)
+    return obj
+
+def build(root, compiler, output):
+    if output.exists():
+        raise FileExistsError(output)
+    probe = root / "imuse-probe"
+    platform = sorted((root / "backends/platform/sdl").rglob("*.o"))
+    libraries = sorted(root.rglob("lib*.a"))
+    if not platform or not libraries:
+        raise ValueError("Expected the prepared instrumented ScummVM tree with compiled objects")
+    prepare = (prepare_scumm, prepare_player, prepare_mixer, prepare_display)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(prefix="mi2-audio-build-", dir=output.parent) as temporary:
+        work = Path(temporary)
+        with concurrent.futures.ThreadPoolExecutor() as pool:
+            futures = [pool.submit(compile_source, root, compiler, work, source, patch)
+                       for source, patch in zip(sources, prepare)]
+            objects = [future.result() for future in futures]
+        exe = work / output.name
+        run(["-static-libgcc", "-static-libstdc++", *objects,
+             probe / "1.o", probe / "2.o", probe / "3.o", probe / "5.o", *platform,
+             root / "engines/scumm/detection.o", "-Wl,--start-group", *libraries,
+             "-Wl,--end-group", f"-L{compiler.parent / 'lib'}", "-lmingw32",
+             "-lSDL2main", "-lSDL2", "-lwinmm", "-lgdi32", "-lz", "-lole32",
+             "-luuid", "-lwinspool", "-lsapi", "-o", exe], root, compiler)
+        exe.rename(output)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("scummvm_tree", type=Path)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--compiler-dir", required=True, type=Path)
+    options = parser.parse_args()
+    build(options.scummvm_tree.resolve(), options.compiler_dir.resolve(), options.output.resolve())

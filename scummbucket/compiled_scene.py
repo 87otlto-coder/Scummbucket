@@ -78,6 +78,13 @@ def load_scene(path):
             raise ValueError(f"Empty sequence: {name}")
         sequences[name] = Sequence(tuple(frames), tuple(frame.end_ms for frame in frames))
 
+    masks = {}
+    for name, ref in spec.get("occlusion_masks", {}).items():
+        mask = image(ref).getchannel("A")
+        if mask.size != background.size or any(mask.histogram()[1:255]):
+            raise ValueError(f"Occlusion mask {name} must match the background and have binary alpha")
+        masks[name] = mask
+
     entities = []
     ids = set()
     for entity in spec["entities"]:
@@ -96,10 +103,13 @@ def load_scene(path):
             loop, visible = key.get("loop", False), key.get("visible", True)
             if type(loop) is not bool or type(visible) is not bool:
                 raise ValueError(f"Invalid loop or visibility flag: {name}")
+            mask_name = key.get("occlusion_mask")
+            if mask_name is not None and mask_name not in masks:
+                raise ValueError(f"Unknown occlusion mask {mask_name} for {name}")
             states.append((time, sequences[sequence], pair(key["position"], "position"),
                            integer(key.get("depth", 0), "depth", -(2**31)),
                            integer(key.get("scale_percent", 100), "scale_percent", 1),
-                           integer(key.get("phase_ms", 0), "phase_ms"), loop, visible))
+                           integer(key.get("phase_ms", 0), "phase_ms"), loop, visible, masks.get(mask_name)))
         if not states:
             raise ValueError(f"Empty entity timeline: {name}")
         entities.append((name, tuple(state[0] for state in states), tuple(states)))
@@ -116,7 +126,7 @@ class Scene:
     entities: tuple
 
     def frame_at(self, time_ms):
-        from PIL import Image
+        from PIL import Image, ImageChops
 
         if not 0 <= time_ms < self.duration_ms:
             raise ValueError("Time outside scene duration")
@@ -125,18 +135,23 @@ class Scene:
         canvas = self.background.crop((left, top, left + width, top + height))
         draws = []
         for name, times, states in self.entities:
-            start, sequence, position, depth, scale, phase, loop, visible = states[
+            start, sequence, position, depth, scale, phase, loop, visible, mask = states[
                 bisect_right(times, time_ms) - 1]
             if visible:
                 frame = sequence.sample(time_ms - start + phase, loop)
-                draws.append((depth, position[1], name, position, scale, frame))
-        for _, _, _, (x, y), scale, frame in sorted(draws):
+                draws.append((depth, position[1], name, position, scale, frame, mask))
+        for _, _, _, (x, y), scale, frame, mask in sorted(draws):
             sprite = frame.image
             if scale != 100:
                 size = tuple(max(1, n * scale // 100) for n in sprite.size)
                 sprite = sprite.resize(size, Image.Resampling.NEAREST)
             dx, dy = (n * scale // 100 for n in frame.offset)
-            canvas.alpha_composite(sprite, (x + dx - left, y + dy - top))
+            x, y = x + dx, y + dy
+            if mask is not None:
+                occlusion = mask.crop((x, y, x + sprite.width, y + sprite.height))
+                sprite = sprite.copy()
+                sprite.putalpha(ImageChops.subtract(sprite.getchannel("A"), occlusion))
+            canvas.alpha_composite(sprite, (x - left, y - top))
         return canvas
 
     def export_png(self, output, fps):

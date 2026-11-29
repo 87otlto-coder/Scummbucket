@@ -6,7 +6,7 @@ The scene player runs the same versioned JSON format for any compatible compiled
 - Under sequences, assign a name to each animation or object state. Each entry needs a provenance value and frames with path, sha256, duration_ms, and optional offset relative to the instance anchor.
 - Under entities, give every instance a unique id and a states array. Each state specifies at_ms, sequence, and position. Start at zero and use increasing times. Optional fields are depth, scale_percent, phase_ms, loop, and visible.
 - Draw order is explicit depth, then anchor Y, then instance ID. Scaling uses nearest neighbor. Explicit looping repeats a sequence. One-shot playback holds the last frame. Changing state starts the new sequence clock, with phase_ms placing it at the desired offset.
-- World coordinates are cropped to the camera rectangle. Foreground imagery can be a transparent layer with higher depth. Native SCUMM Z-plane decoding and indexed palette semantics are outside this checkpoint.
+- World coordinates are cropped to the camera rectangle. Foreground imagery can be a transparent layer with higher depth. Optional occlusion_masks map names to background-sized PNG references with binary alpha. A state selects a mask with occlusion_mask. Opaque mask pixels suppress that instance in world coordinates, preserving all lower layers. Native SCUMM Z-plane decoding and indexed palette semantics are outside this checkpoint.
 
 ```powershell
 python -B -m scummbucket scene validate path\to\scene.json

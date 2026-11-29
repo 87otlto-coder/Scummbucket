@@ -58,6 +58,23 @@ class CompiledSceneTests(unittest.TestCase):
         self.assertEqual(scene.export_png(out, "20"), 6)
         with Image.open(out / "frame-000002.png") as exported:
             self.assertEqual(exported.tobytes(), scene.frame_at(100).tobytes())
+        mask = Image.new("RGBA", shape, transparent)
+        mask.putpixel(tuple(camera), (0, 0, 0, 255))
+        mask_path = root / "foreground.png"
+        mask.save(mask_path)
+        spec["occlusion_masks"] = {"foreground": {
+            "path": mask_path.name, "sha256": hashlib.sha256(mask_path.read_bytes()).hexdigest()}}
+        spec["entities"][1]["states"][0]["occlusion_mask"] = "foreground"
+        path.write_text(json.dumps(spec), encoding="utf-8")
+        occluded = load_scene(path)
+        self.assertEqual(occluded.frame_at(0).getpixel((0, 0)), red)
+        self.assertEqual(occluded.frame_at(0).getpixel((1, 0)), blue)
+        self.assertEqual(scene.frame_at(0).getpixel((0, 0)), blue)
+        spec["entities"][1]["states"][0]["occlusion_mask"] = "missing"
+        path.write_text(json.dumps(spec), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "Unknown occlusion mask"):
+            load_scene(path)
+        spec["entities"][1]["states"][0]["occlusion_mask"] = "foreground"
         spec["entities"][0]["states"][0]["sequence"] = "unavailable"
         path.write_text(json.dumps(spec), encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "Unknown sequence"):

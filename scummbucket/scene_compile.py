@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 
 from .classic_costume import ClassicCostume
 from .compiled_scene import integer, load_scene
-from .costume_playback import cyclic_poses, pose_png
+from .costume_playback import direct_poses, pose_png
 from .inspector import chunks, inspect_archive
 from .object_images import _decode_zplane, decode_object_state
 from .palette_probe import decode_room_background_indexed
@@ -44,14 +44,14 @@ def inspect_costume(archive, resource_id):
         facing = (270, 90, 180, 0)[index % 4]
         row = {"animation": animation, "facing": facing}
         try:
-            poses = cyclic_poses(costume, animation, facing)
+            poses, mode = direct_poses(costume, animation, facing)
             active = {(limb, position) for pose in poses for limb, position in enumerate(pose)
                       if position != 65535}
             if not active:
                 raise ValueError("Animation has no active cels")
             for limb, position in sorted(active):
                 costume.limb(limb, position)
-            row.update(status="supported", ticks=len(poses))
+            row.update(status="supported", ticks=len(poses), playback=mode)
         except ValueError as exc:
             row.update(status="unsupported", reason=str(exc))
         sequences.append(row)
@@ -162,7 +162,7 @@ def compile_scene(archive, recipe, output):
                 tick_ms = integer(state["tick_ms"], "COST tick duration", 1)
                 key = f"costume-{resource_id}-{animation}-{facing}-{tick_ms}"
                 if key not in spec["sequences"]:
-                    poses = cyclic_poses(costume, animation, facing)
+                    poses, mode = direct_poses(costume, animation, facing)
                     sequence_number = len(spec["sequences"])
                     frames = []
                     for tick, pose in enumerate(poses):
@@ -173,7 +173,10 @@ def compile_scene(archive, recipe, output):
                         "costume_id": resource_id, "source_offset": start, "source_length": length,
                         "sha256": sha256(raw).hexdigest(), "animation": animation, "facing": facing,
                         "timing": "recipe tick_ms", "palette": "destination room initial CLUT",
+                        "playback": mode,
                     }}
+                if state.get("loop") and spec["sequences"][key]["provenance"]["playback"] == "once":
+                    raise ValueError(f"COST animation {animation} is one-shot and cannot loop")
                 states.append({**{k: v for k, v in state.items()
                                   if k not in ("animation", "facing", "tick_ms")},
                                "sequence": key})

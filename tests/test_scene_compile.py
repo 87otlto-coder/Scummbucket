@@ -46,7 +46,7 @@ class SceneCompileTests(unittest.TestCase):
             make_zip(archive, a=index().replace(old_dcos, dcos),
                      b=chunk("LECF", loff + chunk("LFLF", room + costume)))
             catalog = inspect_costume(archive, 1)
-            self.assertIn({"animation": 2, "facing": 270, "status": "supported", "ticks": 2},
+            self.assertIn({"animation": 2, "facing": 270, "status": "supported", "ticks": 2, "playback": "cycle"},
                           catalog["sequences"])
             self.assertTrue(any(row["status"] == "unsupported" for row in catalog["sequences"]))
             recipe = root / "recipe.json"

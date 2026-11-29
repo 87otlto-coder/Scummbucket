@@ -6,7 +6,7 @@ from .classic_costume import compose
 from .object_images import MAX_PIXELS, encode_png
 
 
-def cyclic_poses(costume, animation, facing):
+def direct_poses(costume, animation, facing):
     directions = {270: 0, 90: 1, 180: 2, 0: 3}
     if type(animation) is not int or animation < 0 or facing not in directions:
         raise ValueError("Invalid COST animation or direction")
@@ -25,23 +25,35 @@ def cyclic_poses(costume, animation, facing):
 
     mask = read(2)
     limbs = []
+    modes = set()
     for limb in range(16):
         start = read(2) if mask & (0x8000 >> limb) else 65535
         if start == 65535:
             limbs.append((65535,))
             continue
         length = read(1)
-        end = start + length
-        if length & 128 or costume.commands + end >= len(costume.data):
-            raise ValueError("Unsupported COST animation: expected cyclic limb range")
+        end = start + (length & 127)
+        if costume.commands + end >= len(costume.data):
+            raise ValueError("COST limb range exceeds the command stream")
+        if end > start:
+            modes.add("once" if length & 128 else "cycle")
         steps = tuple(range(start, end + 1))
         if any(costume.data[costume.commands + step] >= 0x78 for step in steps):
-            raise ValueError("Unsupported COST animation command in cyclic limb range")
+            raise ValueError("Unsupported COST animation command in direct limb range")
         limbs.append(steps)
-    period = lcm(*(len(limb) for limb in limbs))
+    if len(modes) > 1:
+        raise ValueError("Mixed cyclic and one-shot COST limbs are unsupported")
+    mode = next(iter(modes), "cycle")
+    lengths = [len(limb) for limb in limbs]
+    period = max(lengths) if mode == "once" else lcm(*lengths)
     if period > 2048:
         raise ValueError("Combined COST animation period exceeds 2048 ticks")
-    return [tuple(limb[tick % len(limb)] for limb in limbs) for tick in range(period)]
+    if mode == "once":
+        poses = [tuple(limb[min(tick, len(limb) - 1)] for limb in limbs)
+                 for tick in range(period)]
+    else:
+        poses = [tuple(limb[tick % len(limb)] for limb in limbs) for tick in range(period)]
+    return poses, mode
 
 
 def pose_png(costume, pose, facing, palette):

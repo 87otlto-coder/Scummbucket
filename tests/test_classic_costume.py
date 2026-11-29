@@ -1,6 +1,7 @@
 import unittest
 
 from scummbucket.classic_costume import ClassicCostume, apply_depth, compose
+from scummbucket.costume_playback import direct_poses
 
 
 def sample(runs=b"\x11\x02\x20\x03"):
@@ -105,6 +106,18 @@ class CostumeTests(unittest.TestCase):
         cost[9] = 0x60
         with self.assertRaisesRegex(ValueError, "16/32-color"):
             ClassicCostume(bytes(cost))
+
+    def test_one_shot_limb_holds_its_terminal_cel(self):
+        raw = bytearray(sample().data)
+        raw[90] = 0x82
+        raw[93] = 0x81
+        raw[97:101] = bytes(4)
+        poses, mode = direct_poses(ClassicCostume(bytes(raw)), 2, 270)
+        self.assertEqual(mode, "once")
+        self.assertEqual([pose[:2] for pose in poses], [(0, 3), (1, 4), (2, 4)])
+        raw[93] = 1
+        with self.assertRaisesRegex(ValueError, "Mixed cyclic and one-shot"):
+            direct_poses(ClassicCostume(bytes(raw)), 2, 270)
 
     def test_mask_preserves_background_indices(self):
         self.assertEqual(apply_depth(bytes(range(8)), bytes([30])*8, b"\x81"),

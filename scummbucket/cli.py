@@ -47,6 +47,13 @@ def main(argv=None) -> int:
     music.add_argument("--export", type=int, nargs="+", default=[], metavar="SOUND_ID")
     music.add_argument("--woodtick-trace", action="store_true",
                        help="Include the original archive's static Woodtick-to-Bar trace")
+    render_music = sub.add_parser("render-music", help="Render music-only MI2 DOS AdLib WAVs")
+    render_music.add_argument("input", help="Directory containing MONKEY2.000 and MONKEY2.001")
+    render_music.add_argument("--preset", choices=("woodtick",), default="woodtick")
+    render_music.add_argument("--renderer", required=True, help="Instrumented Woodtick ScummVM executable")
+    render_music.add_argument("--save", required=True, help="Verified room-7 ScummVM save")
+    render_music.add_argument("--runtime-bin", help="Directory containing SDL2 and compiler runtime DLLs")
+    render_music.add_argument("--output-dir", required=True, help="New destination directory")
     scene = sub.add_parser("scenes", help="Inspect per-room animation resource candidates (not playback)")
     scene.add_argument("input", help="Original DOS Monkey Island 2 ZIP, folder, or index file")
     scene.add_argument("--room", type=int, help="Show one room ID; omit for all rooms")
@@ -140,6 +147,20 @@ def main(argv=None) -> int:
     event_render.add_argument("--json", action="store_true",
                               help="Print complete result as JSON")
     args = parser.parse_args(argv)
+    if args.command == "render-music":
+        from .woodtick_render import render_woodtick
+
+        try:
+            report = render_woodtick(
+                args.input, args.output_dir, renderer=args.renderer, save=args.save,
+                runtime_bin=args.runtime_bin,
+            )
+        except (OSError, ValueError) as exc:
+            print(f"Music rendering failed: {exc}", file=sys.stderr)
+            return 1
+        print(f"Rendered {report['seconds']:.2f}s of music-only AdLib audio to {args.output_dir}")
+        return 0
+
     if args.command == "music":
         try:
             report = music_inventory(args.input, args.output_dir, set(args.export), args.woodtick_trace)

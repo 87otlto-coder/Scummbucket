@@ -102,3 +102,23 @@ their relationship to the room's foreground. The staging recipe is silent and
 uses the initial archive background. The milestone version still needs the
 expanded cast, any visible object states required by the composition, and
 the final local review.
+
+### Audit placement across the timeline
+
+```powershell
+python -B -m scummbucket scene audit $scene --fps 20
+```
+
+This command uses the same draw order, scale and masks as the renderer. It
+reports the maximum percentage of each entity's nontransparent pixels lost
+to camera clipping, foreground masks and later opaque layers across the
+sampled times. The percentages use the scaled sprite before clipping as
+their denominator. They can peak at different times. Partially transparent
+layers are excluded from the layer-loss metric. Sampling can miss short
+poses, so increase the sample rate for faster animation.
+
+In the three-actor preview, 176 samples at 20 fps showed no camera clipping
+or loss to later layers. Peak foreground mask loss was 4.61% for COST 41 and
+19.93% for COST 20. Every entity retained visible pixels in every sample.
+These measurements support placement review. Checking readability, palette
+and floor contact still requires visual inspection.

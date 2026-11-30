@@ -24,6 +24,9 @@ def main(argv=None) -> int:
     scene = sub.add_parser("scene", help="Validate or render a compiled scene package")
     actions = scene.add_subparsers(dest="scene_action", required=True)
     actions.add_parser("validate").add_argument("input", type=Path)
+    audit = actions.add_parser("audit", help="Measure entity visibility across a scene")
+    audit.add_argument("input", type=Path)
+    audit.add_argument("--fps", default="20")
     verify_scene_args = actions.add_parser("verify-pixels", help="Compare timed scene frames with reference PNGs")
     verify_scene_args.add_argument("input", type=Path)
     verify_scene_args.add_argument("--references", type=Path, required=True)
@@ -210,6 +213,10 @@ def main(argv=None) -> int:
             result = {"status": "success", "size": scene.size, "duration_ms": scene.duration_ms}
             if args.scene_action == "render":
                 result["frames"] = scene.export_png(args.output_dir, args.fps)
+            elif args.scene_action == "audit":
+                from .scene_audit import audit_scene
+
+                result.update(audit_scene(scene, args.fps))
             elif args.scene_action == "gif":
                 from .scene_gif import export_scene_gif
 

@@ -58,6 +58,13 @@ class CompiledSceneTests(unittest.TestCase):
         path = root / "scene.json"
         path.write_text(json.dumps(spec), encoding="utf-8")
         scene = load_scene(path)
+        from scummbucket.scene_audit import audit_scene
+
+        audit = audit_scene(scene, 20)
+        self.assertEqual(audit["samples"], 6)
+        self.assertEqual(audit["entities"]["first"]["max_camera_loss_pct"], 50)
+        self.assertEqual(audit["entities"]["first"]["max_layer_loss_pct"], 50)
+        self.assertEqual(audit["entities"]["second"]["fully_hidden_samples"], 3)
         self.assertEqual(scene.frame_at(0).getpixel((0, 0)), blue)
         self.assertEqual(scene.frame_at(100).getpixel((0, 0)), red)
         self.assertEqual(scene.frame_at(200).getpixel((0, 0)), red)
@@ -102,6 +109,7 @@ class CompiledSceneTests(unittest.TestCase):
         spec["entities"][1]["states"][0]["occlusion_mask"] = "foreground"
         path.write_text(json.dumps(spec), encoding="utf-8")
         occluded = load_scene(path)
+        self.assertEqual(audit_scene(occluded, 20)["entities"]["second"]["max_mask_loss_pct"], 50)
         self.assertEqual(occluded.frame_at(0).getpixel((0, 0)), red)
         self.assertEqual(occluded.frame_at(0).getpixel((1, 0)), blue)
         self.assertEqual(scene.frame_at(0).getpixel((0, 0)), blue)

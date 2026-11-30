@@ -174,14 +174,12 @@ class Scene:
     duration_ms: int
     entities: tuple
 
-    def frame_at(self, time_ms):
+    def drawables_at(self, time_ms):
         from PIL import Image, ImageChops
 
         if not 0 <= time_ms < self.duration_ms:
             raise ValueError("Time outside scene duration")
         left, top = self.camera
-        width, height = self.size
-        canvas = self.background.crop((left, top, left + width, top + height))
         draws = []
         for name, times, states in self.entities:
             start, sequence, position, depth, scale, phase, loop, visible, mask, draw_order = states[
@@ -189,18 +187,26 @@ class Scene:
             if visible:
                 frame = sequence.sample(time_ms - start + phase, loop)
                 draws.append((depth, position[1], draw_order, name, position, scale, frame, mask))
-        for _, _, _, _, (x, y), scale, frame, mask in sorted(draws):
+        for _, _, _, name, (x, y), scale, frame, mask in sorted(draws):
             sprite = frame.image
             if scale != 100:
                 size = tuple(max(1, n * scale // 100) for n in sprite.size)
                 sprite = sprite.resize(size, Image.Resampling.NEAREST)
             dx, dy = (n * scale // 100 for n in frame.offset)
             x, y = x + dx, y + dy
+            original_alpha = sprite.getchannel("A")
             if mask is not None:
                 occlusion = mask.crop((x, y, x + sprite.width, y + sprite.height))
                 sprite = sprite.copy()
-                sprite.putalpha(ImageChops.subtract(sprite.getchannel("A"), occlusion))
-            canvas.alpha_composite(sprite, (x - left, y - top))
+                sprite.putalpha(ImageChops.subtract(original_alpha, occlusion))
+            yield name, sprite, (x - left, y - top), original_alpha
+
+    def frame_at(self, time_ms):
+        left, top = self.camera
+        width, height = self.size
+        canvas = self.background.crop((left, top, left + width, top + height))
+        for _, sprite, position, _ in self.drawables_at(time_ms):
+            canvas.alpha_composite(sprite, position)
         return canvas
 
     def export_png(self, output, fps):

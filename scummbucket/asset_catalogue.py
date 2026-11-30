@@ -4,9 +4,20 @@ import argparse
 import json
 from pathlib import Path
 
+from .extraction import _write_new_verified
+
 
 SCHEMA = "mi2-asset-catalogue/1"
 KINDS = ("room", "object", "costume", "font", "script", "sound")
+COVERAGE_FIELDS = {
+    "room": ("rooms", "room_masks", "palette_cycle_records", "rooms_with_palette_cycles", "local_script_chunks"),
+    "object": ("objects", "object_states", "object_masks_decoded"),
+    "costume": ("costumes", "costume_directional_entries", "costumes_with_direct_pose",
+                "costumes_with_multitick_pose", "costume_stateful_cold_start"),
+    "font": ("fonts", "glyph_references_decoded"),
+    "script": ("scripts",),
+    "sound": ("sounds", "sound_containers", "sound_renditions"),
+}
 
 
 def asset_key(kind, resource_id, room=None):
@@ -20,25 +31,39 @@ def room_references(kind, metadata):
     return [] if room is None else [asset_key("room", room)]
 
 
-def build_catalogue(report):
-    if report.get("schema") != "mi2-asset-coverage/1":
+def build_catalogue(report, *, previous=None, kinds=KINDS):
+    if not isinstance(report, dict) or report.get("schema") != "mi2-asset-coverage/1":
         raise ValueError("Expected a native mi2-asset-coverage/1 report")
-    assets = []
-    for kind in KINDS:
+    selected = set(kinds)
+    if not selected or selected.difference(KINDS):
+        raise ValueError("Select at least one known asset kind")
+    if previous is None and selected != set(KINDS):
+        raise ValueError("A partial catalogue update requires a previous catalogue")
+    if previous is not None:
+        validate_catalogue(previous)
+        if previous["sources"] != report["sources"] or previous.get("game") != "monkey2":
+            raise ValueError("Coverage report and previous catalogue have different archive provenance")
+    assets = [] if previous is None else [a for a in previous["assets"] if a["kind"] not in selected]
+    for kind in sorted(selected):
         for row in report[kind + "s"]:
             key = asset_key(kind, row["id"], row.get("room"))
             references = room_references(kind, row)
             # Coverage PNG paths are relative to a separate export directory.
             metadata = {k: v for k, v in row.items() if k not in ("png", "png_sha256")}
             assets.append(dict(key=key, kind=kind, references=references, metadata=metadata))
+    coverage = report["summary"]
+    if selected != set(KINDS):
+        fields = {field for kind in selected for field in COVERAGE_FIELDS[kind]}
+        coverage = {field: value for field, value in previous["coverage"].items() if field not in fields}
+        coverage.update({field: value for field, value in report["summary"].items() if field in fields})
     catalogue = dict(schema=SCHEMA, game="monkey2", sources=report["sources"],
-                     coverage=report["summary"], assets=sorted(assets, key=lambda a: a["key"]))
+                     coverage=coverage, assets=sorted(assets, key=lambda a: a["key"]))
     validate_catalogue(catalogue)
     return catalogue
 
 
 def validate_catalogue(catalogue):
-    if catalogue.get("schema") != SCHEMA:
+    if not isinstance(catalogue, dict) or catalogue.get("schema") != SCHEMA:
         raise ValueError(f"Expected {SCHEMA}")
     keys = set()
     for asset in catalogue["assets"]:
@@ -76,6 +101,8 @@ def main(argv=None):
         command.add_argument("input", type=Path)
         if action == "build":
             command.add_argument("--output", type=Path, required=True)
+            command.add_argument("--previous", type=Path)
+            command.add_argument("--kind", choices=KINDS, action="append")
         if action == "inspect":
             command.add_argument("--kind", choices=KINDS)
             command.add_argument("--room", type=int)
@@ -84,10 +111,12 @@ def main(argv=None):
     try:
         contents = json.loads(args.input.read_text(encoding="utf-8"))
         if args.action == "build":
-            catalogue = build_catalogue(contents)
-            with args.output.open("x", encoding="utf-8", newline="\n") as stream:
-                json.dump(catalogue, stream, indent=2, sort_keys=True)
-                stream.write("\n")
+            previous = json.loads(args.previous.read_text(encoding="utf-8")) if args.previous else None
+            if args.previous and previous is None:
+                raise ValueError("Previous catalogue is empty")
+            catalogue = build_catalogue(contents, previous=previous, kinds=args.kind or KINDS)
+            payload = json.dumps(catalogue, indent=2, sort_keys=True) + "\n"
+            _write_new_verified(args.output, payload.encode("utf-8"))
             return
         validate_catalogue(contents)
         if args.action == "inspect":

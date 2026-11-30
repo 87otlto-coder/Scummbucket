@@ -182,3 +182,21 @@ difference caused by omitting initialization. The Windows suite ran
 220 tests with eight skips and no failures. Original-room palette
 timing in the compositor, native hardware audio fidelity, and blind
 whole-game acceptance remain open.
+
+## Incremental catalogue updates
+
+Pass `--previous` with one or more `--kind` arguments to refresh complete
+categories from a coverage report. Selected categories replace their
+records and coverage counters. The existing catalogue and archive are
+read-only. Use a new output path.
+
+```powershell
+python -B -m scummbucket.asset_catalogue build $report --previous $catalogue --kind sound --output $updated
+python -B -m scummbucket.asset_catalogue validate $updated
+```
+
+The update validates archive provenance and references across the merged
+catalogue. Refreshing sounds against the unchanged private coverage
+report produced a byte-identical copy of the 1,791-record clean build.
+Synthetic validation also exercises replaced records, changed counters,
+dangling room references and mismatched provenance.

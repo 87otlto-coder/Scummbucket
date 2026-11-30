@@ -99,3 +99,22 @@ or PCM validation is performed by this check.
 The same audit lists 127 palette-cycle records across 21 rooms, using
 the archive inspector's decoded CYCL metadata. These counts cover the
 authored records and do not verify runtime cycle activation or timing.
+
+## Metadata catalogue
+
+Build a deterministic, portable JSON catalogue from the native coverage
+report. The catalogue retains archive provenance and audit diagnostics,
+assigns stable resource keys, and links objects to their source rooms.
+
+```powershell
+python -B -m scummbucket.asset_catalogue build $report --output $catalogue
+python -B -m scummbucket.asset_catalogue validate $catalogue
+python -B -m scummbucket.asset_catalogue inspect $catalogue --room 20 --kind room
+```
+
+Set the two paths to a coverage JSON report and a new catalogue JSON
+file before running these commands. Building from an existing report
+does not reopen the game archives. The private report yielded 1,791
+records and repeated builds had matching hashes. The metadata catalogue
+currently has room-to-object links. Script-derived relationships and
+exported media references remain outside its schema.

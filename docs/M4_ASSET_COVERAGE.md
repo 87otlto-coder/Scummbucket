@@ -44,3 +44,45 @@ python -B -m scummbucket.asset_coverage $game --output (Join-Path $root "REPORTS
 ```
 
 The original game data and generated outputs remain outside Git.
+
+## Native Windows baseline
+
+The metadata-only audit ran against the private DOS VGA fixture at
+`61dd79c689c9ab755d4997ccdcbeb4ce9b58fbf2`. Run the command above
+without the optional room-image argument to reproduce it. Two reports
+generated with distinct output paths were byte-identical. SHA-256 checks
+before and after the first run matched for both original archives.
+
+| Measurement | Native result |
+|---|---:|
+| Populated directory references linked | 646 |
+| Room layers decoded | 110 |
+| Room layers with partial transparency | 5 |
+| Fully transparent room layers | 5 |
+| Room depth masks decoded | 108 |
+| Object records | 1,145 |
+| Object records with separate images | 595 |
+| Object records with multiple states | 158 |
+| Object image states decoded | 1,047 |
+| Object depth masks decoded | 929 |
+| Costumes opened | 162 |
+| Costumes with a direct pose | 161 |
+| Costumes with a multi-tick direct pose | 154 |
+| Directional entries with a direct pose | 2,636 |
+| Directional failures | 636 |
+| Fonts decoded | 8 |
+| Glyph references decoded | 736 |
+| Sounds resolved to archive bytes | 199 |
+| Global scripts resolved to archive bytes | 167 |
+
+Rooms 20, 32, 36, 49 and 74 contain partial transparency. Rooms 99, 100,
+101, 102 and 107 are fully transparent. The directional audit also
+recorded 3,719 unused slots, 184 empty poses and 18 hidden-only entries.
+Costume 129 still reports truncated cels and has no successful direct
+pose. The audit does not establish the cause of that failure.
+
+The native results reproduce the overlapping adapter counts. Native
+hardware rendition counts, palette cycles, stateful playback, script
+disassembly and reference-render fidelity remain unverified by this
+run. The Windows regression suite ran 217 tests with eight skips and
+no failures.

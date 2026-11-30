@@ -1,6 +1,7 @@
 """Verify extraction-relevant operands against v5 SCRIPT bytes and descumm output."""
 
 import argparse
+from collections import defaultdict
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -51,6 +52,13 @@ def actor_ops(body, offset, limit, opcode):
         cursor += 1
         row = {"body_offset": offset, "opcode": opcode, "subopcode_body_offset": subopcode_offset,
                "operands": {"actor_id": actor}, "runtime_verified": False}
+        if subopcode & 31 == 13:
+            end = body.find(b"\0", cursor, limit)
+            if end < 0:
+                raise ValueError(f"Unterminated ActorOps name at {subopcode_offset:#x}")
+            if body.find(b"\xff", cursor, end) < 0:
+                cursor = end + 1
+                continue
         if widths is None:
             yield dict(row, operation="actorOpsUnresolved", subopcode=subopcode)
             return
@@ -111,6 +119,23 @@ def verified_operands(body, output, *, minimum_offset=0, required_offsets=()):
                "operands": operands, "runtime_verified": False}
         rows.append(row)
     return rows
+
+
+def initialization_pairs(relationships):
+    """Pair unambiguous constants authored in the same ActorOps instruction."""
+    groups = defaultdict(list)
+    for row in relationships:
+        if row["operation"] in ("setActorCostume", "setActorInitAnimation", "actorOpsUnresolved"):
+            groups[row["body_offset"]].append(row)
+    pairs = []
+    for offset, rows in groups.items():
+        if sorted(row["operation"] for row in rows) != ["setActorCostume", "setActorInitAnimation"]:
+            continue
+        operands = {name: operand for row in rows for name, operand in row["operands"].items()}
+        if all(operand["mode"] == "constant" for operand in operands.values()):
+            pairs.append({"instruction_offset": offset, "runtime_verified": False,
+                          **{name: operand["value"] for name, operand in operands.items()}})
+    return pairs
 
 
 def audit_global_scripts(archive, exe, selected=None):
@@ -205,6 +230,7 @@ def audit_script_chunks(report, data, exe, entries, result_key):
                 row["relationships"] = verified_operands(raw[body_start:], result.stdout,
                                                           minimum_offset=minimum_offset,
                                                           required_offsets=required_offsets)
+                row["initialization_pairs"] = initialization_pairs(row["relationships"])
                 row["status"] = "verified_instruction_operands"
             except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
                 row.update(status="failed", reason=str(exc))

@@ -286,3 +286,19 @@ assignments and 15 init animation assignments. It explicitly flagged
 92 ActorOps lists at an unsupported subcommand boundary, such as
 Name string data. Later operands in those lists remain unresolved.
 Runtime reachability and actor initialization are still unverified.
+
+### Authored actor initialization pairs
+
+All 92 previously unresolved ActorOps lists stopped at the Name
+subcommand. The audit now skips bounded, NUL-terminated plain names
+and leaves encoded string controls unresolved. The private sweep
+resolved all 92 lists and found 497 costume assignments and 17 init
+animation assignments across global, room and object scripts.
+
+The audit records a candidate initialization pair only when a single
+ActorOps instruction supplies constant actor, costume and init
+animation operands with no unresolved subcommands. Six occurrences
+yielded five distinct triples. Cross-checking every authored direction
+for the six occurrences produced 24 drawable cold-start results.
+These checks establish decoding coverage. They do not establish when
+the engine applies the init frame, facing, or branch selection.

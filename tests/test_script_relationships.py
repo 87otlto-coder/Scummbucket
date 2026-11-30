@@ -1,16 +1,21 @@
 import unittest
 
-from scummbucket.script_relationships import verb_entries, verified_operands
+from scummbucket.script_relationships import initialization_pairs, verb_entries, verified_operands
 
 
 class ScriptRelationshipTests(unittest.TestCase):
     def test_later_actor_commands_and_unparsed_name(self):
-        body = bytes([0x13, 3, 2, 8, 9, 1, 42, 14, 6, 13, 1, 99, 0, 255, 0])
-        output = "[0000] (13) ActorOps(...);\n[000E] (00) stopObjectCode();\nEND"
+        body = bytes([0x13, 3, 2, 8, 9, 13, 65, 0, 1, 42, 14, 6, 13, 255, 1, 0, 255, 0])
+        output = "[0000] (13) ActorOps(...);\n[0011] (00) stopObjectCode();\nEND"
         costume, initial, unresolved = verified_operands(body, output)
         self.assertEqual(costume["operands"]["costume_id"]["value"], 42)
         self.assertEqual(initial["operands"]["animation_id"]["value"], 6)
         self.assertEqual(unresolved["operation"], "actorOpsUnresolved")
+        self.assertEqual(initialization_pairs([costume, initial, unresolved]), [])
+        self.assertEqual(initialization_pairs([costume, initial]), [
+            {"instruction_offset": 0, "runtime_verified": False, "actor_id": 3,
+             "costume_id": 42, "animation_id": 6},
+        ])
 
     def test_verb_entry_offsets_are_checked_against_disassembly(self):
         raw = b"VERB\0\0\0\x0d" + bytes([4, 12, 0, 0, 0])

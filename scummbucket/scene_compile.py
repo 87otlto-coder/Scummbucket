@@ -1,0 +1,233 @@
+"""Compile supported archive room and object images into a playback package."""
+
+from hashlib import sha256
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from .classic_costume import ClassicCostume
+from .compiled_scene import integer, load_scene, pair
+from .costume_playback import direct_poses, pose_png, scaled_pose
+from .inspector import chunks, inspect_archive
+from .object_images import _decode_zplane, decode_object_state, encode_png
+from .palette_probe import decode_room_background_indexed
+
+
+def read_archive(archive):
+    report, data = inspect_archive(archive)
+    if data is None or report["status"] != "success":
+        raise ValueError("Archive inspection failed: " + json.dumps(report["diagnostics"]))
+    return report, data
+
+
+def linked_costumes(report):
+    return {entry["id"]: entry for entry in report["directory_links"]["entries"]
+            if entry["directory"] == "DCOS" and entry["status"] == "linked"}
+
+
+def read_costume(data, entry):
+    start, length = entry["source_offset"], entry["byte_length"]
+    return ClassicCostume(data[start:start + length])
+
+
+def actor_palette(costume, overrides):
+    """Resolve explicit local slot overrides without changing room colors."""
+    if not isinstance(overrides, dict):
+        raise ValueError("Actor palette_overrides must be a mapping")
+    palette = bytearray(costume.palette)
+    for slot, color in overrides.items():
+        if slot not in {str(i) for i in range(1, costume.colors)}:
+            raise ValueError(f"Unsupported actor palette slot {slot}")
+        color = integer(color, "actor palette index")
+        if color > 255:
+            raise ValueError("Actor palette index must be in 0..255")
+        if color != 255:
+            palette[int(slot)] = color
+    return bytes(palette)
+
+
+def inspect_costume(archive, resource_id):
+    """Report playable direct-cel ranges without writing or rendering assets."""
+    report, data = read_archive(archive)
+    costumes = linked_costumes(report)
+    if resource_id not in costumes:
+        raise ValueError(f"No linked COST resource {resource_id}")
+    source = costumes[resource_id]
+    costume = read_costume(data, source)
+    sequences = []
+    for index in range(costume.data[8] + 1):
+        animation = index // 4
+        facing = (270, 90, 180, 0)[index % 4]
+        row = {"animation": animation, "facing": facing}
+        try:
+            poses, mode, loop_start = direct_poses(costume, animation, facing)
+            active = {(limb, position) for pose in poses for limb, position in enumerate(pose)
+                      if position != 65535}
+            if not active:
+                raise ValueError("Animation has no active cels")
+            for limb, position in sorted(active):
+                costume.limb(limb, position)
+            row.update(status="supported", ticks=len(poses), playback=mode, loop_start_tick=loop_start)
+        except ValueError as exc:
+            row.update(status="unsupported", reason=str(exc))
+        sequences.append(row)
+    return {"costume_id": resource_id, "source": source, "palette_slots": costume.colors,
+            "scope": "direct cel decoding; timing and palette fidelity are not verified",
+            "sequences": sequences}
+
+
+def compile_scene(archive, recipe, output):
+    """Decode a room, explicitly timed object states and selected background masks."""
+    output = Path(output).resolve()
+    if output.exists():
+        raise FileExistsError(output)
+    if not isinstance(recipe, dict):
+        raise ValueError("Scene recipe must be a JSON object")
+    extra = recipe.keys() - {"room", "duration_ms", "camera", "size", "objects", "room_masks", "actors"}
+    if extra:
+        raise ValueError(f"Unsupported recipe fields: {', '.join(sorted(extra))}")
+
+    report, data = read_archive(archive)
+    room_id = recipe["room"]
+    rooms = [r for r in report["scene_inventory"]["rooms"] if r["room_id"] == room_id]
+    if len(rooms) != 1:
+        raise ValueError(f"No unique archive room {room_id}")
+    room = rooms[0]
+    offset, size = room["room_offset"], room["room_size"]
+    bg = decode_room_background_indexed(data, room_offset=offset, room_length=size)
+    room_chunks = chunks(data, offset + 8, offset + size, str(archive))
+    width, height = bg["width"], bg["height"]
+    im00 = bg["source"]["im00_offset"]
+    im00_length = int.from_bytes(data[im00 + 4:im00 + 8], "big")
+    plane_chunks = {p.tag: p for p in chunks(data, im00 + 8, im00 + im00_length,
+                                            str(archive)) if p.tag.startswith("ZP")}
+
+    with TemporaryDirectory(prefix=".scene-", dir=output.parent) as temp:
+        package = Path(temp) / "package"
+        package.mkdir()
+
+        def write(filename, payload):
+            (package / filename).write_bytes(payload)
+            return {"path": filename, "sha256": sha256(payload).hexdigest()}
+
+        spec = {
+            "version": 1, "duration_ms": recipe["duration_ms"],
+            "background": dict(write("room.idx", bg["indexed_pixels"]),
+                               encoding="indexed8", size=[width, height], palette="room"),
+            "palettes": {"room": write("room.rgb", bg["initial_palette"])},
+            "sequences": {}, "entities": [], "occlusion_masks": {},
+            "source": {"archive": report["sources"], "room_id": room_id,
+                       "room_sha256": sha256(data[offset:offset + size]).hexdigest(),
+                       "background_offsets": bg["source"],
+                       "background_diagnostics": bg["diagnostics"]},
+        }
+        for field in ("camera", "size"):
+            if field in recipe:
+                spec[field] = recipe[field]
+        for name in recipe.get("room_masks", []):
+            if name not in plane_chunks:
+                raise ValueError(f"Room {room_id} has no background mask {name}")
+            plane = plane_chunks[name]
+            pixels = _decode_zplane(data, plane, width=width, height=height)
+            packed = bytes(sum((pixels[i + bit] != 0) << (7 - bit) for bit in range(8))
+                           for i in range(0, len(pixels), 8))
+            spec["occlusion_masks"][name] = dict(
+                write(f"mask-{len(spec['occlusion_masks'])}.bin", packed), encoding="packed-msb",
+                source_offset=plane.offset)
+
+        objects = recipe.get("objects", [])
+        if objects:
+            trans = [p for p in room_chunks if p.tag == "TRNS" and p.length >= 9]
+            if len(trans) != 1:
+                raise ValueError(f"Room {room_id} needs one TRNS chunk for object decoding")
+            transparent = data[trans[0].offset + 8]
+        for obj in objects:
+            object_id = obj["object"]
+            images = [o["image"]["source_offset"] for o in room["objects"]
+                      if o["object_id"] == object_id and o["image"] is not None]
+            if len(images) != 1:
+                raise ValueError(f"Room {room_id} has no unique OBIM for object {object_id}")
+            states = []
+            for state in obj["states"]:
+                tag = state["image"]
+                key = f"object-{object_id}-{tag}"
+                if key not in spec["sequences"]:
+                    meta, png, _ = decode_object_state(
+                        data, obim_offset=images[0], state_tag=tag, palette=bg["initial_palette"],
+                        transparent_color=transparent, include_masks=False)
+                    ref = write(f"state-{len(spec['sequences'])}.png", png)
+                    spec["sequences"][key] = {
+                        "provenance": meta, "frames": [dict(ref, duration_ms=1)]}
+                states.append({**{k: v for k, v in state.items() if k != "image"},
+                               "sequence": key})
+            spec["entities"].append({"id": obj["id"], "states": states})
+
+        costumes = linked_costumes(report)
+        for actor in recipe.get("actors", []):
+            resource_id = integer(actor["costume"], "costume ID")
+            if resource_id not in costumes:
+                raise ValueError(f"No linked COST resource {resource_id}")
+            source = costumes[resource_id]
+            start, length = source["source_offset"], source["byte_length"]
+            raw = data[start:start + length]
+            costume = read_costume(data, source)
+            default_palette = costume.palette
+            costume.palette = actor_palette(costume, actor.get("palette_overrides", {}))
+            states = []
+            for state in actor["states"]:
+                animation = integer(state["animation"], "COST animation")
+                facing = integer(state["facing"], "COST facing")
+                tick_ms = integer(state["tick_ms"], "COST tick duration", 1)
+                native_scale = integer(state.get("native_scale", 255), "native scale", 1)
+                if native_scale > 255:
+                    raise ValueError("Native scale must be in 1..255")
+                if "native_scale" in state and "scale_percent" in state:
+                    raise ValueError("Choose native_scale or scale_percent for an actor state")
+                key = f"costume-{resource_id}-{animation}-{facing}-{tick_ms}"
+                base_animation = state.get("base_animation")
+                if "base_animation" in state:
+                    base_animation = integer(base_animation, "COST base animation")
+                    key += f"-base-{base_animation}"
+                if native_scale != 255:
+                    viewport = pair(recipe.get("size", [width, height]), "size", 1)
+                    camera = pair(recipe.get("camera", [0, 0]), "camera", 0)
+                    x, y = pair(state["position"], "position")
+                    screen = x - camera[0], y - camera[1]
+                    key += f"-scale-{native_scale}-at-{x}-{y}"
+                if costume.palette != default_palette:
+                    key += f"-palette-{costume.palette.hex()}"
+                if key not in spec["sequences"]:
+                    poses, mode, loop_start = direct_poses(costume, animation, facing,
+                                                           base_animation=base_animation)
+                    sequence_number = len(spec["sequences"])
+                    frames = []
+                    for tick, pose in enumerate(poses):
+                        if native_scale == 255:
+                            png, anchor = pose_png(costume, pose, facing, bg["initial_palette"])
+                        else:
+                            image = scaled_pose(costume, pose, facing, bg["initial_palette"],
+                                                viewport, screen, native_scale)
+                            bounds = image.getchannel("A").getbbox() or (0, 0, 1, 1)
+                            sprite = image.crop(bounds)
+                            png = encode_png(*sprite.size, sprite.tobytes(), rgba=True)
+                            anchor = [bounds[0] - screen[0], bounds[1] - screen[1]]
+                        ref = write(f"actor-{sequence_number}-{tick}.png", png)
+                        frames.append(dict(ref, duration_ms=tick_ms, offset=anchor))
+                    spec["sequences"][key] = {"frames": frames, "loop_start_ms": loop_start * tick_ms, "provenance": {
+                        "costume_id": resource_id, "source_offset": start, "source_length": length,
+                        "sha256": sha256(raw).hexdigest(), "animation": animation, "facing": facing,
+                        "base_animation": base_animation, "timing": "recipe tick_ms", "palette": "destination room initial CLUT",
+                        "playback": mode, "native_scale": native_scale, "effective_costume_palette": list(costume.palette),
+                    }}
+                if state.get("loop") and spec["sequences"][key]["provenance"]["playback"] == "once":
+                    raise ValueError(f"COST animation {animation} is one-shot and cannot loop")
+                states.append({**{k: v for k, v in state.items()
+                                  if k not in ("animation", "facing", "tick_ms", "native_scale", "base_animation")},
+                               "sequence": key})
+            spec["entities"].append({"id": actor["id"], "states": states})
+
+        manifest = package / "scene.json"
+        manifest.write_text(json.dumps(spec, indent=2) + "\n", encoding="utf-8")
+        load_scene(manifest)
+        package.rename(output)
+    return output / "scene.json"

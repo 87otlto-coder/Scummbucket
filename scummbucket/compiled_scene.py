@@ -1,0 +1,223 @@
+"""Deterministic playback for compiled, provenance-labelled scene assets."""
+
+from bisect import bisect_right
+from dataclasses import dataclass
+from fractions import Fraction
+import hashlib
+import json
+from io import BytesIO
+from pathlib import Path
+
+
+def integer(value, label, minimum=0):
+    if type(value) is not int or value < minimum:
+        raise ValueError(f"{label} must be an integer >= {minimum}")
+    return value
+
+
+def pair(value, label, minimum=-(2**31)):
+    if not isinstance(value, list) or len(value) != 2:
+        raise ValueError(f"{label} must have two integers")
+    return tuple(integer(n, label, minimum) for n in value)
+
+
+@dataclass(frozen=True)
+class Frame:
+    image: object
+    offset: tuple
+    end_ms: int
+
+
+@dataclass(frozen=True)
+class Sequence:
+    frames: tuple
+    ends: tuple
+    loop_start_ms: int = 0
+
+    def sample(self, elapsed, loop):
+        duration = self.ends[-1]
+        position = elapsed
+        if elapsed >= duration:
+            start = self.loop_start_ms
+            position = start + (elapsed - start) % (duration - start) if loop else duration - 1
+        return self.frames[bisect_right(self.ends, position)]
+
+
+def load_scene(path):
+    """Validate version 1 and decode all referenced images before export."""
+    from PIL import Image
+
+    path = Path(path).resolve()
+    root = path.parent
+    spec = json.loads(path.read_text(encoding="utf-8"))
+    if spec["version"] != 1:
+        raise ValueError("Unsupported scene format version")
+
+    def asset_bytes(ref):
+        source = (root / ref["path"]).resolve()
+        if not source.is_relative_to(root):
+            raise ValueError(f"Asset escapes package: {source}")
+        data = source.read_bytes()
+        if hashlib.sha256(data).hexdigest() != ref["sha256"]:
+            raise ValueError(f"Asset hash differs: {source}")
+        return data
+
+    palettes = {}
+    for name, ref in spec.get("palettes", {}).items():
+        colors = asset_bytes(ref)
+        if len(colors) != 768:
+            raise ValueError(f"Palette {name} must contain exactly 256 RGB entries")
+        palettes[name] = colors
+
+    def image(ref):
+        encoding = ref.get("encoding", "png")
+        if encoding == "png":
+            with Image.open(BytesIO(asset_bytes(ref)), formats=["PNG"]) as pixels:
+                return pixels.convert("RGBA")
+        if encoding != "indexed8":
+            raise ValueError(f"Unsupported image encoding: {encoding}")
+        width, height = pair(ref["size"], "indexed image size", 1)
+        data = asset_bytes(ref)
+        if len(data) != width * height:
+            raise ValueError("Indexed image has an invalid byte count")
+        name = ref["palette"]
+        if name not in palettes:
+            raise ValueError(f"Unknown indexed palette: {name}")
+        pixels = Image.frombytes("P", (width, height), data)
+        pixels.putpalette(palettes[name])
+        transparent = ref.get("transparent_index")
+        if transparent is not None:
+            if integer(transparent, "transparent index") > 255:
+                raise ValueError("Transparent index must be in 0..255")
+            pixels.info["transparency"] = transparent
+        return pixels.convert("RGBA")
+
+    background = image(spec["background"])
+    size = pair(spec.get("size", list(background.size)), "size", 1)
+    camera = pair(spec.get("camera", [0, 0]), "camera", 0)
+    if any(origin + extent > bound for origin, extent, bound in zip(camera, size, background.size)):
+        raise ValueError("Camera viewport exceeds the background")
+    duration = integer(spec["duration_ms"], "duration_ms", 1)
+    sequences = {}
+    for name, asset in spec["sequences"].items():
+        if not asset.get("provenance"):
+            raise ValueError(f"Sequence {name} needs provenance")
+        end = 0
+        frames = []
+        for frame in asset["frames"]:
+            end += integer(frame["duration_ms"], "frame duration", 1)
+            frames.append(Frame(image(frame), pair(frame.get("offset", [0, 0]), "offset"), end))
+        if not frames:
+            raise ValueError(f"Empty sequence: {name}")
+        loop_start = integer(asset.get("loop_start_ms", 0), "sequence loop start")
+        ends = tuple(frame.end_ms for frame in frames)
+        if loop_start and loop_start not in ends[:-1]:
+            raise ValueError(f"Loop start must be a frame boundary before the end: {name}")
+        sequences[name] = Sequence(tuple(frames), ends, loop_start)
+
+    masks = {}
+    for name, ref in spec.get("occlusion_masks", {}).items():
+        encoding = ref.get("encoding", "png-alpha")
+        if encoding == "png-alpha":
+            mask = image({**ref, "encoding": "png"}).getchannel("A")
+        elif encoding == "packed-msb":
+            width, height = background.size
+            stride = (width + 7) // 8
+            packed = asset_bytes(ref)
+            if len(packed) != stride * height:
+                raise ValueError(f"Occlusion mask {name} has an invalid byte count")
+            mask = Image.frombytes("1", background.size, packed).convert("L")
+        else:
+            raise ValueError(f"Unsupported occlusion mask encoding: {encoding}")
+        if mask.size != background.size or any(mask.histogram()[1:255]):
+            raise ValueError(f"Occlusion mask {name} must match the background and have binary alpha")
+        masks[name] = mask
+
+    entities = []
+    ids = set()
+    for entity in spec["entities"]:
+        name = entity["id"]
+        if not isinstance(name, str) or not name or name in ids:
+            raise ValueError(f"Invalid or duplicate entity ID: {name}")
+        ids.add(name)
+        states = []
+        for key in entity["states"]:
+            time = integer(key["at_ms"], "state time")
+            if (not states and time != 0) or (states and states[-1][0] >= time) or time >= duration:
+                raise ValueError(f"Expected increasing in-range state times from zero: {name}")
+            sequence = key["sequence"]
+            if sequence not in sequences:
+                raise ValueError(f"Unknown sequence {sequence} for {name}")
+            loop, visible = key.get("loop", False), key.get("visible", True)
+            if type(loop) is not bool or type(visible) is not bool:
+                raise ValueError(f"Invalid loop or visibility flag: {name}")
+            mask_name = key.get("occlusion_mask")
+            if mask_name is not None and mask_name not in masks:
+                raise ValueError(f"Unknown occlusion mask {mask_name} for {name}")
+            states.append((time, sequences[sequence], pair(key["position"], "position"),
+                           integer(key.get("depth", 0), "depth", -(2**31)),
+                           integer(key.get("scale_percent", 100), "scale_percent", 1),
+                           integer(key.get("phase_ms", 0), "phase_ms"), loop, visible, masks.get(mask_name),
+                           integer(key.get("draw_order", 0), "draw order", -(2**31))))
+        if not states:
+            raise ValueError(f"Empty entity timeline: {name}")
+        entities.append((name, tuple(state[0] for state in states), tuple(states)))
+
+    return Scene(background, camera, size, duration, tuple(entities))
+
+
+@dataclass(frozen=True)
+class Scene:
+    background: object
+    camera: tuple
+    size: tuple
+    duration_ms: int
+    entities: tuple
+
+    def drawables_at(self, time_ms):
+        from PIL import Image, ImageChops
+
+        if not 0 <= time_ms < self.duration_ms:
+            raise ValueError("Time outside scene duration")
+        left, top = self.camera
+        draws = []
+        for name, times, states in self.entities:
+            start, sequence, position, depth, scale, phase, loop, visible, mask, draw_order = states[
+                bisect_right(times, time_ms) - 1]
+            if visible:
+                frame = sequence.sample(time_ms - start + phase, loop)
+                draws.append((depth, position[1], draw_order, name, position, scale, frame, mask))
+        for _, _, _, name, (x, y), scale, frame, mask in sorted(draws):
+            sprite = frame.image
+            if scale != 100:
+                size = tuple(max(1, n * scale // 100) for n in sprite.size)
+                sprite = sprite.resize(size, Image.Resampling.NEAREST)
+            dx, dy = (n * scale // 100 for n in frame.offset)
+            x, y = x + dx, y + dy
+            original_alpha = sprite.getchannel("A")
+            if mask is not None:
+                occlusion = mask.crop((x, y, x + sprite.width, y + sprite.height))
+                sprite = sprite.copy()
+                sprite.putalpha(ImageChops.subtract(original_alpha, occlusion))
+            yield name, sprite, (x - left, y - top), original_alpha
+
+    def frame_at(self, time_ms):
+        left, top = self.camera
+        width, height = self.size
+        canvas = self.background.crop((left, top, left + width, top + height))
+        for _, sprite, position, _ in self.drawables_at(time_ms):
+            canvas.alpha_composite(sprite, position)
+        return canvas
+
+    def export_png(self, output, fps):
+        fps = Fraction(fps)
+        if not 0 < fps <= 240:
+            raise ValueError("Expected FPS greater than zero and at most 240")
+        output = Path(output)
+        output.mkdir(parents=True, exist_ok=False)
+        step = 1000 / fps
+        count = 0
+        while (time := count * step) < self.duration_ms:
+            self.frame_at(time).save(output / f"frame-{count:06}.png")
+            count += 1
+        return count

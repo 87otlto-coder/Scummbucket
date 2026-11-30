@@ -1,5 +1,6 @@
 """Command-line tools for read-only inspection and selective raw chunk export."""
 import argparse
+from pathlib import Path
 import json
 import sys
 
@@ -20,6 +21,39 @@ from .palette_bundle_render import render_palette_event_bundle
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="scummbucket", description="SCUMM resource investigation (initial MI2 DOS scope)")
     sub = parser.add_subparsers(dest="command", required=True)
+    scene = sub.add_parser("scene", help="Validate or render a compiled scene package")
+    actions = scene.add_subparsers(dest="scene_action", required=True)
+    actions.add_parser("validate").add_argument("input", type=Path)
+    audit = actions.add_parser("audit", help="Measure entity visibility across a scene")
+    audit.add_argument("input", type=Path)
+    audit.add_argument("--fps", default="20")
+    verify_scene_args = actions.add_parser("verify-pixels", help="Compare timed scene frames with reference PNGs")
+    verify_scene_args.add_argument("input", type=Path)
+    verify_scene_args.add_argument("--references", type=Path, required=True)
+    costume_scene = actions.add_parser("inspect-costume", help="List compilable COST animations")
+    costume_scene.add_argument("input", type=Path)
+    costume_scene.add_argument("--costume", type=int, required=True)
+    actor_trace = actions.add_parser("verify-actor-trace", help="Compare sampled COST limb cursors")
+    actor_trace.add_argument("input", type=Path)
+    trace_input = actor_trace.add_mutually_exclusive_group(required=True)
+    trace_input.add_argument("--trace", type=Path)
+    trace_input.add_argument("--scummvm-log", type=Path)
+    for selector in ("room", "actor", "animation"):
+        actor_trace.add_argument(f"--{selector}", type=int)
+    compile_scene_args = actions.add_parser("compile", help="Compile supported archive room assets")
+    compile_scene_args.add_argument("input", type=Path)
+    compile_scene_args.add_argument("--recipe", type=Path, required=True)
+    compile_scene_args.add_argument("--output-dir", type=Path, required=True)
+    render_scene = actions.add_parser("render")
+    render_scene.add_argument("input", type=Path)
+    render_scene.add_argument("--output-dir", type=Path, required=True)
+    render_scene.add_argument("--fps", default="24")
+    gif_scene = actions.add_parser("gif", help="Export an animated scene preview")
+    gif_scene.add_argument("input", type=Path)
+    gif_scene.add_argument("--output", type=Path, required=True)
+    gif_scene.add_argument("--fps", default="12")
+    gif_scene.add_argument("--loop", action="store_true")
+
     command = sub.add_parser("inspect", help="Inspect a ZIP, game folder or MONKEY2.000 file")
     command.add_argument("input")
     command.add_argument("--json", action="store_true", help="Print complete JSON report")
@@ -140,6 +174,60 @@ def main(argv=None) -> int:
     event_render.add_argument("--json", action="store_true",
                               help="Print complete result as JSON")
     args = parser.parse_args(argv)
+    if args.command == "scene":
+        from .compiled_scene import load_scene
+        from .inspector import InspectionError
+        from .object_images import ImageDecodeError
+        from .palette_probe import PaletteProbeError
+        from .scene_compile import compile_scene, inspect_costume
+
+        try:
+            if args.scene_action == "verify-pixels":
+                from .scene_verify import verify_scene
+
+                comparison = verify_scene(args.input, args.references)
+                print(json.dumps(comparison, indent=2))
+                return 2 if comparison["mismatches"] else 0
+            if args.scene_action == "verify-actor-trace":
+                from .actor_trace import compare_actor_trace, parse_actor_log
+
+                if args.scummvm_log:
+                    if None in (args.room, args.actor, args.animation):
+                        raise ValueError("--scummvm-log requires --room, --actor and --animation")
+                    trace = parse_actor_log(args.scummvm_log.read_text(encoding="utf-8", errors="replace"),
+                                            room=args.room, actor=args.actor, animation=args.animation)
+                else:
+                    trace = json.loads(args.trace.read_text(encoding="utf-8"))
+                comparison = compare_actor_trace(args.input, trace)
+                print(json.dumps(comparison, indent=2))
+                return 2 if comparison["mismatches"] else 0
+            if args.scene_action == "inspect-costume":
+                print(json.dumps(inspect_costume(args.input, args.costume), indent=2))
+                return 0
+            if args.scene_action == "compile":
+                recipe = json.loads(args.recipe.read_text(encoding="utf-8"))
+                manifest = compile_scene(args.input, recipe, args.output_dir)
+                print(json.dumps({"status": "success", "manifest": str(manifest)}))
+                return 0
+            scene = load_scene(args.input)
+            result = {"status": "success", "size": scene.size, "duration_ms": scene.duration_ms}
+            if args.scene_action == "render":
+                result["frames"] = scene.export_png(args.output_dir, args.fps)
+            elif args.scene_action == "audit":
+                from .scene_audit import audit_scene
+
+                result.update(audit_scene(scene, args.fps))
+            elif args.scene_action == "gif":
+                from .scene_gif import export_scene_gif
+
+                result.update(export_scene_gif(scene, args.output, args.fps, loop=args.loop))
+        except (OSError, ValueError, TypeError, KeyError, ZeroDivisionError, ImportError,
+                InspectionError, ImageDecodeError, PaletteProbeError) as exc:
+            print(f"Scene failed: {exc}", file=sys.stderr)
+            return 2
+        print(json.dumps(result))
+        return 0
+
     if args.command == "music":
         try:
             report = music_inventory(args.input, args.output_dir, set(args.export), args.woodtick_trace)

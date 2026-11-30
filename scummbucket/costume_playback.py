@@ -1,5 +1,6 @@
 """Bounded archive-authored classic COST cel playback."""
 
+from dataclasses import dataclass, replace
 from math import lcm
 
 from .classic_costume import compose
@@ -7,21 +8,19 @@ from .classic_scale import paint_scaled
 from .object_images import MAX_PIXELS, encode_png
 
 
-def direct_poses(costume, animation, facing, *, base_animation=None):
-    base_pose = (65535,) * 16
-    if base_animation is not None:
-        base_poses, _, _ = direct_poses(costume, base_animation, facing)
-        if len(base_poses) != 1 or base_poses[0] == base_pose:
-            raise ValueError("COST base animation must supply a single nonempty pose")
-        base_pose = base_poses[0]
-
+def _limb_records(costume, animation, facing, *, allow_empty=False):
     directions = {270: 0, 90: 1, 180: 2, 0: 3}
     if type(animation) is not int or animation < 0 or facing not in directions:
         raise ValueError("Invalid COST animation or direction")
     index = 4 * animation + directions[facing]
     if index > costume.data[8]:
         raise ValueError(f"COST animation {animation} is absent at facing {facing}")
-    pos = costume.pointer(costume.table_start + 34 + 2 * index)
+    entry = costume.table_start + 34 + 2 * index
+    if entry + 2 > len(costume.data):
+        raise ValueError("Truncated COST animation table")
+    if allow_empty and costume.data[entry:entry + 2] == b"\0\0":
+        return
+    pos = costume.pointer(entry)
 
     def read(count):
         nonlocal pos
@@ -32,30 +31,118 @@ def direct_poses(costume, animation, facing, *, base_animation=None):
         return word
 
     mask = read(2)
-    limbs = []
-    stopping = []
     for limb in range(16):
         if not mask & (0x8000 >> limb):
-            limbs.append((base_pose[limb],))
-            stopping.append(False)
             continue
         start = read(2)
+        yield limb, start, read(1) if start != 65535 else 0
+
+
+@dataclass(frozen=True)
+class _LimbState:
+    start: int
+    end: int
+    cursor: int
+    hold_last: bool
+
+
+class CostumePlayback:
+    """Persistent v5 limb playback driven by an explicit animation timeline."""
+
+    def __init__(self, costume):
+        self.costume = costume
+        self.limbs = [None] * 16
+        self.hidden = set()
+        self.animation_counter = 0
+        self.sound_counter = 0
+
+    def _command(self, position):
+        offset = self.costume.commands + position
+        if offset >= len(self.costume.data):
+            raise ValueError("COST limb range exceeds the command stream")
+        return self.costume.data[offset]
+
+    def select(self, animation, facing):
+        limbs = self.limbs.copy()
+        hidden = self.hidden.copy()
+        for limb, start, length in _limb_records(self.costume, animation, facing, allow_empty=True):
+            if start == 65535:
+                limbs[limb] = None
+                continue
+            command = self._command(start)
+            if command == 0x79:
+                hidden.add(limb)
+            elif command == 0x7a:
+                hidden.discard(limb)
+            else:
+                end = start + (length & 127)
+                self._command(end)
+                limbs[limb] = _LimbState(start, end, start, bool(length & 128))
+        self.limbs, self.hidden = limbs, hidden
+
+    def tick(self):
+        limbs = self.limbs.copy()
+        animation_count = sound_count = 0
+        for limb, state in enumerate(limbs):
+            if state is None:
+                continue
+            cursor = state.cursor
+            # Reject ranges which never reach a drawable or blank command.
+            for _ in range(state.end - state.start + 1):
+                if cursor < state.end:
+                    cursor += 1
+                elif not state.hold_last:
+                    cursor = state.start
+                command = self._command(cursor)
+                if command == 0x78:
+                    sound_count += 1
+                elif command == 0x7c:
+                    animation_count += 1
+                else:
+                    break
+                if state.start == state.end:
+                    break
+            else:
+                raise ValueError("COST counter range cannot reach a frame")
+            limbs[limb] = replace(state, cursor=cursor)
+        self.limbs = limbs
+        self.animation_counter += animation_count
+        self.sound_counter += sound_count
+
+    def pose(self):
+        """Return cursors for the existing compositor, omitting hidden limbs."""
+        return tuple(
+            state.cursor if state is not None and limb not in self.hidden
+            and self._command(state.cursor) & 127 not in (0x78, 0x79, 0x7a, 0x7c)
+            else 65535
+            for limb, state in enumerate(self.limbs)
+        )
+
+
+def direct_poses(costume, animation, facing, *, base_animation=None):
+    base_pose = (65535,) * 16
+    if base_animation is not None:
+        base_poses, _, _ = direct_poses(costume, base_animation, facing)
+        if len(base_poses) != 1 or base_poses[0] == base_pose:
+            raise ValueError("COST base animation must supply a single nonempty pose")
+        base_pose = base_poses[0]
+    limbs = [(cursor,) for cursor in base_pose]
+    stopping = [False] * 16
+    for limb, start, length in _limb_records(costume, animation, facing):
         if start == 65535:
-            limbs.append((65535,))
-            stopping.append(False)
+            limbs[limb] = (65535,)
             continue
-        length = read(1)
         end = start + (length & 127)
         if costume.commands + end >= len(costume.data):
             raise ValueError("COST limb range exceeds the command stream")
-        stopping.append(bool(length & 128))
+        stopping[limb] = bool(length & 128)
         steps = tuple(range(start, end + 1))
         # 0x7b is a timed blank cel, already understood by ClassicCostume.limb.
         # Stop/resume/counter commands still require state-aware playback.
         if any(code >= 0x78 and code != 0x7b
                for code in (costume.data[costume.commands + step] for step in steps)):
             raise ValueError("Unsupported COST animation command in direct limb range")
-        limbs.append(steps)
+        limbs[limb] = steps
     settle = max((len(limb) - 1 for limb, stop in zip(limbs, stopping) if stop), default=0)
     repeat = lcm(*(len(limb) for limb, stop in zip(limbs, stopping) if not stop))
     count = settle + repeat

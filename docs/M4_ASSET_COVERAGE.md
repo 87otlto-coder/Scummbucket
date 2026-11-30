@@ -118,3 +118,20 @@ does not reopen the game archives. The private report yielded 1,791
 records and repeated builds had matching hashes. The metadata catalogue
 currently has room-to-object links. Script-derived relationships and
 exported media references remain outside its schema.
+
+## Stateful costume playback
+
+`CostumePlayback` accepts explicit animation selections and ticks and
+provides the limb cursors expected by the existing compositor. A selection
+can leave limbs untouched, clear them, hide them while their cursors
+advance, or reveal their current pose. The player tracks animation and
+sound counters while stepping over counter commands in multi-frame ranges.
+It uses the classic v5 behavior described by the ScummVM 2.9.0 classic
+costume loader. Counter-only ranges that cannot advance are rejected.
+
+The synthetic regression covers a partial selection inheriting a second
+limb, hide and resume, both counters, a timed blank, an explicit limb
+clear and mixed looping and hold-last behavior. The direct-pose compiler
+and audit still use their existing playback policy. The native fixture
+audit matched the previous checkpoint byte for byte. Runtime verification,
+script-derived initialization and recipe integration remain outstanding.

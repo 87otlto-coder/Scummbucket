@@ -4,7 +4,7 @@ import unittest
 from scummbucket.font_decode import decode_font
 from scummbucket.music import sound_rendition_chunks
 from scummbucket.palette_probe import decode_room_background_indexed, PaletteProbeError
-from scummbucket.costume_playback import direct_poses
+from scummbucket.costume_playback import CostumePlayback, direct_poses
 
 
 def chunk(tag, payload):
@@ -12,6 +12,41 @@ def chunk(tag, payload):
 
 
 class M4CoverageTests(unittest.TestCase):
+    def test_stateful_costume_inherits_and_advances_hidden_limbs(self):
+        class Fixture:
+            table_start = 10
+            commands = 140
+
+            def pointer(self, pos):
+                return int.from_bytes(self.data[pos:pos + 2], "little")
+
+        fixture = Fixture()
+        fixture.data = bytearray(150)
+        fixture.data[8] = 15
+        fixture.data[140:150] = bytes((0, 0x7c, 1, 0x78, 2, 0x79, 0x7a, 3, 0x7b, 4))
+        for index, offset, record in (
+            (0, 90, (0, 192, 0, 0, 4, 7, 0, 130)),
+            (4, 100, (0, 128, 5, 0, 0)),
+            (8, 110, (0, 128, 6, 0, 0)),
+            (12, 120, (0, 64, 255, 255)),
+        ):
+            struct.pack_into("<H", fixture.data, 44 + index * 2, offset)
+            fixture.data[offset:offset + len(record)] = bytes(record)
+        playback = CostumePlayback(fixture)
+        playback.select(0, 270)
+        self.assertEqual(playback.pose()[:2], (0, 7))
+        playback.tick()
+        self.assertEqual(playback.pose()[:2], (2, 8))
+        playback.select(1, 270)
+        playback.tick()
+        self.assertEqual(playback.pose()[:2], (65535, 9))
+        playback.select(2, 270)
+        self.assertEqual(playback.pose()[:2], (4, 9))
+        self.assertEqual((playback.animation_counter, playback.sound_counter), (1, 1))
+        playback.select(3, 270)
+        playback.tick()
+        self.assertEqual(playback.pose()[:2], (0, 65535))
+
     def test_sound_rendition_boundaries_and_zero_length_wrapper(self):
         rendition = struct.pack(">4sI", b"ADL ", 1) + b"x"
         for declared in (0, len(rendition)):

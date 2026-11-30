@@ -57,3 +57,17 @@ python -B tools/instrument_actor_trace.py $scummSource $fixtureSource --room 9 -
 Link it alongside the instrumented actor translation unit and headless SDL surface object. Capture the console with tools/run_mi2_imuse.py using the Room 7 save, AdLib, and a nine-second deadline. Run the actor verifier against that console log.
 
 The console SHA-256 for the verified local run is fe5c714243fe44c66f8e1bf07a1201bba4e4e29b7428e503337835474c9900e3. The verifier matched 76 samples, all 22 poses and the loop boundary, with zero limb-position mismatches. Effective facing was 0. The 75 advancement intervals ranged from 98 to 102 ms with a 100 ms median. The log records sound 162 starting on the same fixture path, without a shared sample clock for measuring audio phase. Palette, clipping, screen pixels, and the original gameplay trigger remain separate validation targets.
+
+## Cross-room actor verification
+
+Room 12 uses actor 8, COST 41, facing 180, and animation 6. Archive LSCR 203 assigns the costume and starts the animation, and the fixture confirmed those values. The same instrumentation generator and archive verifier used for Room 9 matched all 67 sampled ticks, all four poses, and repeated wraps with zero limb-position mismatches. The 66 observed tick intervals ranged from 98 to 101 ms with a 100 ms median.
+
+Use the existing Room 7 save and generate probe source with --room 12 --actor 8. Generate the fixture trigger with --room 12 --actor 8 --entry-room 7 --script 203 --animation 6. For this run, the prepared SDL surface object failed to start with the dummy driver. Rebuilding the surface translation unit with an early return in internUpdateScreen resolved the startup failure. Actor instrumentation, fixture generator, costume decoding and the verifier needed no changes.
+
+The successful capture is under FIXTURE/CAPTURES/MI2-Room12-ActorTrace-de5c4007fb4348e68aeb39d4a284c02f. The console SHA-256 is d2b9c3936996371d8df5f1111617876129e6d808b28a1909d987b1f5fcb5671f.
+
+```powershell
+python -B -m scummbucket scene verify-actor-trace $archive --scummvm-log $log --room 12 --actor 8 --animation 6
+```
+
+This extends the runtime cursor comparison to a different room and costume. The room's 320 x 144 background also decoded independently in memory. This run did not check compiled scene pixels, palettes, clipping, or a room with multiple actors.

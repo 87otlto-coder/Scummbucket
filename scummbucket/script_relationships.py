@@ -18,13 +18,19 @@ from .scene_compile import read_archive
 # mode bits set resolve their operands at runtime.
 SOUND_OPS = {0x1C: "startSound", 0x3C: "stopSound", 0x02: "startMusic"}
 DESCUMM_FLAGS = ("-5", "-o", "-h", "-i")
+ACTOR_OP_WIDTHS = {
+    0x00: (1,), 0x01: (1,), 0x02: (1, 1), 0x03: (1,), 0x04: (1,),
+    0x05: (1, 1), 0x06: (1,), 0x07: (1, 1, 1), 0x08: (), 0x09: (2,),
+    0x0A: (), 0x0B: (1, 1), 0x0C: (1,), 0x0E: (1,), 0x10: (1,),
+    0x11: (1, 1), 0x12: (), 0x13: (1,), 0x14: (), 0x15: (), 0x16: (1,), 0x17: (1,),
+}
 
 
-def byte_operand(body, cursor, limit, variable):
+def byte_operand(body, cursor, limit, variable, width=1):
     if not variable:
-        if cursor >= limit:
+        if cursor + width > limit:
             raise ValueError(f"Truncated immediate operand at {cursor:#x}")
-        return {"mode": "constant", "value": body[cursor]}, cursor + 1
+        return {"mode": "constant", "value": int.from_bytes(body[cursor:cursor + width], "little")}, cursor + width
     if cursor + 2 > limit:
         raise ValueError(f"Truncated variable operand at {cursor:#x}")
     word = int.from_bytes(body[cursor:cursor + 2], "little")
@@ -34,7 +40,34 @@ def byte_operand(body, cursor, limit, variable):
     return {"mode": "runtime_variable"}, cursor
 
 
-def verified_operands(body, output):
+def actor_ops(body, offset, limit, opcode):
+    actor, cursor = byte_operand(body, offset + 1, limit, bool(opcode & 0x80))
+    while cursor < limit:
+        subopcode_offset = cursor
+        subopcode = body[cursor]
+        if subopcode == 0xFF:
+            return
+        widths = ACTOR_OP_WIDTHS.get(subopcode & 31)
+        cursor += 1
+        row = {"body_offset": offset, "opcode": opcode, "subopcode_body_offset": subopcode_offset,
+               "operands": {"actor_id": actor}, "runtime_verified": False}
+        if widths is None:
+            yield dict(row, operation="actorOpsUnresolved", subopcode=subopcode)
+            return
+        operands = []
+        for mode, width in zip((0x80, 0x40, 0x20), widths):
+            operand, cursor = byte_operand(body, cursor, limit, bool(subopcode & mode), width)
+            operands.append(operand)
+        if subopcode & 31 == 1:
+            row["operands"]["costume_id"] = operands[0]
+            yield dict(row, operation="setActorCostume")
+        elif subopcode & 31 == 14:
+            row["operands"]["animation_id"] = operands[0]
+            yield dict(row, operation="setActorInitAnimation")
+    raise ValueError(f"Missing ActorOps terminator at {offset:#x}")
+
+
+def verified_operands(body, output, *, minimum_offset=0, required_offsets=()):
     if len(output) > 4 * 1024 * 1024 or not output.strip().endswith("END"):
         raise ValueError("Incomplete or oversized descumm output")
     if re.search(r"(?im)^\s*(?:error:|unknown opcode|invalid opcode)", output):
@@ -42,8 +75,11 @@ def verified_operands(body, output):
     starts, anomalies = _parse_instruction_starts(output)
     if not starts or anomalies:
         raise ValueError("Missing or ambiguous descumm instruction boundaries")
-    if any(offset >= len(body) or body[offset] != opcode for offset, opcode in starts.items()):
+    if any(not minimum_offset <= offset < len(body) or body[offset] != opcode
+           for offset, opcode in starts.items()):
         raise ValueError("descumm instruction boundary disagrees with source bytes")
+    if not set(required_offsets).issubset(starts):
+        raise ValueError("descumm did not emit every object verb entry boundary")
     ordered = sorted(starts)
     rows = []
     for index, offset in enumerate(ordered):
@@ -52,7 +88,6 @@ def verified_operands(body, output):
         sound_name = SOUND_OPS.get(opcode & 0x7F)
         cursor = offset + 1
         operands = {}
-        subopcode_offset = None
         if sound_name:
             operation = sound_name
             modes = (bool(opcode & 0x80),)
@@ -66,25 +101,14 @@ def verified_operands(body, output):
             modes = (bool(opcode & 0x80), bool(opcode & 0x40))
             names = ("actor_id", "room_id")
         elif opcode in (0x13, 0x53, 0x93, 0xD3):
-            operands["actor_id"], cursor = byte_operand(body, cursor, limit, bool(opcode & 0x80))
-            if cursor >= limit:
-                raise ValueError(f"Missing ActorOps subopcode at {offset:#x}")
-            subopcode = body[cursor]
-            # Only the first subopcode is independently aligned here. Subsequent
-            # suboperations may have variable-width operands.
-            if subopcode == 0xFF or subopcode & 0x1F != 1:
-                continue
-            subopcode_offset = cursor
-            cursor += 1
-            operation, names, modes = "setActorCostume", ("costume_id",), (bool(subopcode & 0x80),)
+            rows.extend(actor_ops(body, offset, limit, opcode))
+            continue
         else:
             continue
         for name, variable in zip(names, modes):
             operands[name], cursor = byte_operand(body, cursor, limit, variable)
         row = {"body_offset": offset, "opcode": opcode, "operation": operation,
                "operands": operands, "runtime_verified": False}
-        if subopcode_offset is not None:
-            row["subopcode_body_offset"] = subopcode_offset
         rows.append(row)
     return rows
 
@@ -110,6 +134,35 @@ def audit_room_scripts(archive, exe, selected=None):
     return audit_script_chunks(report, data, exe, entries, "room_scripts")
 
 
+def verb_entries(raw):
+    cursor = 8
+    entries = []
+    while cursor < len(raw) and raw[cursor] != 0:
+        if cursor + 3 > len(raw):
+            raise ValueError("Truncated object verb table")
+        entries.append({"verb": raw[cursor],
+                        "chunk_offset": int.from_bytes(raw[cursor + 1:cursor + 3], "little")})
+        cursor += 3
+    if cursor == len(raw):
+        raise ValueError("Unterminated object verb table")
+    if any(not cursor < entry["chunk_offset"] < len(raw) for entry in entries):
+        raise ValueError("Object verb entry offset is outside script data")
+    return entries
+
+
+def audit_object_scripts(archive, exe):
+    report, data = read_archive(archive)
+    entries = []
+    for room in report["scene_inventory"]["rooms"]:
+        for obj in room["objects"]:
+            code = obj["code"]
+            if code is None:
+                continue
+            entries.extend(dict(child, room_id=room["room_id"], id=obj["object_id"])
+                           for child in code["verb_chunks"])
+    return audit_script_chunks(report, data, exe, entries, "object_scripts")
+
+
 def audit_script_chunks(report, data, exe, entries, result_key):
     rows = []
     with TemporaryDirectory(prefix="scummbucket-script-audit-") as directory:
@@ -120,7 +173,7 @@ def audit_script_chunks(report, data, exe, entries, result_key):
             body_start = 9 if tag == "LSCR" else 8
             row = {"id": entry["id"], "source_room": entry["room_id"], "source_offset": offset,
                    "source_length": length, "sha256": sha256(raw).hexdigest()}
-            if result_key == "room_scripts":
+            if result_key != "scripts":
                 row["tag"] = tag
                 if tag == "LSCR" and length >= body_start:
                     row["id"] = raw[8]
@@ -128,6 +181,17 @@ def audit_script_chunks(report, data, exe, entries, result_key):
             try:
                 if not body_start <= length <= _MAX_SCRIPT_SIZE or len(raw) != length:
                     raise ValueError("Script size is outside descumm limits")
+                minimum_offset = 0
+                required_offsets = ()
+                if tag == "VERB":
+                    row["offset_base"] = "verb_chunk"
+                    row["verb_entries"] = verb_entries(raw)
+                    if not row["verb_entries"]:
+                        row.update(status="no_verb_entries", relationships=[])
+                        continue
+                    required_offsets = tuple(entry["chunk_offset"] for entry in row["verb_entries"])
+                    minimum_offset = min(required_offsets)
+                    body_start = 0
                 if length == body_start:
                     row.update(status="empty_body", relationships=[])
                     continue
@@ -138,7 +202,9 @@ def audit_script_chunks(report, data, exe, entries, result_key):
                 if result.returncode:
                     raise ValueError(f"descumm exited {result.returncode}: {result.stderr[:250]}")
                 row["disassembly_sha256"] = sha256(result.stdout.encode("utf-8")).hexdigest()
-                row["relationships"] = verified_operands(raw[body_start:], result.stdout)
+                row["relationships"] = verified_operands(raw[body_start:], result.stdout,
+                                                          minimum_offset=minimum_offset,
+                                                          required_offsets=required_offsets)
                 row["status"] = "verified_instruction_operands"
             except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
                 row.update(status="failed", reason=str(exc))
@@ -155,6 +221,7 @@ def main():
     selection.add_argument("--script", type=int, action="append")
     selection.add_argument("--room", type=int, action="append")
     selection.add_argument("--room-scripts", action="store_true")
+    selection.add_argument("--object-scripts", action="store_true")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     try:
@@ -163,7 +230,10 @@ def main():
             raise ValueError("descumm executable was not found")
         if args.output.exists():
             raise FileExistsError(args.output)
-        if args.room or args.room_scripts:
+        if args.object_scripts:
+            report = audit_object_scripts(args.archive, exe)
+            rows = report["object_scripts"]
+        elif args.room or args.room_scripts:
             report = audit_room_scripts(args.archive, exe, args.room)
             rows = report["room_scripts"]
         else:

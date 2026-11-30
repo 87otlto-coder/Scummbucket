@@ -172,6 +172,7 @@ def sweep(archive, room_images=None, checkpoint_dir=None):
         for obj in room["objects"]:
             image = obj["image"]
             ob = {"room": rid, "id": obj["object_id"], "states": [],
+                  "verb_chunks": obj["code"]["verb_chunks"] if obj["code"] else [],
                   "status": "no_separate_images" if image is not None and not image["image_state_tags"]
                             else "present" if image is not None else "missing_image_record"}
             out["objects"].append(ob)

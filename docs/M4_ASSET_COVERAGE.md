@@ -265,3 +265,24 @@ operands constant, and 473 actor room assignment instructions, including
 may receive different costumes in different branches or at different
 times. The combined catalogue validated all 1,791 records. Object verb
 scripts and runtime actor initialization remain open.
+
+### Object verbs and extended actor operations
+
+Use `--object-scripts` to audit VERB chunks. Each verb entry offset
+must appear as a disassembled instruction boundary and agree with
+the source bytes. Object evidence uses VERB-chunk-relative offsets.
+Import with `--kind object --script-audit $objectAudit` and a fresh
+coverage report that includes object verb chunk locations.
+
+The private sweep accounted for 1,145 VERB chunks. 693 passed
+independent instruction checks covering all 2,285 declared verb
+entries. The other 452 contained no verb entries. The merged
+1,791-record catalogue includes global, room and object evidence.
+
+The actor operand audit now walks fixed-width and variable-valued
+ActorOps subcommands and records costume and init animation
+assignments. Across the three script scopes it found 483 costume
+assignments and 15 init animation assignments. It explicitly flagged
+92 ActorOps lists at an unsupported subcommand boundary, such as
+Name string data. Later operands in those lists remain unresolved.
+Runtime reachability and actor initialization are still unverified.

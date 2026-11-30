@@ -234,3 +234,17 @@ recorded 550 animateActor, 143 startSound and 34 stopSound instructions.
 The audit was imported as a script-only refresh and validated against
 the complete 1,791-record catalogue. Counts describe static instruction
 operands. Local and object scripts and runtime execution remain unverified.
+
+### Room script verification
+
+Use `--room-scripts` for all rooms or repeat `--room` to select room
+IDs. The private audit verified all 832 room script chunks (612 LSCR,
+110 ENCD, 110 EXCD) with zero failures. It recorded 2,436 animateActor,
+191 startSound and 70 stopSound instructions. Object verb scripts are
+still outside this pass.
+
+Import the room audit using `--kind room --script-audit $roomAudit`
+against a previous catalogue. This preserves the global script audit
+while attaching room script evidence to its source room. The import
+checks the tag, archive offset and byte length against the room
+inventory. The merged private catalogue validated all 1,791 records.

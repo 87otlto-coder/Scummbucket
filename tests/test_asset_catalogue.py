@@ -5,6 +5,21 @@ from scummbucket.asset_catalogue import build_catalogue, query_catalogue
 
 
 class IncrementalCatalogueTests(unittest.TestCase):
+    def test_room_audit_checks_script_chunk_layout(self):
+        chunk = {"tag": "LSCR", "source_offset": 42, "byte_length": 12}
+        report = dict(schema="mi2-asset-coverage/1", sources=[], summary={},
+                      rooms=[{"id": 3, "local_script_chunks": [chunk]}],
+                      scripts=[], costumes=[], objects=[], fonts=[], sounds=[])
+        script = dict(tag="LSCR", source_room=3, source_offset=42, source_length=12)
+        audit = dict(schema="mi2-script-relationships/1", sources=[],
+                     disassembler={}, room_scripts=[script])
+        result = build_catalogue(report, script_audit=audit)
+        row, = query_catalogue(result, key="room:3")
+        self.assertEqual(row["metadata"]["room_script_audit"], [script])
+        script["source_length"] = 11
+        with self.assertRaisesRegex(ValueError, "provenance mismatch"):
+            build_catalogue(report, script_audit=audit)
+
     def test_script_audit_checks_resource_fingerprint(self):
         script = {"id": 2, "sha256": "script", "source_offset": 10, "source_length": 9}
         sources = [{"sha256": "archive"}]

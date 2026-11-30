@@ -1,6 +1,7 @@
 """Build and query a portable metadata catalogue from a native coverage report."""
 
 import argparse
+from collections import defaultdict
 import json
 from pathlib import Path
 
@@ -44,14 +45,22 @@ def build_catalogue(report, *, previous=None, kinds=KINDS, script_audit=None):
         if previous["sources"] != report["sources"] or previous.get("game") != "monkey2":
             raise ValueError("Coverage report and previous catalogue have different archive provenance")
     script_rows = {}
+    room_script_rows = defaultdict(list)
     if script_audit is not None:
-        if ("script" not in selected or script_audit.get("schema") != "mi2-script-relationships/1"
+        if (not isinstance(script_audit, dict)
+                or script_audit.get("schema") != "mi2-script-relationships/1"
                 or script_audit["sources"] != report["sources"]):
-            raise ValueError("Script audit requires matching sources and a script catalogue update")
-        for row in script_audit["scripts"]:
+            raise ValueError("Script audit requires matching archive sources")
+        if "scripts" in script_audit and "script" not in selected:
+            raise ValueError("Global script audit requires a script catalogue update")
+        if "room_scripts" in script_audit and "room" not in selected:
+            raise ValueError("Room script audit requires a room catalogue update")
+        for row in script_audit.get("scripts", []):
             if row["id"] in script_rows:
                 raise ValueError(f"Duplicate script audit record {row['id']}")
             script_rows[row["id"]] = row
+        for row in script_audit.get("room_scripts", []):
+            room_script_rows[row["source_room"]].append(row)
     assets = [] if previous is None else [a for a in previous["assets"] if a["kind"] not in selected]
     for kind in sorted(selected):
         for row in report[kind + "s"]:
@@ -65,9 +74,21 @@ def build_catalogue(report, *, previous=None, kinds=KINDS, script_audit=None):
                     raise ValueError(f"Script audit provenance mismatch for {key}")
                 metadata["operand_audit"] = evidence
                 metadata["disassembler"] = script_audit["disassembler"]
+            if kind == "room" and row["id"] in room_script_rows:
+                evidence = room_script_rows.pop(row["id"])
+                chunks = {(item["tag"], item["source_offset"], item["byte_length"])
+                          for item in row["local_script_chunks"]}
+                audited = {(item["tag"], item["source_offset"], item["source_length"])
+                           for item in evidence}
+                if len(audited) != len(evidence) or not audited.issubset(chunks):
+                    raise ValueError(f"Room script audit provenance mismatch for {key}")
+                metadata["room_script_audit"] = evidence
+                metadata["disassembler"] = script_audit["disassembler"]
             assets.append(dict(key=key, kind=kind, references=references, metadata=metadata))
     if script_rows:
         raise ValueError("Script audit contains scripts missing from the coverage report")
+    if room_script_rows:
+        raise ValueError("Script audit contains rooms missing from the coverage report")
     coverage = report["summary"]
     if selected != set(KINDS):
         fields = {field for kind in selected for field in COVERAGE_FIELDS[kind]}

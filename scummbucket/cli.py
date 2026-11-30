@@ -45,6 +45,11 @@ def main(argv=None) -> int:
     render_scene.add_argument("input", type=Path)
     render_scene.add_argument("--output-dir", type=Path, required=True)
     render_scene.add_argument("--fps", default="24")
+    gif_scene = actions.add_parser("gif", help="Export an animated scene preview")
+    gif_scene.add_argument("input", type=Path)
+    gif_scene.add_argument("--output", type=Path, required=True)
+    gif_scene.add_argument("--fps", default="12")
+    gif_scene.add_argument("--loop", action="store_true")
 
     command = sub.add_parser("inspect", help="Inspect a ZIP, game folder or MONKEY2.000 file")
     command.add_argument("input")
@@ -205,6 +210,10 @@ def main(argv=None) -> int:
             result = {"status": "success", "size": scene.size, "duration_ms": scene.duration_ms}
             if args.scene_action == "render":
                 result["frames"] = scene.export_png(args.output_dir, args.fps)
+            elif args.scene_action == "gif":
+                from .scene_gif import export_scene_gif
+
+                result.update(export_scene_gif(scene, args.output, args.fps, loop=args.loop))
         except (OSError, ValueError, TypeError, KeyError, ZeroDivisionError, ImportError,
                 InspectionError, ImageDecodeError, PaletteProbeError) as exc:
             print(f"Scene failed: {exc}", file=sys.stderr)

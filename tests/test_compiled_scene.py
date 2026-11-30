@@ -5,6 +5,7 @@ import tempfile
 import unittest
 
 from scummbucket.compiled_scene import Frame, Sequence, load_scene
+from scummbucket.cli import main
 
 try:
     from PIL import Image
@@ -65,6 +66,17 @@ class CompiledSceneTests(unittest.TestCase):
         self.assertEqual(scene.export_png(out, "20"), 6)
         with Image.open(out / "frame-000002.png") as exported:
             self.assertEqual(exported.tobytes(), scene.frame_at(100).tobytes())
+        gif = root / f"preview-{shape[0]}.gif"
+        self.assertEqual(main(["scene", "gif", str(path), "--output", str(gif), "--fps", "20"]), 0)
+        with Image.open(gif) as preview:
+            self.assertEqual(preview.size, (5, 3))
+            self.assertNotIn("loop", preview.info)
+            self.assertEqual(preview.convert("RGBA").getpixel((0, 0)), blue)
+            durations = []
+            for frame in range(preview.n_frames):
+                preview.seek(frame)
+                durations.append(preview.info["duration"])
+            self.assertEqual(sum(durations), 300)
         palette = bytes((0, 0, 0, 210, 0, 0, 0, 0, 210)) + bytes(759)
         indices = bytes((2, 2))
         (root / "palette.rgb").write_bytes(palette)

@@ -154,3 +154,16 @@ bakes pixels at the state's position and camera viewport to preserve the
 scaler's edge behavior; recompile after changing those inputs. The manifest
 records native_scale. Live walks and automatic scale selection from walkboxes
 are outside this recipe path.
+
+## Export a review GIF
+
+```powershell
+python -B -m scummbucket scene gif $scene --output $gif --fps 8
+```
+
+GIF samples the same time-based compositor as PNG export and rounds absolute
+frame boundaries to 10 ms. The preview uses native viewport dimensions and a
+black matte behind transparent pixels. GIF color quantization can change
+pixel values. PNG frames remain the lossless reference. Repetition is opt-in
+with --loop and does not imply the scene endpoints match. For longer or wider
+scenes, reduce the GIF sample rate to stay within the 24-million-pixel budget.

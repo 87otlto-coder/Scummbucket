@@ -98,3 +98,15 @@ of the existing Room 23 frame-reference-v8 capture compared the archive
 background indices with all 87 original engine back buffers. All 4,008,960
 indices matched. That comparison covers the background only. It does not
 establish native multi-actor pixel fidelity.
+
+The optional private Room 23 check exercises the current compositor on 87
+masked and 87 unmasked reference frames. It uses captured pose and palette
+inputs, archive-decoded background, costume and depth mask, and the existing
+walk cursor correction. It emits summary counts only.
+
+```powershell
+python -B -m tools.verify_compiled_room23 F:\Dev\SCUMMBUCKET\FIXTURE
+```
+
+Both native runs matched every RGBA pixel. Removing the depth mask from the
+masked run produced 2036 differing pixels. This is a native one-actor fixture.

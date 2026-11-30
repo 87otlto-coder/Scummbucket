@@ -4,6 +4,7 @@ import struct
 import tempfile
 import unittest
 
+from scummbucket.actor_trace import compare_actor_trace
 from scummbucket.cli import main
 from scummbucket.compiled_scene import load_scene
 from scummbucket.scene_compile import inspect_costume
@@ -49,6 +50,17 @@ class SceneCompileTests(unittest.TestCase):
             self.assertIn({"animation": 2, "facing": 270, "status": "supported", "ticks": 2, "playback": "cycle", "loop_start_tick": 0},
                           catalog["sequences"])
             self.assertTrue(any(row["status"] == "unsupported" for row in catalog["sequences"]))
+            trace = {"costume": 1, "animation": 2, "facing": 270, "samples": [
+                {"tick": tick, "time_ms": 50 * tick, "limb_positions": [cursor] + [65535] * 15}
+                for tick, cursor in enumerate((0, 1, 0))
+            ]}
+            comparison = compare_actor_trace(archive, trace)
+            self.assertEqual(comparison["mismatches"], [])
+            self.assertEqual(comparison["poses_covered"], 2)
+            self.assertTrue(comparison["sampled_after_wrap"])
+            trace["samples"][1]["limb_positions"][0] = 0
+            self.assertEqual(compare_actor_trace(archive, trace)["mismatches"], [
+                {"tick": 1, "limb": 0, "expected": 1, "observed": 0}])
             recipe = root / "recipe.json"
             recipe.write_text(json.dumps({
                 "room": 1, "duration_ms": 200, "room_masks": ["ZP01"],

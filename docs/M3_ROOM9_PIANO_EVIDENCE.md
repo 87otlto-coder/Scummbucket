@@ -23,3 +23,13 @@ python -B -m scummbucket scene inspect-costume $archive --costume 76
 ```
 
 The runtime comparison should sample actor 10's effective facing, animation number, timing, palette overrides and clipping while sound 162 is active. Use those observations to distinguish authored scene timing from original script timing.
+
+## Compare a captured limb trace
+
+```powershell
+python -B -m scummbucket scene verify-actor-trace $archive --trace $trace
+```
+
+The input JSON accepts costume, animation, facing and samples. Each sample contains a strictly increasing tick, nondecreasing time_ms and sixteen raw limb_positions. Tick zero is the first pose after the animation starts, before its first advancement. Count ticks independently at the animation advance call. The observed values are only comparison inputs. A mismatch returns exit code 2. The report also states how many unique predicted poses were sampled and whether any sample followed the first loop boundary. A zero-mismatch partial trace establishes agreement only at the sampled ticks.
+
+This is a cursor comparison. It does not establish wall-clock cadence, audio phase, palette or pixel fidelity. A matched gameplay capture and timings remain necessary for those checks.

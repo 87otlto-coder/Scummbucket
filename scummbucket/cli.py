@@ -27,6 +27,9 @@ def main(argv=None) -> int:
     costume_scene = actions.add_parser("inspect-costume", help="List compilable COST animations")
     costume_scene.add_argument("input", type=Path)
     costume_scene.add_argument("--costume", type=int, required=True)
+    actor_trace = actions.add_parser("verify-actor-trace", help="Compare sampled COST limb cursors")
+    actor_trace.add_argument("input", type=Path)
+    actor_trace.add_argument("--trace", type=Path, required=True)
     compile_scene_args = actions.add_parser("compile", help="Compile supported archive room assets")
     compile_scene_args.add_argument("input", type=Path)
     compile_scene_args.add_argument("--recipe", type=Path, required=True)
@@ -164,6 +167,13 @@ def main(argv=None) -> int:
         from .scene_compile import compile_scene, inspect_costume
 
         try:
+            if args.scene_action == "verify-actor-trace":
+                from .actor_trace import compare_actor_trace
+
+                trace = json.loads(args.trace.read_text(encoding="utf-8"))
+                comparison = compare_actor_trace(args.input, trace)
+                print(json.dumps(comparison, indent=2))
+                return 2 if comparison["mismatches"] else 0
             if args.scene_action == "inspect-costume":
                 print(json.dumps(inspect_costume(args.input, args.costume), indent=2))
                 return 0

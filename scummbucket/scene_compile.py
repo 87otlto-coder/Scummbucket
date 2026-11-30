@@ -2,6 +2,7 @@
 
 from hashlib import sha256
 from io import BytesIO
+from itertools import groupby
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -17,25 +18,58 @@ from .palette_probe import MAX_SIMULATED_TICKS, advance_palette, decode_room_bac
 INDEX_PALETTE = bytes(channel for index in range(256) for channel in (index, index, index))
 
 
+def palette_updates(timing, duration):
+    if not isinstance(timing, dict):
+        raise ValueError("palette_cycle must be an object")
+    if timing.keys() == {"tick_ms", "counter_delta"}:
+        tick = integer(timing["tick_ms"], "palette tick duration", 1)
+        delta = integer(timing["counter_delta"], "palette counter delta", 1)
+        if delta > 65535 or (duration - 1) // tick > MAX_SIMULATED_TICKS:
+            raise ValueError("Palette schedule exceeds supported counter or tick limits")
+        yield from ((time, {"counter_delta": delta}) for time in range(tick, duration, tick))
+        return
+    if timing.keys() != {"updates"} or not isinstance(timing["updates"], list):
+        raise ValueError("palette_cycle requires tick_ms and counter_delta or an updates list")
+    if len(timing["updates"]) > MAX_SIMULATED_TICKS:
+        raise ValueError("Palette schedule exceeds supported event count")
+    previous = 0
+    for update in timing["updates"]:
+        if not isinstance(update, dict) or update.keys() not in (
+                {"at_ms", "counter_delta"}, {"at_ms", "index", "rgb"}):
+            raise ValueError("Palette updates require at_ms and either counter_delta or index and rgb")
+        time = integer(update["at_ms"], "palette time", 1)
+        if not previous <= time < duration:
+            raise ValueError("Palette updates must have ascending, in-range times")
+        previous = time
+        yield time, update
+
+
 def palette_timeline(room, initial, timing, duration):
-    if not isinstance(timing, dict) or timing.keys() != {"tick_ms", "counter_delta"}:
-        raise ValueError("palette_cycle requires tick_ms and counter_delta")
-    tick = integer(timing["tick_ms"], "palette tick duration", 1)
-    delta = integer(timing["counter_delta"], "palette counter delta", 1)
     duration = integer(duration, "duration_ms", 1)
-    if delta > 65535 or (duration - 1) // tick > MAX_SIMULATED_TICKS:
-        raise ValueError("Palette schedule exceeds supported counter or tick limits")
+    updates = list(palette_updates(timing, duration))
     cycles, diagnostics = prepare_cycles(room["palette_cycles"])
     if any(row["severity"] == "error" for row in diagnostics):
         raise ValueError("Room palette cycle has invalid timing")
-    if not cycles:
+    if not cycles and "tick_ms" in timing:
         raise ValueError("Room has no palette cycle records")
     palette = bytearray(initial)
     frames = bytearray()
     times = []
     previous = initial
-    for time in range(tick, duration, tick):
-        advance_palette(palette, cycles, delta=delta)
+    for time, simultaneous in groupby(updates, key=lambda item: item[0]):
+        for _, update in simultaneous:
+            if "counter_delta" in update:
+                delta = integer(update["counter_delta"], "palette counter delta")
+                if delta > 65535:
+                    raise ValueError("Palette counter delta must be at most 65535")
+                advance_palette(palette, cycles, delta=delta)
+            else:
+                index = integer(update["index"], "palette index")
+                rgb = update["rgb"]
+                if (index > 255 or not isinstance(rgb, list) or len(rgb) != 3
+                        or any(type(channel) is not int or not 0 <= channel <= 255 for channel in rgb)):
+                    raise ValueError("Palette edits require a byte index and three RGB bytes")
+                palette[3 * index:3 * index + 3] = bytes(rgb)
         if palette != previous:
             previous = bytes(palette)
             times.append(time)

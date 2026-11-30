@@ -323,3 +323,20 @@ The Windows suite ran 228 tests with eight skips and no failures.
 The recipe supplies a constant counter delta and update interval.
 Original script-controlled palette events and timer calibration remain
 open. This change has no original-room runtime fidelity claim.
+
+### Explicit palette updates
+
+A recipe can supply `palette_cycle.updates` in place of a fixed
+interval. Each update has an `at_ms` and either a `counter_delta`
+or an `index` and three-byte `rgb` list. Counter deltas advance the
+authored room cycles. RGB edits directly change the shared palette.
+Events at the same time apply in recipe order and produce one palette
+state for rendering. Times begin after zero and end before the scene
+duration. The fixed-interval recipe remains supported.
+
+The synthetic composition regression now checks irregular counter
+updates, an ordered same-time RGB edit, and rejection of out-of-order
+events. The synthetic preview samples 16 frames in two seconds.
+Explicit updates allow a recipe to encode observed timing once that
+timing is available. This pass does not recover it from original
+scripts or runtime traces.

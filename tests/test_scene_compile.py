@@ -158,6 +158,22 @@ class SceneCompileTests(unittest.TestCase):
             self.assertEqual(animated.frame_at(50).getpixel((6, 3)), (10, 200, 30, 255))
             self.assertEqual(animated.frame_at(0).tobytes(), initial)
             self.assertEqual(animated.frame_at(100).tobytes(), scene.frame_at(100).tobytes())
+            animated_recipe["palette_cycle"] = {"updates": [
+                {"at_ms": 7, "counter_delta": 1},
+                {"at_ms": 45, "counter_delta": 3},
+                {"at_ms": 45, "index": 6, "rgb": [23, 45, 67]},
+            ]}
+            scheduled = load_scene(compile_scene(archive, animated_recipe, root / "scheduled"))
+            self.assertEqual(scheduled.frame_at(44).tobytes(), scene.frame_at(44).tobytes())
+            self.assertEqual(scheduled.palette_times, (0, 45))
+            control_bytes = animated.frame_at(50).tobytes()
+            pixels = (control_bytes[i:i + 4] for i in range(0, len(control_bytes), 4))
+            expected = b"".join(bytes([23, 45, 67, 255]) if pixel == bytes(red) else pixel
+                                for pixel in pixels)
+            self.assertEqual(scheduled.frame_at(50).tobytes(), expected)
+            animated_recipe["palette_cycle"]["updates"].reverse()
+            with self.assertRaisesRegex(ValueError, "ascending"):
+                compile_scene(archive, animated_recipe, root / "reversed")
             manifest = json.loads((out / "scene.json").read_text(encoding="utf-8"))
             first, second = [item["states"][0]["sequence"] for item in manifest["entities"][-2:]]
             self.assertNotEqual(first, second)

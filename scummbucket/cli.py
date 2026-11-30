@@ -29,7 +29,11 @@ def main(argv=None) -> int:
     costume_scene.add_argument("--costume", type=int, required=True)
     actor_trace = actions.add_parser("verify-actor-trace", help="Compare sampled COST limb cursors")
     actor_trace.add_argument("input", type=Path)
-    actor_trace.add_argument("--trace", type=Path, required=True)
+    trace_input = actor_trace.add_mutually_exclusive_group(required=True)
+    trace_input.add_argument("--trace", type=Path)
+    trace_input.add_argument("--scummvm-log", type=Path)
+    for selector in ("room", "actor", "animation"):
+        actor_trace.add_argument(f"--{selector}", type=int)
     compile_scene_args = actions.add_parser("compile", help="Compile supported archive room assets")
     compile_scene_args.add_argument("input", type=Path)
     compile_scene_args.add_argument("--recipe", type=Path, required=True)
@@ -168,9 +172,15 @@ def main(argv=None) -> int:
 
         try:
             if args.scene_action == "verify-actor-trace":
-                from .actor_trace import compare_actor_trace
+                from .actor_trace import compare_actor_trace, parse_actor_log
 
-                trace = json.loads(args.trace.read_text(encoding="utf-8"))
+                if args.scummvm_log:
+                    if None in (args.room, args.actor, args.animation):
+                        raise ValueError("--scummvm-log requires --room, --actor and --animation")
+                    trace = parse_actor_log(args.scummvm_log.read_text(encoding="utf-8", errors="replace"),
+                                            room=args.room, actor=args.actor, animation=args.animation)
+                else:
+                    trace = json.loads(args.trace.read_text(encoding="utf-8"))
                 comparison = compare_actor_trace(args.input, trace)
                 print(json.dumps(comparison, indent=2))
                 return 2 if comparison["mismatches"] else 0

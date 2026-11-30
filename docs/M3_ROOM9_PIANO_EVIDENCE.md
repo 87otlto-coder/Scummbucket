@@ -33,3 +33,13 @@ python -B -m scummbucket scene verify-actor-trace $archive --trace $trace
 The input JSON accepts costume, animation, facing and samples. Each sample contains a strictly increasing tick, nondecreasing time_ms and sixteen raw limb_positions. Tick zero is the first pose after the animation starts, before its first advancement. Count ticks independently at the animation advance call. The observed values are only comparison inputs. A mismatch returns exit code 2. The report also states how many unique predicted poses were sampled and whether any sample followed the first loop boundary. A zero-mismatch partial trace establishes agreement only at the sampled ticks.
 
 This is a cursor comparison. It does not establish wall-clock cadence, audio phase, palette or pixel fidelity. A matched gameplay capture and timings remain necessary for those checks.
+
+### Capture directly from an instrumented ScummVM build
+
+Generate a new copy of actor.cpp from the prepared SCUMM v5 tree with tools/instrument_actor_trace.py. Its --room and --actor arguments select the capture target. Build ScummVM with the generated replacement translation unit. The probe emits SB-COST rows on animation start and after each animation advance. Use a capture that starts before the animation is triggered so tick zero is present.
+
+```powershell
+python -B -m scummbucket scene verify-actor-trace $archive --scummvm-log $log --room 9 --actor 10 --animation 6
+```
+
+With the same binary, the verifier can select any animation of the captured actor. For a different actor or room, regenerate the probe with that target. The log is compared directly. The sampled clock is recorded but is not used to predict limb positions.

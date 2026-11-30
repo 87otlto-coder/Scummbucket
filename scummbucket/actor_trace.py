@@ -1,8 +1,39 @@
 """Compare an observed COST limb trace against archive-authored playback."""
 
+import re
+
 from .compiled_scene import integer
 from .costume_playback import direct_poses
 from .scene_compile import linked_costumes, read_archive, read_costume
+
+
+def parse_actor_log(log, *, room, actor, animation):
+    """Select the first matching start/advance segment matching the request."""
+    trace = None
+    for line in log.splitlines():
+        match = re.search(r"SB-COST (start|advance) ([\d ]+)\s*!?$", line)
+        if not match:
+            continue
+        values = [int(n) for n in match[2].split()]
+        if len(values) != 22:
+            raise ValueError("Malformed SB-COST trace row")
+        source_room, source_actor, costume, frame, facing, time, *positions = values
+        if (source_room, source_actor) != (room, actor):
+            continue
+        if match[1] == "start":
+            if trace is not None:
+                break
+            if frame == animation:
+                trace = {"costume": costume, "animation": frame, "facing": facing, "samples": []}
+        if trace is None:
+            continue
+        if (costume, frame, facing) != (trace["costume"], trace["animation"], trace["facing"]):
+            break
+        samples = trace["samples"]
+        samples.append({"tick": len(samples), "time_ms": time, "limb_positions": positions})
+    if trace is None or len(trace["samples"]) < 2:
+        raise ValueError("No matching actor start followed by an advance")
+    return trace
 
 
 def compare_actor_trace(archive, trace):

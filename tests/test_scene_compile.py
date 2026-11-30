@@ -4,7 +4,7 @@ import struct
 import tempfile
 import unittest
 
-from scummbucket.actor_trace import compare_actor_trace
+from scummbucket.actor_trace import compare_actor_trace, parse_actor_log
 from scummbucket.cli import main
 from scummbucket.compiled_scene import load_scene
 from scummbucket.scene_compile import inspect_costume
@@ -54,6 +54,14 @@ class SceneCompileTests(unittest.TestCase):
                 {"tick": tick, "time_ms": 50 * tick, "limb_positions": [cursor] + [65535] * 15}
                 for tick, cursor in enumerate((0, 1, 0))
             ]}
+            log = "\n".join(
+                f"WARNING: SB-COST {kind} 9 10 1 2 270 {50 * tick} " +
+                " ".join(str(value) for value in sample["limb_positions"]) + "!"
+                for tick, (kind, sample) in enumerate(zip(("start", "advance", "advance"), trace["samples"]))
+            )
+            self.assertEqual(parse_actor_log(log, room=9, actor=10, animation=2), trace)
+            with self.assertRaisesRegex(ValueError, "No matching actor"):
+                parse_actor_log(log, room=9, actor=11, animation=2)
             comparison = compare_actor_trace(archive, trace)
             self.assertEqual(comparison["mismatches"], [])
             self.assertEqual(comparison["poses_covered"], 2)

@@ -43,3 +43,17 @@ python -B -m scummbucket scene verify-actor-trace $archive --scummvm-log $log --
 ```
 
 With the same binary, the verifier can select any animation of the captured actor. For a different actor or room, regenerate the probe with that target. The log is compared directly. The sampled clock is recorded but is not used to predict limb positions.
+
+### Headless actor comparison
+
+The local diagnostic fixture loaded the existing Room 7 save, used ScummVM's debugger-style room entry to Room 9, and ran LSCR 217 if animation 6 had not started. This exercised original script and costume execution with a forced entry path. It did not reproduce the original gameplay trigger.
+
+Generate the fixture translation unit from the prepared iMUSE source tree:
+
+```powershell
+python -B tools/instrument_actor_trace.py $scummSource $fixtureSource --room 9 --actor 10 --entry-room 7 --script 217 --animation 6
+```
+
+Link it alongside the instrumented actor translation unit and headless SDL surface object. Capture the console with tools/run_mi2_imuse.py using the Room 7 save, AdLib, and a nine-second deadline. Run the actor verifier against that console log.
+
+The console SHA-256 for the verified local run is fe5c714243fe44c66f8e1bf07a1201bba4e4e29b7428e503337835474c9900e3. The verifier matched 76 samples, all 22 poses and the loop boundary, with zero limb-position mismatches. Effective facing was 0. The 75 advancement intervals ranged from 98 to 102 ms with a 100 ms median. The log records sound 162 starting on the same fixture path, without a shared sample clock for measuring audio phase. Palette, clipping, screen pixels, and the original gameplay trigger remain separate validation targets.

@@ -1,6 +1,7 @@
 """Compile supported archive room and object images into a playback package."""
 
 from hashlib import sha256
+from io import BytesIO
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -10,7 +11,36 @@ from .compiled_scene import integer, load_scene, pair
 from .costume_playback import CostumePlayback, direct_poses, pose_png, scaled_pose
 from .inspector import chunks, inspect_archive
 from .object_images import _decode_zplane, decode_object_state, encode_png
-from .palette_probe import decode_room_background_indexed
+from .palette_probe import MAX_SIMULATED_TICKS, advance_palette, decode_room_background_indexed, prepare_cycles
+
+
+INDEX_PALETTE = bytes(channel for index in range(256) for channel in (index, index, index))
+
+
+def palette_timeline(room, initial, timing, duration):
+    if not isinstance(timing, dict) or timing.keys() != {"tick_ms", "counter_delta"}:
+        raise ValueError("palette_cycle requires tick_ms and counter_delta")
+    tick = integer(timing["tick_ms"], "palette tick duration", 1)
+    delta = integer(timing["counter_delta"], "palette counter delta", 1)
+    duration = integer(duration, "duration_ms", 1)
+    if delta > 65535 or (duration - 1) // tick > MAX_SIMULATED_TICKS:
+        raise ValueError("Palette schedule exceeds supported counter or tick limits")
+    cycles, diagnostics = prepare_cycles(room["palette_cycles"])
+    if any(row["severity"] == "error" for row in diagnostics):
+        raise ValueError("Room palette cycle has invalid timing")
+    if not cycles:
+        raise ValueError("Room has no palette cycle records")
+    palette = bytearray(initial)
+    frames = bytearray()
+    times = []
+    previous = initial
+    for time in range(tick, duration, tick):
+        advance_palette(palette, cycles, delta=delta)
+        if palette != previous:
+            previous = bytes(palette)
+            times.append(time)
+            frames.extend(previous)
+    return times, frames, diagnostics
 
 
 def read_archive(archive):
@@ -84,7 +114,8 @@ def compile_scene(archive, recipe, output):
         raise FileExistsError(output)
     if not isinstance(recipe, dict):
         raise ValueError("Scene recipe must be a JSON object")
-    extra = recipe.keys() - {"room", "duration_ms", "camera", "size", "objects", "room_masks", "actors"}
+    extra = recipe.keys() - {"room", "duration_ms", "camera", "size", "objects", "room_masks", "actors",
+                             "palette_cycle"}
     if extra:
         raise ValueError(f"Unsupported recipe fields: {', '.join(sorted(extra))}")
 
@@ -111,8 +142,22 @@ def compile_scene(archive, recipe, output):
             (package / filename).write_bytes(payload)
             return {"path": filename, "sha256": sha256(payload).hexdigest()}
 
+        animated_palette = "palette_cycle" in recipe
+        paint_palette = INDEX_PALETTE if animated_palette else bg["initial_palette"]
+
+        def write_sprite(filename, png):
+            if not animated_palette:
+                return write(f"{filename}.png", png)
+            from PIL import Image
+            with Image.open(BytesIO(png), formats=["PNG"]) as pixels:
+                # All RGB channels equal the original room palette index.
+                indices = pixels.getchannel("R").tobytes()
+                alpha = pixels.getchannel("A").tobytes()
+                ref = write(f"{filename}.idx", indices + alpha)
+                return dict(ref, encoding="indexed8-alpha", size=list(pixels.size), palette="room")
+
         spec = {
-            "version": 1, "duration_ms": recipe["duration_ms"],
+            "version": 2 if animated_palette else 1, "duration_ms": recipe["duration_ms"],
             "background": dict(write("room.idx", bg["indexed_pixels"]),
                                encoding="indexed8", size=[width, height], palette="room"),
             "palettes": {"room": write("room.rgb", bg["initial_palette"])},
@@ -122,6 +167,12 @@ def compile_scene(archive, recipe, output):
                        "background_offsets": bg["source"],
                        "background_diagnostics": bg["diagnostics"]},
         }
+        if animated_palette:
+            times, frames, diagnostics = palette_timeline(
+                room, bg["initial_palette"], recipe["palette_cycle"], recipe["duration_ms"])
+            spec["palette_timeline"] = dict(write("room-cycle.rgb", frames), palette="room", times_ms=times)
+            spec["source"]["palette_cycle"] = dict(recipe["palette_cycle"], records=room["palette_cycles"],
+                                                     diagnostics=diagnostics)
         for field in ("camera", "size"):
             if field in recipe:
                 spec[field] = recipe[field]
@@ -154,9 +205,9 @@ def compile_scene(archive, recipe, output):
                 key = f"object-{object_id}-{tag}"
                 if key not in spec["sequences"]:
                     meta, png, _ = decode_object_state(
-                        data, obim_offset=images[0], state_tag=tag, palette=bg["initial_palette"],
+                        data, obim_offset=images[0], state_tag=tag, palette=paint_palette,
                         transparent_color=transparent, include_masks=False)
-                    ref = write(f"state-{len(spec['sequences'])}.png", png)
+                    ref = write_sprite(f"state-{len(spec['sequences'])}", png)
                     spec["sequences"][key] = {
                         "provenance": meta, "frames": [dict(ref, duration_ms=1)]}
                 states.append({**{k: v for k, v in state.items() if k != "image"},
@@ -234,15 +285,15 @@ def compile_scene(archive, recipe, output):
                             frames.append(pose_assets[pose])
                             continue
                         if native_scale == 255:
-                            png, anchor = pose_png(costume, pose, facing, bg["initial_palette"])
+                            png, anchor = pose_png(costume, pose, facing, paint_palette)
                         else:
-                            image = scaled_pose(costume, pose, facing, bg["initial_palette"],
+                            image = scaled_pose(costume, pose, facing, paint_palette,
                                                 viewport, screen, native_scale)
                             bounds = image.getchannel("A").getbbox() or (0, 0, 1, 1)
                             sprite = image.crop(bounds)
                             png = encode_png(*sprite.size, sprite.tobytes(), rgba=True)
                             anchor = [bounds[0] - screen[0], bounds[1] - screen[1]]
-                        ref = write(f"actor-{sequence_number}-{tick}.png", png)
+                        ref = write_sprite(f"actor-{sequence_number}-{tick}", png)
                         frame = dict(ref, duration_ms=tick_ms, offset=anchor)
                         frames.append(frame)
                         if stateful:
@@ -250,7 +301,8 @@ def compile_scene(archive, recipe, output):
                     spec["sequences"][key] = {"frames": frames, "loop_start_ms": loop_start * tick_ms, "provenance": {
                         "costume_id": resource_id, "source_offset": start, "source_length": length,
                         "sha256": sha256(raw).hexdigest(), "animation": animation, "facing": facing,
-                        "base_animation": base_animation, "timing": "recipe tick_ms", "palette": "destination room initial CLUT",
+                        "base_animation": base_animation, "timing": "recipe tick_ms",
+                        "palette": "destination room animated CLUT" if animated_palette else "destination room initial CLUT",
                         "playback": mode, "native_scale": native_scale, "effective_costume_palette": list(costume.palette),
                     }}
                 if state.get("loop") and spec["sequences"][key]["provenance"]["playback"] == "once":

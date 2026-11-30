@@ -302,3 +302,24 @@ yielded five distinct triples. Cross-checking every authored direction
 for the six occurrences produced 24 drawable cold-start results.
 These checks establish decoding coverage. They do not establish when
 the engine applies the init frame, facing, or branch selection.
+
+## Palette cycling in compiled scenes
+
+A scene recipe can opt in with
+`"palette_cycle": {"tick_ms": 25, "counter_delta": 2}`. The compiler
+uses the selected room's authored CYCL records and these explicit timing
+inputs to compile a palette timeline. Version 2 packages preserve room
+palette indices and separate alpha for actors and objects. Assets bound
+to the room palette receive the same current palette during composition.
+Independent actor timing and existing depth masks continue to apply.
+Version 1 packages still load with their original static palette behavior.
+
+Synthetic checks compare background, actor and object pixels before and
+after a rotation, verify that an unaffected actor palette index retains
+its color, and render frames out of timestamp order. A native GIF export
+sampled 16 frames from an independently compiled synthetic package.
+The Windows suite ran 228 tests with eight skips and no failures.
+
+The recipe supplies a constant counter delta and update interval.
+Original script-controlled palette events and timer calibration remain
+open. This change has no original-room runtime fidelity claim.

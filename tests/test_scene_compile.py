@@ -144,6 +144,20 @@ class SceneCompileTests(unittest.TestCase):
             self.assertEqual(scene.frame_at(0).getpixel((6, 3)), (250, 10, 20, 255))
             self.assertEqual(scene.frame_at(50).getpixel((6, 3)), (10, 200, 30, 255))
             self.assertEqual(scene.frame_at(0).getpixel((6, 5)), (10, 200, 30, 255))
+            animated_recipe = json.loads(recipe.read_text(encoding="utf-8"))
+            animated_recipe["palette_cycle"] = {"tick_ms": 25, "counter_delta": 2}
+            animated = load_scene(compile_scene(archive, animated_recipe, root / "animated"))
+            initial = animated.frame_at(0).tobytes()
+            self.assertEqual(initial, scene.frame_at(0).tobytes())
+            red, blue = (250, 10, 20, 255), (5, 30, 240, 255)
+            for x, y in ((0, 0), (2, 0), (4, 3)):
+                with self.subTest(pixel=(x, y)):
+                    control = scene.frame_at(50).getpixel((x, y))
+                    self.assertIn(control, (red, blue))
+                    self.assertEqual(animated.frame_at(50).getpixel((x, y)), blue if control == red else red)
+            self.assertEqual(animated.frame_at(50).getpixel((6, 3)), (10, 200, 30, 255))
+            self.assertEqual(animated.frame_at(0).tobytes(), initial)
+            self.assertEqual(animated.frame_at(100).tobytes(), scene.frame_at(100).tobytes())
             manifest = json.loads((out / "scene.json").read_text(encoding="utf-8"))
             first, second = [item["states"][0]["sequence"] for item in manifest["entities"][-2:]]
             self.assertNotEqual(first, second)

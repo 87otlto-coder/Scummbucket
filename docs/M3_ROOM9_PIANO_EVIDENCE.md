@@ -140,10 +140,15 @@ and cross-room casting are authored. The sequence numbers identify decoded
 cycles. Their gameplay action semantics and effective runtime palettes
 remain unverified.
 
+The guest states for COST 18, 24 and 48 set base_animation to 1, 1 and 5
+respectively to seed static limbs. A sequence updates the limbs named by
+its mask and retains the other seeded limbs. An explicit clear still removes
+its limb. Base selections are authored from compatible archive poses.
+
 An in-memory occupancy check at 10 ms intervals found no viewport loss or
-fully hidden frames. Peak background mask loss was 23.56% for COST 24.
+fully hidden frames. Peak background mask loss was 19.93% for COST 20.
 COST 41 lost up to 27.44% to a later actor layer, and that layer ordering
-also allows up to 0.27% of Jojo to be obscured. Review movement, floor contact,
+also allows up to 0.80% of Jojo to be obscured. Review movement, floor contact,
 palette and overlaps in the local GIF. The preview makes no seamless-loop claim.
 
 ```powershell
@@ -155,7 +160,7 @@ python -B -m scummbucket scene compile $archive --recipe recipes/m3-room9-crowd.
 if ($LASTEXITCODE) { throw 'Crowd compile failed' }
 $scene = Join-Path $out 'scene.json'
 $gif = Join-Path $out 'review.gif'
-python -B -m scummbucket scene gif $scene --output $gif --fps 10
+python -B -m scummbucket scene gif $scene --output $gif --fps 15
 if ($LASTEXITCODE) { throw 'Crowd preview failed' }
 Write-Output $gif
 Invoke-Item $gif

@@ -107,6 +107,24 @@ class CostumeTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "16/32-color"):
             ClassicCostume(bytes(cost))
 
+    def test_partial_animation_retains_base_limbs_and_honors_explicit_clear(self):
+        data = bytearray(sample().data)
+        data[68:70] = (86 - 2).to_bytes(2, "little")
+        data[76:78] = (91 - 2).to_bytes(2, "little")
+        data[84:86] = (len(data) - 2).to_bytes(2, "little")
+        data[8] = 12
+        data[86:91] = bytes([0, 64, 0, 0, 0])
+        data[91:96] = bytes([0, 128, 0, 0, 0])
+        data.extend(bytes([0, 64, 255, 255]))
+        data[4:8] = len(data).to_bytes(4, "big")
+        costume = ClassicCostume(bytes(data))
+        poses, _, _ = direct_poses(costume, 2, 270)
+        self.assertEqual(poses[0][:2], (0, 65535))
+        poses, _, _ = direct_poses(costume, 2, 270, base_animation=1)
+        self.assertEqual(poses[0][:2], (0, 0))
+        poses, _, _ = direct_poses(costume, 3, 270, base_animation=1)
+        self.assertEqual(poses[0][:2], (65535, 65535))
+
     def test_one_shot_limb_holds_its_terminal_cel(self):
         raw = bytearray(sample().data)
         raw[90] = 0x82

@@ -7,7 +7,14 @@ from .classic_scale import paint_scaled
 from .object_images import MAX_PIXELS, encode_png
 
 
-def direct_poses(costume, animation, facing):
+def direct_poses(costume, animation, facing, *, base_animation=None):
+    base_pose = (65535,) * 16
+    if base_animation is not None:
+        base_poses, _, _ = direct_poses(costume, base_animation, facing)
+        if len(base_poses) != 1 or base_poses[0] == base_pose:
+            raise ValueError("COST base animation must supply a single nonempty pose")
+        base_pose = base_poses[0]
+
     directions = {270: 0, 90: 1, 180: 2, 0: 3}
     if type(animation) is not int or animation < 0 or facing not in directions:
         raise ValueError("Invalid COST animation or direction")
@@ -28,7 +35,11 @@ def direct_poses(costume, animation, facing):
     limbs = []
     stopping = []
     for limb in range(16):
-        start = read(2) if mask & (0x8000 >> limb) else 65535
+        if not mask & (0x8000 >> limb):
+            limbs.append((base_pose[limb],))
+            stopping.append(False)
+            continue
+        start = read(2)
         if start == 65535:
             limbs.append((65535,))
             stopping.append(False)

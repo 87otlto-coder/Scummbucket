@@ -1,0 +1,182 @@
+"""Read-only MI2 coverage sweep; optional native room-layer PNG export."""
+
+import argparse
+from collections import Counter
+from hashlib import sha256
+import json
+from pathlib import Path
+import struct
+
+from .classic_costume import ClassicCostume
+from .costume_playback import direct_poses
+from .font_decode import decode_font
+from .inspector import chunks, inspect_archive
+from .object_images import decode_object_state, encode_png, _decode_zplane
+from .palette_probe import decode_room_background_indexed
+
+
+def digest(data):
+    return sha256(data).hexdigest()
+
+
+def failure(row, exc):
+    row.update(status="failed", reason=str(exc), error_type=type(exc).__name__)
+
+
+def costume_entries(raw):
+    costume = ClassicCostume(raw)
+    rows = []
+    for i in range(costume.data[8]+1):
+        a, facing = i//4, (270,90,180,0)[i%4]
+        st = {"animation":a, "facing":facing}
+        rows.append(st)
+        try:
+            ptr = struct.unpack_from("<H", raw, costume.table_start+34+2*i)[0]
+            if not ptr:
+                st.update(status="empty_slot")
+                continue
+            poses, mode, loop = direct_poses(costume,a,facing)
+            active = {(l,p) for pose in poses for l,p in enumerate(pose) if p != 65535}
+            if not active:
+                st.update(status="empty_pose")
+                continue
+            cels = [costume.limb(l,p) for l,p in sorted(active)]
+            if not any(c is not None for c in cels):
+                st.update(status="hidden_only")
+                continue
+            st.update(status="direct_pose_supported", ticks=len(poses), playback=mode,
+                      loop_start_tick=loop)
+        except Exception as exc:
+            failure(st, exc)
+    return rows
+
+
+def sweep(archive, room_images=None):
+    report, data = inspect_archive(archive)
+    if data is None or report["status"] != "success":
+        raise ValueError("Archive inspection failed: " + json.dumps(report["diagnostics"]))
+    out = {"schema": "mi2-asset-coverage/1", "sources": report["sources"],
+           "scope": "archive decoded, not runtime reference verified", "rooms": [],
+           "objects": [], "costumes": [], "fonts": [], "scripts": [], "sounds": []}
+    if room_images is not None:
+        room_images = Path(room_images)
+        room_images.mkdir(parents=True, exist_ok=False)
+    for room in report["scene_inventory"]["rooms"]:
+        rid, off, size = room["room_id"], room["room_offset"], room["room_size"]
+        row = {"id": rid, "source_offset": off, "source_sha256": digest(data[off:off+size]),
+               "masks": []}
+        out["rooms"].append(row)
+        pal = None
+        try:
+            bg = decode_room_background_indexed(data, room_offset=off, room_length=size,
+                                                allow_transparency=True)
+            pal = bg["initial_palette"]
+            w, h = bg["width"], bg["height"]
+            row.update(status="decoded_layer", width=w, height=h,
+                       transparent_pixels=bg["alpha"].count(0),
+                       transparent_strips=bg["transparent_strips"],
+                       indexed_sha256=bg["pixel_indices_sha256"], alpha_sha256=bg["alpha_sha256"],
+                       source=bg["source"], diagnostics=bg["diagnostics"])
+            im = bg["source"]["im00_offset"]
+            im_size = int.from_bytes(data[im+4:im+8], "big")
+            for plane in chunks(data, im+8, im+im_size, str(archive)):
+                if plane.tag.startswith("ZP"):
+                    mr = {"tag": plane.tag, "source_offset": plane.offset}
+                    try:
+                        mask = _decode_zplane(data, plane, width=w, height=h)
+                        mr.update(status="decoded", sha256=digest(mask))
+                    except Exception as exc:
+                        failure(mr, exc)
+                    row["masks"].append(mr)
+            if room_images is not None:
+                rgba = b"".join(pal[i*3:i*3+3] + bytes([a]) for i,a in
+                                zip(bg["indexed_pixels"], bg["alpha"]))
+                png = encode_png(w,h,rgba,rgba=True)
+                name = f"room-{rid:03}.png"
+                with (room_images/name).open("xb") as stream:
+                    stream.write(png)
+                row.update(png=name, png_sha256=digest(png))
+        except Exception as exc:
+            failure(row, exc)
+        children = chunks(data, off+8, off+size, str(archive))
+        cluts = [p for p in children if p.tag == "CLUT" and p.length == 776]
+        trns = [p for p in children if p.tag == "TRNS" and p.length >= 9]
+        if len(cluts) == 1:
+            pal = data[cluts[0].offset+8:cluts[0].end]
+        for obj in room["objects"]:
+            image = obj["image"]
+            ob = {"room": rid, "id": obj["object_id"], "states": [],
+                  "status": "no_separate_images" if image is not None and not image["image_state_tags"]
+                            else "present" if image is not None else "missing_image_record"}
+            out["objects"].append(ob)
+            if image is None:
+                continue
+            for tag in image["image_state_tags"]:
+                st = {"tag": tag}
+                try:
+                    if pal is None or len(trns) != 1:
+                        raise ValueError("Missing room CLUT or TRNS")
+                    meta, png, masks = decode_object_state(data, obim_offset=image["source_offset"],
+                        state_tag=tag, palette=pal, transparent_color=data[trns[0].offset+8])
+                    st.update(status="decoded", source_offset=meta["source_offset"],
+                              png_sha256=digest(png), masks={k:digest(v) for k,v in masks.items()})
+                except Exception as exc:
+                    failure(st, exc)
+                ob["states"].append(st)
+    for e in report["directory_links"]["entries"]:
+        if e["status"] != "linked":
+            continue
+        directory = e["directory"]
+        if directory not in ("DCOS","DCHR","DSCR","DSOU"):
+            continue
+        off, size = e["source_offset"], e["byte_length"]
+        raw = data[off:off+size]
+        row = {"id": e["id"], "source_offset": off, "source_length": size, "sha256": digest(raw)}
+        key = {"DCOS":"costumes","DCHR":"fonts","DSCR":"scripts","DSOU":"sounds"}[directory]
+        out[key].append(row)
+        if directory in ("DSCR","DSOU"):
+            row["status"] = "raw_resolved"
+            continue
+        try:
+            if directory == "DCHR":
+                f = decode_font(raw)
+                gs = f.pop("glyphs")
+                row.update(f, status="decoded", glyphs=[dict(
+                    {k:v for k,v in g.items() if k != "slots"}, slots_sha256=digest(g["slots"]))
+                    for g in gs])
+            else:
+                row.update(status="opened", sequences=costume_entries(raw))
+        except Exception as exc:
+            failure(row, exc)
+    out["directory_summary"] = dict(Counter(e["directory"] + ":" + e["status"]
+                                            for e in report["directory_links"]["entries"]))
+    out["summary"] = {k:dict(Counter(r["status"] for r in out[k])) for k in
+                      ("rooms","objects","costumes","fonts","scripts","sounds")}
+    out["summary"]["room_masks"] = dict(Counter(m["status"] for r in out["rooms"] for m in r["masks"]))
+    out["summary"]["object_states"] = dict(Counter(s["status"] for r in out["objects"] for s in r["states"]))
+    out["summary"]["object_masks_decoded"] = sum(len(s.get("masks",{})) for r in out["objects"] for s in r["states"])
+    out["summary"]["costume_directional_entries"] = dict(Counter(s["status"] for r in out["costumes"]
+                                                           for s in r.get("sequences",[])))
+    out["summary"]["costumes_with_direct_pose"] = sum(any(s["status"] == "direct_pose_supported" for s in r.get("sequences",[])) for r in out["costumes"])
+    out["summary"]["costumes_with_multitick_pose"] = sum(any(s.get("ticks",0) > 1 for s in r.get("sequences",[])) for r in out["costumes"])
+    out["summary"]["glyph_references_decoded"] = sum(len(r.get("glyphs",[])) for r in out["fonts"])
+    return out
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("archive", type=Path)
+    parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--room-images", type=Path)
+    args = parser.parse_args()
+    if args.output.exists():
+        parser.error("Report exists; refusing overwrite")
+    result = sweep(args.archive, args.room_images)
+    with args.output.open("x", encoding="utf-8") as stream:
+        json.dump(result, stream, indent=2)
+        stream.write("\n")
+    print(json.dumps(result["summary"], indent=2))
+
+
+if __name__ == "__main__":
+    main()

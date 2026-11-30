@@ -27,3 +27,20 @@ Windows private scan and reference comparisons remain outstanding. No audio
 render sweep, script disassembly, Largo fix or M1 palette integration claimed.
 
 Run synthetic tests: `python -B -m unittest discover -s tests -p test_m4_coverage.py`.
+
+## Native coverage command
+
+Run from the repository root against the private DOS archive. The report
+separates unsupported or empty animation slots from drawable entries and
+does not count raw scripts or sound chunks as decoded assets. Optional
+PNG output preserves room layer alpha, not a guessed scene composition.
+The standalone scanner is a first-pass audit; native execution still required.
+
+```powershell
+$root = 'F:\Dev\SCUMMBUCKET\FIXTURE'
+$game = Join-Path $root 'GAMES\MonkeyIsland2_DOS_VGA'
+$stamp = [guid]::NewGuid().ToString('N')
+python -B -m scummbucket.asset_coverage $game --output (Join-Path $root "REPORTS\M4-$stamp.json") --room-images (Join-Path $root "OUTPUT\M4-RoomLayers-$stamp")
+```
+
+The original game data and generated outputs remain outside Git.

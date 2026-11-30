@@ -70,3 +70,10 @@ python -B -m scummbucket scene inspect-costume $archive --costume 32
 ```
 
 This read-only catalog checks each direction and animation slot advertised by the COST header, including cel decoding. Supported rows give the number of ticks and cycle, one-shot, or intro-cycle playback mode. Unsupported rows include the reason, including empty or unused slots. Tick duration and palette overrides still need verification against runtime state.
+
+An actor may set palette_overrides, for example {"2": 7}, to map a nonzero local costume
+slot to a destination room palette index. The value 255 retains the costume's default,
+matching the classic DOS actor override sentinel. Slot zero remains transparent.
+Overrides apply to that instance's poses and do not recolor the background or other
+actors. The manifest records the effective costume palette. This is an explicit recipe
+input; original runtime actor palette overrides are not automatically recovered.

@@ -7,7 +7,7 @@ import unittest
 from scummbucket.actor_trace import compare_actor_trace, parse_actor_log
 from scummbucket.cli import main
 from scummbucket.compiled_scene import load_scene
-from scummbucket.scene_compile import inspect_costume
+from scummbucket.scene_compile import actor_palette, inspect_costume
 from test_classic_costume import sample
 from test_inspector import chunk, index, make_zip
 from test_object_images import synth_obim
@@ -21,11 +21,21 @@ except ImportError:
 
 @unittest.skipIf(PIL is None, "Pillow is required")
 class SceneCompileTests(unittest.TestCase):
+    def test_actor_palette_rejects_invalid_overrides(self):
+        costume = sample()
+        self.assertEqual(actor_palette(costume, {"1": 255}), costume.palette)
+        for invalid in ({"0": 5}, {"16": 5}, {"1": 256}, {"1": True}):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                actor_palette(costume, invalid)
+
     def test_archive_to_timed_actor_and_object_render(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             archive = root / "synthetic.zip"
-            bitmap = fixture()[38:]
+            bitmap = bytearray(fixture()[38:])
+            color = bitmap.index(b"CLUT") + 8 + 7 * 3
+            bitmap[color:color + 3] = bytes([10, 200, 30])
+            bitmap = bytes(bitmap)
             rmim = bitmap.index(b"RMIM")
             im00 = bitmap.index(b"IM00")
             mask = chunk("ZP01", struct.pack("<H", 10) + bytes([0x88, 0x80]))
@@ -75,7 +85,7 @@ class SceneCompileTests(unittest.TestCase):
                 "actors": [{"id": "actor", "costume": 1, "states": [
                     {"at_ms": 0, "animation": 2, "facing": 270, "tick_ms": 50,
                      "position": [4, 5], "depth": 1, "loop": True}]},
-                    {"id": "second", "costume": 1, "states": [
+                    {"id": "second", "costume": 1, "palette_overrides": {"2": 7}, "states": [
                     {"at_ms": 0, "animation": 2, "facing": 270, "tick_ms": 50,
                      "position": [6, 5], "phase_ms": 50, "depth": 1, "loop": True}]}],
                 "objects": [{"id": "prop", "object": 99, "states": [
@@ -94,5 +104,11 @@ class SceneCompileTests(unittest.TestCase):
             self.assertEqual(scene.frame_at(0).getpixel((4, 3)), (5, 30, 240, 255))
             self.assertEqual(scene.frame_at(50).getpixel((4, 3)), (250, 10, 20, 255))
             self.assertEqual(scene.frame_at(0).getpixel((6, 3)), (250, 10, 20, 255))
-            self.assertEqual(scene.frame_at(50).getpixel((6, 3)), (5, 30, 240, 255))
+            self.assertEqual(scene.frame_at(50).getpixel((6, 3)), (10, 200, 30, 255))
+            self.assertEqual(scene.frame_at(0).getpixel((6, 5)), (10, 200, 30, 255))
+            manifest = json.loads((out / "scene.json").read_text(encoding="utf-8"))
+            first, second = [item["states"][0]["sequence"] for item in manifest["entities"][-2:]]
+            self.assertNotEqual(first, second)
+            self.assertEqual(manifest["sequences"][first]["provenance"]["effective_costume_palette"][2], 6)
+            self.assertEqual(manifest["sequences"][second]["provenance"]["effective_costume_palette"][2], 7)
             self.assertEqual(scene.export_png(root / "frames", 10), 2)

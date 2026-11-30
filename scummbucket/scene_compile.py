@@ -30,6 +30,22 @@ def read_costume(data, entry):
     return ClassicCostume(data[start:start + length])
 
 
+def actor_palette(costume, overrides):
+    """Resolve explicit local slot overrides without changing room colors."""
+    if not isinstance(overrides, dict):
+        raise ValueError("Actor palette_overrides must be a mapping")
+    palette = bytearray(costume.palette)
+    for slot, color in overrides.items():
+        if slot not in {str(i) for i in range(1, costume.colors)}:
+            raise ValueError(f"Unsupported actor palette slot {slot}")
+        color = integer(color, "actor palette index")
+        if color > 255:
+            raise ValueError("Actor palette index must be in 0..255")
+        if color != 255:
+            palette[int(slot)] = color
+    return bytes(palette)
+
+
 def inspect_costume(archive, resource_id):
     """Report playable direct-cel ranges without writing or rendering assets."""
     report, data = read_archive(archive)
@@ -155,12 +171,16 @@ def compile_scene(archive, recipe, output):
             start, length = source["source_offset"], source["byte_length"]
             raw = data[start:start + length]
             costume = read_costume(data, source)
+            default_palette = costume.palette
+            costume.palette = actor_palette(costume, actor.get("palette_overrides", {}))
             states = []
             for state in actor["states"]:
                 animation = integer(state["animation"], "COST animation")
                 facing = integer(state["facing"], "COST facing")
                 tick_ms = integer(state["tick_ms"], "COST tick duration", 1)
                 key = f"costume-{resource_id}-{animation}-{facing}-{tick_ms}"
+                if costume.palette != default_palette:
+                    key += f"-palette-{costume.palette.hex()}"
                 if key not in spec["sequences"]:
                     poses, mode, loop_start = direct_poses(costume, animation, facing)
                     sequence_number = len(spec["sequences"])
@@ -173,7 +193,7 @@ def compile_scene(archive, recipe, output):
                         "costume_id": resource_id, "source_offset": start, "source_length": length,
                         "sha256": sha256(raw).hexdigest(), "animation": animation, "facing": facing,
                         "timing": "recipe tick_ms", "palette": "destination room initial CLUT",
-                        "playback": mode,
+                        "playback": mode, "effective_costume_palette": list(costume.palette),
                     }}
                 if state.get("loop") and spec["sequences"][key]["provenance"]["playback"] == "once":
                     raise ValueError(f"COST animation {animation} is one-shot and cannot loop")

@@ -6,9 +6,10 @@ from hashlib import sha256
 import json
 from pathlib import Path
 import struct
+from tempfile import NamedTemporaryFile
 
 from .classic_costume import ClassicCostume
-from .costume_playback import direct_poses
+from .costume_playback import CostumePlayback, direct_poses
 from .font_decode import decode_font
 from .inspector import chunks, inspect_archive
 from .music import sound_rendition_chunks
@@ -36,6 +37,7 @@ def costume_entries(raw):
             if not ptr:
                 st.update(status="empty_slot")
                 continue
+            st["stateful"] = cold_start_coverage(costume, a, facing)
             poses, mode, loop = direct_poses(costume,a,facing)
             active = {(l,p) for pose in poses for l,p in enumerate(pose) if p != 65535}
             if not active:
@@ -52,7 +54,65 @@ def costume_entries(raw):
     return rows
 
 
-def sweep(archive, room_images=None):
+def cold_start_coverage(costume, animation, facing):
+    """Measure fresh-state drawable cursors without inferring initialization."""
+    player = CostumePlayback(costume)
+    try:
+        player.select(animation, facing)
+        seen = set()
+        checked = set()
+        drawable = 0
+        for tick in range(2048):
+            key = tuple(player.limbs)
+            if key in seen:
+                return {"status": "drawable" if drawable else "no_drawable_cels",
+                        "sampled_ticks": tick, "drawable_cursors": drawable}
+            seen.add(key)
+            for limb, cursor in enumerate(player.pose()):
+                if cursor != 65535 and (limb, cursor) not in checked:
+                    checked.add((limb, cursor))
+                    try:
+                        drawable += costume.limb(limb, cursor) is not None
+                    except ValueError as exc:
+                        return {"status": "failed", "limb": limb, "cursor": cursor,
+                                "tick": tick, "reason": str(exc)}
+            player.tick()
+        return {"status": "tick_limit", "sampled_ticks": 2048, "drawable_cursors": drawable}
+    except ValueError as exc:
+        return {"status": "failed", "reason": str(exc)}
+
+
+def checkpoint_costume(raw, checkpoint_dir):
+    if checkpoint_dir is None:
+        return costume_entries(raw)
+    key = digest(raw)
+    path = checkpoint_dir / f"costume-v1-{key}.json"
+    if path.exists():
+        checkpoint = json.loads(path.read_text(encoding="utf-8"))
+        entries = checkpoint["entries"]
+        if checkpoint["source_sha256"] != key or checkpoint["entries_sha256"] != digest(
+                json.dumps(entries, sort_keys=True).encode("utf-8")):
+            raise ValueError(f"Invalid costume checkpoint: {path}")
+        return entries
+    entries = costume_entries(raw)
+    # Failed or bounded entries are retried on a later run.
+    if any(row["status"] == "failed" or row.get("stateful", {}).get("status") in ("failed", "tick_limit")
+           for row in entries):
+        return entries
+    checkpoint = {"source_sha256": key, "entries": entries,
+                  "entries_sha256": digest(json.dumps(entries, sort_keys=True).encode("utf-8"))}
+    with NamedTemporaryFile(mode="w", encoding="utf-8", dir=checkpoint_dir, delete=False) as stream:
+        staged = Path(stream.name)
+        try:
+            json.dump(checkpoint, stream)
+            stream.close()
+            staged.replace(path)
+        finally:
+            staged.unlink(missing_ok=True)
+    return entries
+
+
+def sweep(archive, room_images=None, checkpoint_dir=None):
     report, data = inspect_archive(archive)
     if data is None or report["status"] != "success":
         raise ValueError("Archive inspection failed: " + json.dumps(report["diagnostics"]))
@@ -62,11 +122,15 @@ def sweep(archive, room_images=None):
     if room_images is not None:
         room_images = Path(room_images)
         room_images.mkdir(parents=True, exist_ok=False)
+    if checkpoint_dir is not None:
+        checkpoint_dir = Path(checkpoint_dir)
+        checkpoint_dir.mkdir(parents=True, exist_ok=True)
     cycles_by_room = {r["id"]: r["palette_cycles"] for r in report["resources"]["rooms"]}
     for room in report["scene_inventory"]["rooms"]:
         rid, off, size = room["room_id"], room["room_offset"], room["room_size"]
         row = {"id": rid, "source_offset": off, "source_sha256": digest(data[off:off+size]),
-               "masks": [], "palette_cycles": cycles_by_room[rid]}
+               "masks": [], "palette_cycles": cycles_by_room[rid],
+               "local_script_chunks": room["local_script_chunks"]}
         out["rooms"].append(row)
         pal = None
         try:
@@ -133,7 +197,8 @@ def sweep(archive, room_images=None):
             continue
         off, size = e["source_offset"], e["byte_length"]
         raw = data[off:off+size]
-        row = {"id": e["id"], "source_offset": off, "source_length": size, "sha256": digest(raw)}
+        row = {"id": e["id"], "source_room": e["room_id"], "source_offset": off,
+               "source_length": size, "sha256": digest(raw)}
         key = {"DCOS":"costumes","DCHR":"fonts","DSCR":"scripts","DSOU":"sounds"}[directory]
         out[key].append(row)
         if directory == "DSOU":
@@ -157,7 +222,7 @@ def sweep(archive, room_images=None):
                     {k:v for k,v in g.items() if k != "slots"}, slots_sha256=digest(g["slots"]))
                     for g in gs])
             else:
-                row.update(status="opened", sequences=costume_entries(raw))
+                row.update(status="opened", sequences=checkpoint_costume(raw, checkpoint_dir))
         except Exception as exc:
             failure(row, exc)
     out["directory_summary"] = dict(Counter(e["directory"] + ":" + e["status"]
@@ -170,6 +235,9 @@ def sweep(archive, room_images=None):
     out["summary"]["costume_directional_entries"] = dict(Counter(s["status"] for r in out["costumes"]
                                                            for s in r.get("sequences",[])))
     out["summary"]["costumes_with_direct_pose"] = sum(any(s["status"] == "direct_pose_supported" for s in r.get("sequences",[])) for r in out["costumes"])
+    out["summary"]["costume_stateful_cold_start"] = dict(Counter(
+        s["stateful"]["status"] for r in out["costumes"]
+        for s in r.get("sequences", []) if "stateful" in s))
     out["summary"]["costumes_with_multitick_pose"] = sum(any(s.get("ticks",0) > 1 for s in r.get("sequences",[])) for r in out["costumes"])
     out["summary"]["glyph_references_decoded"] = sum(len(r.get("glyphs",[])) for r in out["fonts"])
     out["summary"]["sound_containers"] = dict(Counter(r["structural_status"] for r in out["sounds"]))
@@ -177,6 +245,8 @@ def sweep(archive, room_images=None):
         rendition["tag"] for r in out["sounds"] for rendition in r.get("renditions", [])))
     out["summary"]["palette_cycle_records"] = sum(len(r["palette_cycles"]) for r in out["rooms"])
     out["summary"]["rooms_with_palette_cycles"] = sum(bool(r["palette_cycles"]) for r in out["rooms"])
+    out["summary"]["local_script_chunks"] = dict(Counter(
+        script["tag"] for r in out["rooms"] for script in r["local_script_chunks"]))
     return out
 
 
@@ -185,10 +255,11 @@ def main():
     parser.add_argument("archive", type=Path)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--room-images", type=Path)
+    parser.add_argument("--checkpoint-dir", type=Path, help="Reuse verified costume audit checkpoints")
     args = parser.parse_args()
     if args.output.exists():
         parser.error("Report exists; refusing overwrite")
-    result = sweep(args.archive, args.room_images)
+    result = sweep(args.archive, args.room_images, args.checkpoint_dir)
     with args.output.open("x", encoding="utf-8") as stream:
         json.dump(result, stream, indent=2)
         stream.write("\n")

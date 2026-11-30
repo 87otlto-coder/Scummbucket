@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 
 from .classic_costume import ClassicCostume
 from .compiled_scene import integer, load_scene, pair
-from .costume_playback import direct_poses, pose_png, scaled_pose
+from .costume_playback import CostumePlayback, direct_poses, pose_png, scaled_pose
 from .inspector import chunks, inspect_archive
 from .object_images import _decode_zplane, decode_object_state, encode_png
 from .palette_probe import decode_room_background_indexed
@@ -164,7 +164,7 @@ def compile_scene(archive, recipe, output):
             spec["entities"].append({"id": obj["id"], "states": states})
 
         costumes = linked_costumes(report)
-        for actor in recipe.get("actors", []):
+        for actor_number, actor in enumerate(recipe.get("actors", [])):
             resource_id = integer(actor["costume"], "costume ID")
             if resource_id not in costumes:
                 raise ValueError(f"No linked COST resource {resource_id}")
@@ -175,7 +175,12 @@ def compile_scene(archive, recipe, output):
             default_palette = costume.palette
             costume.palette = actor_palette(costume, actor.get("palette_overrides", {}))
             states = []
-            for state in actor["states"]:
+            authored_states = actor["states"]
+            stateful = actor.get("stateful", False)
+            if type(stateful) is not bool:
+                raise ValueError("Actor stateful must be a boolean")
+            player = CostumePlayback(costume) if stateful else None
+            for state_number, state in enumerate(authored_states):
                 animation = integer(state["animation"], "COST animation")
                 facing = integer(state["facing"], "COST facing")
                 tick_ms = integer(state["tick_ms"], "COST tick duration", 1)
@@ -189,6 +194,26 @@ def compile_scene(archive, recipe, output):
                 if "base_animation" in state:
                     base_animation = integer(base_animation, "COST base animation")
                     key += f"-base-{base_animation}"
+                if stateful:
+                    if base_animation is not None or state.get("loop") or state.get("phase_ms", 0):
+                        raise ValueError("Stateful actor states use their authored timeline without base_animation, loop, or phase_ms")
+                    start_ms = integer(state["at_ms"], "actor state time")
+                    stop_ms = integer(
+                        authored_states[state_number + 1]["at_ms"]
+                        if state_number + 1 < len(authored_states) else recipe["duration_ms"],
+                        "actor state end", 1)
+                    ticks = (stop_ms - start_ms + tick_ms - 1) // tick_ms
+                    if not 1 <= ticks <= 2048:
+                        raise ValueError("Stateful COST state must span 1..2048 ticks")
+                    player.select(animation, facing)
+                    poses = [player.pose()]
+                    for _ in range(1, ticks):
+                        player.tick()
+                        poses.append(player.pose())
+                    if stop_ms == start_ms + ticks * tick_ms and state_number + 1 < len(authored_states):
+                        player.tick()
+                    mode, loop_start = "timeline", 0
+                    key = f"costume-timeline-{actor_number}-{state_number}"
                 if native_scale != 255:
                     viewport = pair(recipe.get("size", [width, height]), "size", 1)
                     camera = pair(recipe.get("camera", [0, 0]), "camera", 0)
@@ -198,11 +223,16 @@ def compile_scene(archive, recipe, output):
                 if costume.palette != default_palette:
                     key += f"-palette-{costume.palette.hex()}"
                 if key not in spec["sequences"]:
-                    poses, mode, loop_start = direct_poses(costume, animation, facing,
-                                                           base_animation=base_animation)
+                    if not stateful:
+                        poses, mode, loop_start = direct_poses(costume, animation, facing,
+                                                               base_animation=base_animation)
                     sequence_number = len(spec["sequences"])
                     frames = []
+                    pose_assets = {}
                     for tick, pose in enumerate(poses):
+                        if stateful and pose in pose_assets:
+                            frames.append(pose_assets[pose])
+                            continue
                         if native_scale == 255:
                             png, anchor = pose_png(costume, pose, facing, bg["initial_palette"])
                         else:
@@ -213,7 +243,10 @@ def compile_scene(archive, recipe, output):
                             png = encode_png(*sprite.size, sprite.tobytes(), rgba=True)
                             anchor = [bounds[0] - screen[0], bounds[1] - screen[1]]
                         ref = write(f"actor-{sequence_number}-{tick}.png", png)
-                        frames.append(dict(ref, duration_ms=tick_ms, offset=anchor))
+                        frame = dict(ref, duration_ms=tick_ms, offset=anchor)
+                        frames.append(frame)
+                        if stateful:
+                            pose_assets[pose] = frame
                     spec["sequences"][key] = {"frames": frames, "loop_start_ms": loop_start * tick_ms, "provenance": {
                         "costume_id": resource_id, "source_offset": start, "source_length": length,
                         "sha256": sha256(raw).hexdigest(), "animation": animation, "facing": facing,

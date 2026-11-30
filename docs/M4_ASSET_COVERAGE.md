@@ -135,3 +135,50 @@ clear and mixed looping and hold-last behavior. The direct-pose compiler
 and audit still use their existing playback policy. The native fixture
 audit matched the previous checkpoint byte for byte. Runtime verification,
 script-derived initialization and recipe integration remain outstanding.
+
+## Stateful scene recipes and audit coverage
+
+Set `"stateful": true` on an actor to carry its limb state across the
+existing animation selections in its `states` timeline. Each interval
+uses its own `tick_ms` for sampling. At an exact tick boundary the
+previous selection advances before the new selection is applied.
+Stateful intervals support 1–2,048 ticks and use explicit recipe times
+in place of phase, looping and base-animation overrides. Repeated poses
+in an interval reuse their compiled image. Existing recipes retain
+their direct-pose playback.
+
+On the private fixture, 3,474 populated directional slots were sampled
+from fresh limb state. 3,191 reached a drawable cel and repeated within
+the limit, 257 had no drawable cel, 11 exceeded the tick limit and 15
+failed decoding. These counts do not establish original initialization
+or a complete composed pose. The direct-pose metric remains 2,636.
+
+| Costume | Archive offset | Failed directions | Diagnostic |
+|---|---:|---:|---|
+| 50 | 4443091 | 2 | Invalid cel dimensions |
+| 61 | 5413058 | 1 | Invalid cel dimensions |
+| 129 | 7662434 | 12 | Truncated cel |
+
+The JSON report identifies the animation, direction, limb and cursor
+for each cel failure. To resolve them, compare the exact cursor and cel
+boundary with a runtime trace before altering run decoding. For the 11
+long sequences, measure limbs independently before choosing a longer
+composite sampling budget.
+
+Coverage now records 612 LSCR, 110 ENCD and 110 EXCD chunks under
+their source rooms. The catalogue links global resources to directory
+storage rooms. Storage provenance does not establish runtime triggers.
+Verified script operands and actor initialization remain outstanding.
+
+Use `--checkpoint-dir` on the audit to resume successful costume
+checks by source hash. Unresolved ranges are audited again. Choose a
+new report path on each invocation. The verification run reused a
+directory containing 108 checked costume entries and produced a report
+identical to the first run with the same inputs.
+
+The synthetic scene regression checks a two-limb silhouette, an
+inherited limb after a stop command, camera translation and the
+difference caused by omitting initialization. The Windows suite ran
+220 tests with eight skips and no failures. Original-room palette
+timing in the compositor, native hardware audio fidelity, and blind
+whole-game acceptance remain open.

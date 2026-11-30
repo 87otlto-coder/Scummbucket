@@ -15,6 +15,11 @@ def asset_key(kind, resource_id, room=None):
     return f"{kind}:{resource_id}"
 
 
+def room_references(kind, metadata):
+    room = metadata.get("room") if kind == "object" else metadata.get("source_room")
+    return [] if room is None else [asset_key("room", room)]
+
+
 def build_catalogue(report):
     if report.get("schema") != "mi2-asset-coverage/1":
         raise ValueError("Expected a native mi2-asset-coverage/1 report")
@@ -22,7 +27,7 @@ def build_catalogue(report):
     for kind in KINDS:
         for row in report[kind + "s"]:
             key = asset_key(kind, row["id"], row.get("room"))
-            references = [asset_key("room", row["room"])] if kind == "object" else []
+            references = room_references(kind, row)
             # Coverage PNG paths are relative to a separate export directory.
             metadata = {k: v for k, v in row.items() if k not in ("png", "png_sha256")}
             assets.append(dict(key=key, kind=kind, references=references, metadata=metadata))
@@ -44,9 +49,7 @@ def validate_catalogue(catalogue):
             raise ValueError(f"Duplicate asset key {key}")
         keys.add(key)
     for asset in catalogue["assets"]:
-        expected = []
-        if asset["kind"] == "object":
-            expected.append(asset_key("room", asset["metadata"]["room"]))
+        expected = room_references(asset["kind"], asset["metadata"])
         if asset["references"] != expected:
             raise ValueError(f"Invalid references for {asset['key']}")
         for reference in expected:

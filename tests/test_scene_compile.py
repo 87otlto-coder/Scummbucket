@@ -8,7 +8,7 @@ import unittest
 from scummbucket.actor_trace import compare_actor_trace, parse_actor_log
 from scummbucket.cli import main
 from scummbucket.compiled_scene import load_scene
-from scummbucket.scene_compile import actor_palette, inspect_costume
+from scummbucket.scene_compile import actor_palette, compile_scene, inspect_costume
 from scummbucket.scene_verify import verify_scene
 from test_classic_costume import sample
 from test_inspector import chunk, index, make_zip
@@ -23,6 +23,42 @@ except ImportError:
 
 @unittest.skipIf(Image is None, "Pillow is required")
 class SceneCompileTests(unittest.TestCase):
+    def test_stateful_recipe_retains_unselected_limb(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            archive = root / "synthetic.zip"
+            room = chunk("ROOM", fixture()[38:])
+            costume = bytearray(sample().data)
+            for slot, record in ((0, bytes([0, 192, 0, 0, 0, 0, 0, 0])),
+                                 (4, bytes([0, 128, 3, 0, 0]))):
+                struct.pack_into("<H", costume, 60 + slot * 2, len(costume) - 2)
+                costume.extend(record)
+            struct.pack_into(">I", costume, 4, len(costume))
+            dcos = chunk("DCOS", struct.pack("<HBBII", 2, 0, 1, 0, len(room)))
+            make_zip(archive, a=index().replace(chunk("DCOS", struct.pack("<HBI", 1, 0, 0)), dcos),
+                     b=chunk("LECF", chunk("LOFF", b"\x01\x01" + struct.pack("<I", 30)) +
+                             chunk("LFLF", room + costume)))
+            common = dict(facing=270, tick_ms=50, position=[4, 5])
+            recipe = dict(room=1, duration_ms=150, camera=[1, 0], size=[7, 8], actors=[
+                dict(id="actor", costume=1, stateful=True, states=[
+                    dict(common, at_ms=0, animation=0),
+                    dict(common, at_ms=50, animation=1),
+                    dict(common, at_ms=100, animation=0),
+                ]),
+            ])
+            scene = load_scene(compile_scene(archive, recipe, root / "package"))
+            draws = [next(scene.drawables_at(ms)) for ms in (0, 50, 100)]
+            counts = [sum(value != 0 for value in draw[3].tobytes()) for draw in draws]
+            self.assertEqual(counts, [8, 4, 4])
+            self.assertEqual(scene.frame_at(50).size, (7, 8))
+            recipe["camera"] = [0, 0]
+            uncropped = load_scene(compile_scene(archive, recipe, root / "uncropped"))
+            self.assertEqual(draws[1][2][0] + 1, next(uncropped.drawables_at(50))[2][0])
+
+            recipe["actors"][0]["states"][0]["animation"] = 1  # Skip initialization.
+            uninitialized = load_scene(compile_scene(archive, recipe, root / "uninitialized"))
+            self.assertIsNone(next(uninitialized.drawables_at(50))[3].getbbox())
+
     def test_actor_palette_rejects_invalid_overrides(self):
         costume = sample()
         self.assertEqual(actor_palette(costume, {"1": 255}), costume.palette)

@@ -50,7 +50,10 @@ def direct_poses(costume, animation, facing, *, base_animation=None):
             raise ValueError("COST limb range exceeds the command stream")
         stopping.append(bool(length & 128))
         steps = tuple(range(start, end + 1))
-        if any(costume.data[costume.commands + step] >= 0x78 for step in steps):
+        # 0x7b is a timed blank cel, already understood by ClassicCostume.limb.
+        # Stop/resume/counter commands still require state-aware playback.
+        if any(code >= 0x78 and code != 0x7b
+               for code in (costume.data[costume.commands + step] for step in steps)):
             raise ValueError("Unsupported COST animation command in direct limb range")
         limbs.append(steps)
     settle = max((len(limb) - 1 for limb, stop in zip(limbs, stopping) if stop), default=0)

@@ -1,0 +1,54 @@
+import struct
+import unittest
+
+from scummbucket.font_decode import decode_font
+from scummbucket.palette_probe import decode_room_background_indexed, PaletteProbeError
+from scummbucket.costume_playback import direct_poses
+
+
+def chunk(tag, payload):
+    return tag + struct.pack(">I", len(payload)+8) + payload
+
+
+class M4CoverageTests(unittest.TestCase):
+    def test_font_slot_order_and_offsets(self):
+        payload = bytes(21) + struct.pack("<BBHII", 2, 8, 2, 0, 12)
+        payload += struct.pack("<BBbbB", 2, 2, -1, 1, 0b00011011)
+        f = decode_font(chunk(b"CHAR", payload))
+        self.assertEqual(f["declared_slots"], 2)
+        self.assertEqual(f["glyphs"][0]["code"], 1)
+        self.assertEqual(f["glyphs"][0]["slots"], bytes([0,1,2,3]))
+        self.assertEqual(f["glyphs"][0]["advance"], 1)
+        with self.assertRaises(ValueError):
+            decode_font(chunk(b"CHAR", payload[:-1]))
+
+    def test_mixed_transparent_and_opaque_room_strips(self):
+        smap = chunk(b"SMAP", struct.pack("<II", 16, 25) +
+                     bytes([1])+bytes([5])*8+bytes([149])+bytes([5,6])*4)
+        room = chunk(b"ROOM", chunk(b"RMHD",struct.pack("<HH",16,1))+
+                     chunk(b"CLUT",bytes(768))+chunk(b"TRNS",bytes([5,0]))+
+                     chunk(b"RMIM",chunk(b"IM00",smap)))
+        with self.assertRaises(PaletteProbeError):
+            decode_room_background_indexed(room, room_offset=0, room_length=len(room))
+        r = decode_room_background_indexed(room,room_offset=0,room_length=len(room),
+                                           allow_transparency=True)
+        self.assertEqual(r["indexed_pixels"],bytes([5])*8+bytes([5,6])*4)
+        self.assertEqual(r["alpha"],bytes([255])*8+bytes([0,255])*4)
+        self.assertEqual(r["transparent_strips"],1)
+
+    def test_blank_cel_preserves_tick_and_stop_is_not_accepted(self):
+        class Fixture:
+            table_start = 10
+            commands = 80
+            def __init__(self, code):
+                self.data = bytearray(100)
+                self.data[8] = 3
+                self.data[50:55] = bytes([0,128,0,0,1])
+                self.data[80:82] = bytes([0,code])
+            def pointer(self, pos):
+                return 50
+        poses,mode,start = direct_poses(Fixture(0x7b),0,0)
+        self.assertEqual([p[0] for p in poses],[0,1])
+        self.assertEqual(mode,"cycle")
+        with self.assertRaises(ValueError):
+            direct_poses(Fixture(0x79),0,0)

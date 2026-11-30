@@ -43,7 +43,7 @@ def _one(children, tag: str):
 
 
 def decode_room_background_indexed(data: bytes, *, room_offset: int,
-                                   room_length: int) -> dict:
+                                   room_length: int, allow_transparency: bool = False) -> dict:
     """Decode RMIM > IM00 > SMAP to palette indices, not pre-colored pixels."""
     _require(0 <= room_offset <= len(data) - 8 and
              8 <= room_length <= len(data) - room_offset,
@@ -90,6 +90,9 @@ def decode_room_background_indexed(data: bytes, *, room_offset: int,
              "SMAP strip pointers are not strictly increasing", offset=smap.offset)
 
     indexed = bytearray(width * height)
+    alpha = bytearray([255]) * (width * height) if allow_transparency else None
+    transparent_index = None
+    transparent_strips = 0
     strips = []
     unusual_trailing = []
     for strip, relative in enumerate(offsets):
@@ -101,9 +104,16 @@ def decode_room_background_indexed(data: bytes, *, room_offset: int,
             codec, data[start + 1:end], height)
         # A transparent-background strip may require the previous framebuffer;
         # the current preview cannot safely infer its resulting pixels.
-        _require(not transparent, "BACKGROUND_TRANSPARENT_CODEC_UNSUPPORTED",
+        _require(not transparent or allow_transparency, "BACKGROUND_TRANSPARENT_CODEC_UNSUPPORTED",
                  f"Room background strip {strip} uses transparency-aware codec {codec}",
                  offset=start)
+        if transparent:
+            transparent_strips += 1
+            if transparent_index is None:
+                trns = _one(room_children, "TRNS")
+                _require(trns.length >= 9, "BACKGROUND_TRNS_INVALID",
+                         "Missing transparent palette index", offset=trns.offset)
+                transparent_index = data[trns.offset + 8]
         _require(len(pixels) == height * 8, "BACKGROUND_PIXEL_COUNT_INVALID",
                  "Decoded strip has wrong pixel count", offset=start)
         if any(data[start + 1 + consumed:end]):
@@ -114,11 +124,18 @@ def decode_room_background_indexed(data: bytes, *, room_offset: int,
                             "the expected pixel count; requires investigation")})
         for y in range(height):
             begin = y * width + strip * 8
-            indexed[begin:begin + 8] = pixels[y * 8:y * 8 + 8]
+            row = pixels[y * 8:y * 8 + 8]
+            indexed[begin:begin + 8] = row
+            if transparent:
+                alpha[begin:begin + 8] = bytes(0 if value == transparent_index else 255
+                                               for value in row)
         strips.append({"index": strip, "source_offset": start, "codec": codec,
                        "compressed_length": end - start - 1,
                        "consumed_length": consumed})
     return {
+        **({"alpha": bytes(alpha), "transparent_index": transparent_index,
+            "transparent_strips": transparent_strips,
+            "alpha_sha256": sha256(alpha).hexdigest()} if allow_transparency else {}),
         "width": width, "height": height,
         "indexed_pixels": bytes(indexed), "initial_palette": palette,
         "pixel_indices_sha256": sha256(indexed).hexdigest(),

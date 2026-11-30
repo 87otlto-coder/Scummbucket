@@ -122,3 +122,41 @@ or loss to later layers. Peak foreground mask loss was 4.61% for COST 41 and
 19.93% for COST 20. Every entity retained visible pixels in every sample.
 These measurements support placement review. Checking readability, palette
 and floor contact still requires visual inspection.
+
+## Six-actor crowd preview
+
+The 33-second recipes/m3-room9-crowd.json keeps the approved three actor
+placements and adds three independently paced guest animations. The shot
+uses the initial room background and is silent.
+
+| Added COST | Directory room | Sequence and facing | Cycle ticks | Used palette indices with identical initial RGB |
+| --- | --- | --- | --- | --- |
+| 18 | 53 | 7 / 180 | 21 | 13 |
+| 24 | 50 | 5 / 180 | 12 | 11 |
+| 48 | 13 | 8 / 180 | 19 | 14 |
+
+Directory room identifies archive storage. Guest timing, positions, phases
+and cross-room casting are authored. The sequence numbers identify decoded
+cycles. Their gameplay action semantics and effective runtime palettes
+remain unverified.
+
+An in-memory occupancy check at 10 ms intervals found no viewport loss or
+fully hidden frames. Peak background mask loss was 23.56% for COST 24.
+COST 41 lost up to 27.44% to a later actor layer, and that layer ordering
+also allows up to 0.27% of Jojo to be obscured. Review movement, floor contact,
+palette and overlaps in the local GIF. The preview makes no seamless-loop claim.
+
+```powershell
+Set-Location 'F:\Dev\SCUMMBUCKET\SOURCE\ScummBucket-M3'
+$root = 'F:\Dev\SCUMMBUCKET\FIXTURE'
+$archive = Join-Path $root 'GAMES\MonkeyIsland2_DOS_VGA'
+$out = Join-Path $root "OUTPUT\M3-Room9-Crowd-$([guid]::NewGuid())"
+python -B -m scummbucket scene compile $archive --recipe recipes/m3-room9-crowd.json --output-dir $out
+if ($LASTEXITCODE) { throw 'Crowd compile failed' }
+$scene = Join-Path $out 'scene.json'
+$gif = Join-Path $out 'review.gif'
+python -B -m scummbucket scene gif $scene --output $gif --fps 20
+if ($LASTEXITCODE) { throw 'Crowd preview failed' }
+Write-Output $gif
+Invoke-Item $gif
+```

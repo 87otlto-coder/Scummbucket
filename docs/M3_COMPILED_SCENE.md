@@ -115,3 +115,27 @@ For actors or props sharing depth and foot Y, draw_order sets a stable tie-break
 independent of instance names. Larger values draw later. The authored value can vary
 across the timeline. The default is zero. This makes observed or authored ordering
 expressible in a recipe; the compiler does not recover the engine's sort order.
+
+## Native multi-actor comparison
+
+The existing cross-room P4 capture has draw_actor rows separate from the
+single-actor navigation draw field. Run the numeric comparison with:
+
+```powershell
+python -B -m tools.verify_compiled_multi_actor $archive $crossRoomCapture
+```
+
+It decodes COST cels from the archives and replays captured draw order, limb
+cursors, native-scale placements, palettes and foreground masks against captured
+front buffers. It uses captured back buffers and does not export images.
+The capture folder is Room7/cross-room-e4deddf716114bc9907d5d99e1b85232.
+
+| Room | Native-scale multi-actor frames | Exact | RGBA mismatches | Exact frames that fail when draw order is reversed |
+| --- | ---: | ---: | ---: | ---: |
+| 7 | 27 | 26 | 74 | 0 |
+| 12 | 170 | 72 | 10872 | 41 |
+
+The comparison skips 144 frames containing scaled actors. It returns exit 2
+because the native-scale run is partial. This covers observed draw ordering
+and clipping on passing frames; incremental redraw and scaled actor behavior
+still require separate verification.

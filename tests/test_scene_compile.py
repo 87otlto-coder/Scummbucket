@@ -1,3 +1,4 @@
+import hashlib
 import json
 from pathlib import Path
 import struct
@@ -8,18 +9,19 @@ from scummbucket.actor_trace import compare_actor_trace, parse_actor_log
 from scummbucket.cli import main
 from scummbucket.compiled_scene import load_scene
 from scummbucket.scene_compile import actor_palette, inspect_costume
+from scummbucket.scene_verify import verify_scene
 from test_classic_costume import sample
 from test_inspector import chunk, index, make_zip
 from test_object_images import synth_obim
 from test_palette_probe import fixture
 
 try:
-    import PIL
+    from PIL import Image
 except ImportError:
-    PIL = None
+    Image = None
 
 
-@unittest.skipIf(PIL is None, "Pillow is required")
+@unittest.skipIf(Image is None, "Pillow is required")
 class SceneCompileTests(unittest.TestCase):
     def test_actor_palette_rejects_invalid_overrides(self):
         costume = sample()
@@ -112,3 +114,24 @@ class SceneCompileTests(unittest.TestCase):
             self.assertEqual(manifest["sequences"][first]["provenance"]["effective_costume_palette"][2], 6)
             self.assertEqual(manifest["sequences"][second]["provenance"]["effective_costume_palette"][2], 7)
             self.assertEqual(scene.export_png(root / "frames", 10), 2)
+            references = root / "references.json"
+            frame_path = root / "expected.png"
+            expected = Image.new("RGBA", (8, 8))
+            expected.putdata([
+                (10, 200, 30, 255) if (x, y) == (6, 5) else
+                (250, 10, 20, 255) if (x, y) == (5, 3) else
+                (5, 30, 240, 255) if x % 2 or (x == 4 and y in (3, 4, 5)) else
+                (250, 10, 20, 255)
+                for y in range(8) for x in range(8)
+            ])
+            expected.save(frame_path)
+            def verify():
+                references.write_text(json.dumps({"version": 1, "frames": [{
+                    "time_ms": 0, "path": frame_path.name,
+                    "sha256": hashlib.sha256(frame_path.read_bytes()).hexdigest(),
+                }]}), encoding="utf-8")
+                return verify_scene(out / "scene.json", references)
+            self.assertEqual(verify()["mismatches"], 0)
+            expected.putpixel((6, 5), (0, 0, 0, 255))
+            expected.save(frame_path)
+            self.assertEqual(verify()["frames"][0]["mismatch_bounds"], [6, 5, 7, 6])

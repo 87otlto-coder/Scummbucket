@@ -24,6 +24,9 @@ def main(argv=None) -> int:
     scene = sub.add_parser("scene", help="Validate or render a compiled scene package")
     actions = scene.add_subparsers(dest="scene_action", required=True)
     actions.add_parser("validate").add_argument("input", type=Path)
+    verify_scene_args = actions.add_parser("verify-pixels", help="Compare timed scene frames with reference PNGs")
+    verify_scene_args.add_argument("input", type=Path)
+    verify_scene_args.add_argument("--references", type=Path, required=True)
     costume_scene = actions.add_parser("inspect-costume", help="List compilable COST animations")
     costume_scene.add_argument("input", type=Path)
     costume_scene.add_argument("--costume", type=int, required=True)
@@ -171,6 +174,12 @@ def main(argv=None) -> int:
         from .scene_compile import compile_scene, inspect_costume
 
         try:
+            if args.scene_action == "verify-pixels":
+                from .scene_verify import verify_scene
+
+                comparison = verify_scene(args.input, args.references)
+                print(json.dumps(comparison, indent=2))
+                return 2 if comparison["mismatches"] else 0
             if args.scene_action == "verify-actor-trace":
                 from .actor_trace import compare_actor_trace, parse_actor_log
 

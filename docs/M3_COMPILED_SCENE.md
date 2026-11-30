@@ -77,3 +77,24 @@ matching the classic DOS actor override sentinel. Slot zero remains transparent.
 Overrides apply to that instance's poses and do not recolor the background or other
 actors. The manifest records the effective costume palette. This is an explicit recipe
 input; original runtime actor palette overrides are not automatically recovered.
+
+## Verify rendered pixels
+
+```powershell
+python -B -m scummbucket scene verify-pixels $scene --references $references
+```
+
+The reference manifest has version 1 and a nonempty frames list. Each entry
+specifies time_ms, a relative PNG path, and its SHA-256. Times must strictly
+increase. The command compares RGBA pixels at the requested scene times,
+reports the mismatched pixel count and half-open bounding rectangle, and
+returns exit 2 if any pixel differs. Reference files must come from an
+independent capture or authored expectation.
+
+The synthetic integration fixture checks expected pixels for two independently
+animated actors, a palette override and a depth-masked object. A changed
+reference pixel produces one bounded mismatch. Separately, a read-only check
+of the existing Room 23 frame-reference-v8 capture compared the archive
+background indices with all 87 original engine back buffers. All 4,008,960
+indices matched. That comparison covers the background only. It does not
+establish native multi-actor pixel fidelity.

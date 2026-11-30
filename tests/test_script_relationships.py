@@ -4,6 +4,20 @@ from scummbucket.script_relationships import verified_operands
 
 
 class ScriptRelationshipTests(unittest.TestCase):
+    def test_costume_assignment_uses_first_actor_subcommand(self):
+        body = bytes([0x13, 3, 1, 42, 0xFF, 0x2D, 3, 20, 0x13, 3, 3, 1, 0xFF, 0])
+        output = (
+            "[0000] (13) ActorOps(3,[Costume(42)]);\n"
+            "[0005] (2D) putActorInRoom(3,20);\n"
+            "[0008] (13) ActorOps(3,[Sound(1)]);\n"
+            "[000D] (00) stopObjectCode();\nEND"
+        )
+        costume, room = verified_operands(body, output)
+        self.assertEqual(costume["operation"], "setActorCostume")
+        self.assertEqual(costume["subopcode_body_offset"], 2)
+        self.assertEqual(costume["operands"]["costume_id"]["value"], 42)
+        self.assertEqual(room["operands"]["room_id"]["value"], 20)
+
     def test_immediates_and_indexed_variables(self):
         body = bytes([0x1C, 9, 0x91, 0, 0x20, 1, 0, 7, 0x00])
         output = "[0000] (1C) startSound(9);\n[0002] (91) animateActor(VAR[0 + 1],7);\n[0008] (00) stopObjectCode();\nEND"

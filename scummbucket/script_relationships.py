@@ -20,6 +20,20 @@ SOUND_OPS = {0x1C: "startSound", 0x3C: "stopSound", 0x02: "startMusic"}
 DESCUMM_FLAGS = ("-5", "-o", "-h", "-i")
 
 
+def byte_operand(body, cursor, limit, variable):
+    if not variable:
+        if cursor >= limit:
+            raise ValueError(f"Truncated immediate operand at {cursor:#x}")
+        return {"mode": "constant", "value": body[cursor]}, cursor + 1
+    if cursor + 2 > limit:
+        raise ValueError(f"Truncated variable operand at {cursor:#x}")
+    word = int.from_bytes(body[cursor:cursor + 2], "little")
+    cursor += 4 if word & 0x2000 else 2
+    if cursor > limit:
+        raise ValueError(f"Truncated indexed operand at {cursor:#x}")
+    return {"mode": "runtime_variable"}, cursor
+
+
 def verified_operands(body, output):
     if len(output) > 4 * 1024 * 1024 or not output.strip().endswith("END"):
         raise ValueError("Incomplete or oversized descumm output")
@@ -36,6 +50,9 @@ def verified_operands(body, output):
         opcode = starts[offset]
         limit = ordered[index + 1] if index + 1 < len(ordered) else len(body)
         sound_name = SOUND_OPS.get(opcode & 0x7F)
+        cursor = offset + 1
+        operands = {}
+        subopcode_offset = None
         if sound_name:
             operation = sound_name
             modes = (bool(opcode & 0x80),)
@@ -44,28 +61,31 @@ def verified_operands(body, output):
             operation = "animateActor"
             modes = (bool(opcode & 0x80), bool(opcode & 0x40))
             names = ("actor_id", "animation_command")
+        elif opcode & 0x3F == 0x2D:
+            operation = "putActorInRoom"
+            modes = (bool(opcode & 0x80), bool(opcode & 0x40))
+            names = ("actor_id", "room_id")
+        elif opcode in (0x13, 0x53, 0x93, 0xD3):
+            operands["actor_id"], cursor = byte_operand(body, cursor, limit, bool(opcode & 0x80))
+            if cursor >= limit:
+                raise ValueError(f"Missing ActorOps subopcode at {offset:#x}")
+            subopcode = body[cursor]
+            # Only the first subopcode is independently aligned here. Subsequent
+            # suboperations may have variable-width operands.
+            if subopcode == 0xFF or subopcode & 0x1F != 1:
+                continue
+            subopcode_offset = cursor
+            cursor += 1
+            operation, names, modes = "setActorCostume", ("costume_id",), (bool(subopcode & 0x80),)
         else:
             continue
-        operands = {}
-        cursor = offset + 1
-        # Variable operands may carry an additional indexed-variable word.
-        # Preserve verified boundaries, and leave the dynamic values unresolved.
         for name, variable in zip(names, modes):
-            if variable:
-                operands[name] = {"mode": "runtime_variable"}
-                if cursor + 2 > limit:
-                    raise ValueError(f"Truncated variable operand at {offset:#x}")
-                word = int.from_bytes(body[cursor:cursor + 2], "little")
-                cursor += 4 if word & 0x2000 else 2
-                if cursor > limit:
-                    raise ValueError(f"Truncated indexed operand at {offset:#x}")
-            else:
-                if cursor >= limit:
-                    raise ValueError(f"Truncated immediate operand at {offset:#x}")
-                operands[name] = {"mode": "constant", "value": body[cursor]}
-                cursor += 1
-        rows.append({"body_offset": offset, "opcode": opcode, "operation": operation,
-                     "operands": operands, "runtime_verified": False})
+            operands[name], cursor = byte_operand(body, cursor, limit, variable)
+        row = {"body_offset": offset, "opcode": opcode, "operation": operation,
+               "operands": operands, "runtime_verified": False}
+        if subopcode_offset is not None:
+            row["subopcode_body_offset"] = subopcode_offset
+        rows.append(row)
     return rows
 
 

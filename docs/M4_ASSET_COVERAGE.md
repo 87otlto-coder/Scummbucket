@@ -248,3 +248,20 @@ against a previous catalogue. This preserves the global script audit
 while attaching room script evidence to its source room. The import
 checks the tag, archive offset and byte length against the room
 inventory. The merged private catalogue validated all 1,791 records.
+
+### Actor costume and room evidence
+
+The audit now reports costume assignments when Costume is the first
+ActorOps subcommand and room assignments from putActorInRoom. Operands
+are read from the archive at independently verified instruction
+boundaries. A later subcommand may require parsing a variable-width
+operand or a string before reaching it, so this pass stops at the
+first subcommand.
+
+All 167 global and 832 room script chunks passed the refreshed audit.
+It found 227 costume assignment instructions, including 74 with both
+operands constant, and 473 actor room assignment instructions, including
+390 with both operands constant. These are script instructions. Actors
+may receive different costumes in different branches or at different
+times. The combined catalogue validated all 1,791 records. Object verb
+scripts and runtime actor initialization remain open.

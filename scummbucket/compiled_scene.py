@@ -157,7 +157,8 @@ def load_scene(path):
             states.append((time, sequences[sequence], pair(key["position"], "position"),
                            integer(key.get("depth", 0), "depth", -(2**31)),
                            integer(key.get("scale_percent", 100), "scale_percent", 1),
-                           integer(key.get("phase_ms", 0), "phase_ms"), loop, visible, masks.get(mask_name)))
+                           integer(key.get("phase_ms", 0), "phase_ms"), loop, visible, masks.get(mask_name),
+                           integer(key.get("draw_order", 0), "draw order", -(2**31))))
         if not states:
             raise ValueError(f"Empty entity timeline: {name}")
         entities.append((name, tuple(state[0] for state in states), tuple(states)))
@@ -183,12 +184,12 @@ class Scene:
         canvas = self.background.crop((left, top, left + width, top + height))
         draws = []
         for name, times, states in self.entities:
-            start, sequence, position, depth, scale, phase, loop, visible, mask = states[
+            start, sequence, position, depth, scale, phase, loop, visible, mask, draw_order = states[
                 bisect_right(times, time_ms) - 1]
             if visible:
                 frame = sequence.sample(time_ms - start + phase, loop)
-                draws.append((depth, position[1], name, position, scale, frame, mask))
-        for _, _, _, (x, y), scale, frame, mask in sorted(draws):
+                draws.append((depth, position[1], draw_order, name, position, scale, frame, mask))
+        for _, _, _, _, (x, y), scale, frame, mask in sorted(draws):
             sprite = frame.image
             if scale != 100:
                 size = tuple(max(1, n * scale // 100) for n in sprite.size)

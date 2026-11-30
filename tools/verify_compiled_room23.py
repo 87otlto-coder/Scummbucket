@@ -63,7 +63,7 @@ def verify(root):
             reference, background = rgba(front), rgba(bg["indexed_pixels"])
 
             def render(occlusion):
-                state = (0, sequence, (pose["x"], pose["y"]), 0, 100, 0, False, True, occlusion)
+                state = (0, sequence, (pose["x"], pose["y"]), 0, 100, 0, False, True, occlusion, 0)
                 scene = Scene(background, (0, 0), size, 1, (("actor", (0,), (state,)),))
                 return scene.frame_at(0)
 

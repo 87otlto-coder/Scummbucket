@@ -5,7 +5,7 @@ The scene player runs the same versioned JSON format for any compatible compiled
 - Set version to 1 and provide background as a path and SHA-256 relative to the scene file. Supply duration_ms and optionally camera and size as integer pairs.
 - Under sequences, assign a name to each animation or object state. Each entry needs a provenance value and frames with path, sha256, duration_ms, and optional offset relative to the instance anchor.
 - Under entities, give every instance a unique id and a states array. Each state specifies at_ms, sequence, and position. Start at zero and use increasing times. Optional fields are depth, scale_percent, phase_ms, loop, and visible.
-- Draw order is explicit depth, then anchor Y, then instance ID. Scaling uses nearest neighbor. Explicit looping repeats a sequence. One-shot playback holds the last frame. Changing state starts the new sequence clock, with phase_ms placing it at the desired offset.
+- Draw order is explicit depth, then anchor Y, then optional state draw_order, then instance ID. Scaling uses nearest neighbor. Explicit looping repeats a sequence. One-shot playback holds the last frame. Changing state starts the new sequence clock, with phase_ms placing it at the desired offset.
 - World coordinates are cropped to the camera rectangle. Foreground imagery can be a transparent layer with higher depth. Optional occlusion_masks map names to checksummed references. The default png-alpha encoding uses a background-sized PNG with binary alpha. The packed-msb encoding uses ceil(background_width / 8) bytes per row, row-major, most significant bit at the left. Set bits occlude and unused right-edge bits are ignored. A state selects a mask with occlusion_mask. Opaque mask pixels suppress that instance in world coordinates, preserving all lower layers. Native SCUMM Z-plane decoding and indexed palette semantics are outside this checkpoint.
 
 ```powershell
@@ -110,3 +110,8 @@ python -B -m tools.verify_compiled_room23 F:\Dev\SCUMMBUCKET\FIXTURE
 
 Both native runs matched every RGBA pixel. Removing the depth mask from the
 masked run produced 2036 differing pixels. This is a native one-actor fixture.
+
+For actors or props sharing depth and foot Y, draw_order sets a stable tie-break
+independent of instance names. Larger values draw later. The authored value can vary
+across the timeline. The default is zero. This makes observed or authored ordering
+expressible in a recipe; the compiler does not recover the engine's sort order.

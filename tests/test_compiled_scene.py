@@ -93,6 +93,20 @@ class CompiledSceneTests(unittest.TestCase):
         self.assertEqual(occluded.frame_at(0).getpixel((0, 0)), red)
         self.assertEqual(occluded.frame_at(0).getpixel((1, 0)), blue)
         self.assertEqual(scene.frame_at(0).getpixel((0, 0)), blue)
+        first = spec["entities"][0]["states"][0]
+        second = spec["entities"][1]["states"][0]
+        first["depth"] = second["depth"]
+        first["draw_order"] = 1
+        del second["occlusion_mask"]
+        path.write_text(json.dumps(spec), encoding="utf-8")
+        reordered = load_scene(path).frame_at(0)
+        self.assertEqual(reordered.getpixel((0, 0)), red)
+        self.assertEqual(reordered.getpixel((1, 0)), blue)
+        first["draw_order"] = -1
+        path.write_text(json.dumps(spec), encoding="utf-8")
+        self.assertEqual(load_scene(path).frame_at(0).getpixel((0, 0)), blue)
+        del first["depth"], first["draw_order"]
+        second["occlusion_mask"] = "foreground"
         stride = (shape[0] + 7) // 8
         packed = bytearray(stride * shape[1])
         x, y = camera

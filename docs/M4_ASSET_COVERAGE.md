@@ -225,3 +225,12 @@ checksum could be verified. The package was not expanded or executed.
 Synthetic tests cover immediate operands, indexed variables, truncated
 operands, mismatched opcode boundaries, and catalogue provenance checks.
 No private script operands have been verified by this checkpoint.
+
+### Private Windows verification
+
+The local descumm executable supplied through the project tools folder ran
+against all 167 linked global scripts with zero failures. The audit
+recorded 550 animateActor, 143 startSound and 34 stopSound instructions.
+The audit was imported as a script-only refresh and validated against
+the complete 1,791-record catalogue. Counts describe static instruction
+operands. Local and object scripts and runtime execution remain unverified.

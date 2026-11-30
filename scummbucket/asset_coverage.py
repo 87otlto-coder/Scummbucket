@@ -11,6 +11,7 @@ from .classic_costume import ClassicCostume
 from .costume_playback import direct_poses
 from .font_decode import decode_font
 from .inspector import chunks, inspect_archive
+from .music import sound_rendition_chunks
 from .object_images import decode_object_state, encode_png, _decode_zplane
 from .palette_probe import decode_room_background_indexed
 
@@ -61,10 +62,11 @@ def sweep(archive, room_images=None):
     if room_images is not None:
         room_images = Path(room_images)
         room_images.mkdir(parents=True, exist_ok=False)
+    cycles_by_room = {r["id"]: r["palette_cycles"] for r in report["resources"]["rooms"]}
     for room in report["scene_inventory"]["rooms"]:
         rid, off, size = room["room_id"], room["room_offset"], room["room_size"]
         row = {"id": rid, "source_offset": off, "source_sha256": digest(data[off:off+size]),
-               "masks": []}
+               "masks": [], "palette_cycles": cycles_by_room[rid]}
         out["rooms"].append(row)
         pal = None
         try:
@@ -134,6 +136,16 @@ def sweep(archive, room_images=None):
         row = {"id": e["id"], "source_offset": off, "source_length": size, "sha256": digest(raw)}
         key = {"DCOS":"costumes","DCHR":"fonts","DSCR":"scripts","DSOU":"sounds"}[directory]
         out[key].append(row)
+        if directory == "DSOU":
+            try:
+                declared, renditions = sound_rendition_chunks(data, off, off + size)
+                row.update(structural_status="parsed", sou_declared_payload_bytes=declared,
+                           renditions=[{"tag": tag.decode("ascii", errors="replace"),
+                                        "source_offset": start, "source_length": end - start,
+                                        "sha256": digest(data[start:end])}
+                                       for tag, start, end in renditions])
+            except ValueError as exc:
+                row.update(structural_status="failed", reason=str(exc))
         if directory in ("DSCR","DSOU"):
             row["status"] = "raw_resolved"
             continue
@@ -160,6 +172,11 @@ def sweep(archive, room_images=None):
     out["summary"]["costumes_with_direct_pose"] = sum(any(s["status"] == "direct_pose_supported" for s in r.get("sequences",[])) for r in out["costumes"])
     out["summary"]["costumes_with_multitick_pose"] = sum(any(s.get("ticks",0) > 1 for s in r.get("sequences",[])) for r in out["costumes"])
     out["summary"]["glyph_references_decoded"] = sum(len(r.get("glyphs",[])) for r in out["fonts"])
+    out["summary"]["sound_containers"] = dict(Counter(r["structural_status"] for r in out["sounds"]))
+    out["summary"]["sound_renditions"] = dict(Counter(
+        rendition["tag"] for r in out["sounds"] for rendition in r.get("renditions", [])))
+    out["summary"]["palette_cycle_records"] = sum(len(r["palette_cycles"]) for r in out["rooms"])
+    out["summary"]["rooms_with_palette_cycles"] = sum(bool(r["palette_cycles"]) for r in out["rooms"])
     return out
 
 

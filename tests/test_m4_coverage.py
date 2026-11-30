@@ -2,6 +2,7 @@ import struct
 import unittest
 
 from scummbucket.font_decode import decode_font
+from scummbucket.music import sound_rendition_chunks
 from scummbucket.palette_probe import decode_room_background_indexed, PaletteProbeError
 from scummbucket.costume_playback import direct_poses
 
@@ -11,6 +12,16 @@ def chunk(tag, payload):
 
 
 class M4CoverageTests(unittest.TestCase):
+    def test_sound_rendition_boundaries_and_zero_length_wrapper(self):
+        rendition = struct.pack(">4sI", b"ADL ", 1) + b"x"
+        for declared in (0, len(rendition)):
+            with self.subTest(declared=declared):
+                sound = chunk(b"SOUN", struct.pack(">4sI", b"SOU ", declared) + rendition)
+                self.assertEqual(sound_rendition_chunks(sound, 0, len(sound)),
+                                 (declared, [(b"ADL ", 16, len(sound))]))
+                with self.assertRaises(ValueError):
+                    sound_rendition_chunks(sound, 0, len(sound) - 1)
+
     def test_font_slot_order_and_offsets(self):
         payload = bytes(21) + struct.pack("<BBHII", 2, 8, 2, 0, 12)
         payload += struct.pack("<BBbbB", 2, 2, -1, 1, 0b00011011)

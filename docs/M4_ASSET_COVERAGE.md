@@ -86,3 +86,16 @@ hardware rendition counts, palette cycles, stateful playback, script
 disassembly and reference-render fidelity remain unverified by this
 run. The Windows regression suite ran 217 tests with eight skips and
 no failures.
+
+## Structural sound and palette inventory
+
+The coverage command now uses the M2 sound container parser. The private
+fixture yielded 199 parsed containers and 409 bounded renditions (194
+AdLib, 142 Roland MT-32, 65 PC Speaker and 8 Sound Blaster). The report
+records per-rendition source offsets, lengths and hashes. Structural
+parsing is tracked separately from archive resolution. No audio synthesis
+or PCM validation is performed by this check.
+
+The same audit lists 127 palette-cycle records across 21 rooms, using
+the archive inspector's decoded CYCL metadata. These counts cover the
+authored records and do not verify runtime cycle activation or timing.

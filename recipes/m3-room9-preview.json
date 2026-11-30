@@ -1,0 +1,31 @@
+{
+  "room": 9,
+  "duration_ms": 8800,
+  "room_masks": ["ZP01"],
+  "actors": [
+    {
+      "id": "piano-performer",
+      "costume": 76,
+      "states": [
+        {"at_ms": 0, "animation": 6, "facing": 0, "tick_ms": 100,
+         "position": [103, 118], "loop": true}
+      ]
+    },
+    {
+      "id": "guest-41",
+      "costume": 41,
+      "states": [
+        {"at_ms": 0, "animation": 6, "facing": 180, "tick_ms": 100,
+         "position": [184, 129], "phase_ms": 100, "loop": true, "occlusion_mask": "ZP01"}
+      ]
+    },
+    {
+      "id": "guest-20",
+      "costume": 20,
+      "states": [
+        {"at_ms": 0, "animation": 12, "facing": 180, "tick_ms": 150,
+         "position": [270, 138], "phase_ms": 300, "loop": true, "occlusion_mask": "ZP01"}
+      ]
+    }
+  ]
+}

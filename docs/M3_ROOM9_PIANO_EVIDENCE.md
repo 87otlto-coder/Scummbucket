@@ -71,3 +71,34 @@ python -B -m scummbucket scene verify-actor-trace $archive --scummvm-log $log --
 ```
 
 This extends the runtime cursor comparison to a different room and costume. The room's 320 x 144 background also decoded independently in memory. This run did not check compiled scene pixels, palettes, clipping, or a room with multiple actors.
+
+## Three-actor staging recipe
+
+The local review recipe is recipes/m3-room9-preview.json. It uses four complete
+2.2-second performance cycles. Guest positions, phases and the COST 20 tick
+interval are authored. COST 41's 100 ms tick is supported by the Room 12 trace.
+The room background and ZP01 mask decode successfully. The selected guest cels
+use 10 and 12 palette indices respectively, with identical RGB values in the
+initial Room 9 and Room 12 CLUTs. Pose envelopes are within the 320 x 144 viewport
+and have no actor-to-actor intersection. A read-only opaque pixel preflight
+measured ZP01 clipping at approximately 1–5% for COST 41 and 18–20% for COST 20.
+Effective gameplay palettes and overall composition still need visual review.
+
+From the ScummBucket-M3 worktree:
+
+```powershell
+Set-Location 'F:\Dev\SCUMMBUCKET\SOURCE\ScummBucket-M3'
+$root = 'F:\Dev\SCUMMBUCKET\FIXTURE'
+$archive = Join-Path $root 'GAMES\MonkeyIsland2_DOS_VGA'
+$out = Join-Path $root "OUTPUT\M3-Room9-$([guid]::NewGuid())"
+python -B -m scummbucket scene compile $archive --recipe recipes/m3-room9-preview.json --output-dir $out
+if ($LASTEXITCODE) { throw 'Room 9 compile failed' }
+$scene = Join-Path $out 'scene.json'
+python -B -m scummbucket scene gif $scene --output (Join-Path $out 'review.gif') --fps 10
+```
+
+Review Jojo's piano alignment, the two guest silhouettes and palettes, and
+their relationship to the room's foreground. The staging recipe is silent and
+uses the initial archive background. The milestone version still needs the
+expanded cast, any visible object states required by the composition, and
+the final local review.

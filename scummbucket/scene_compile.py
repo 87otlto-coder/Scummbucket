@@ -6,10 +6,10 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from .classic_costume import ClassicCostume
-from .compiled_scene import integer, load_scene
-from .costume_playback import direct_poses, pose_png
+from .compiled_scene import integer, load_scene, pair
+from .costume_playback import direct_poses, pose_png, scaled_pose
 from .inspector import chunks, inspect_archive
-from .object_images import _decode_zplane, decode_object_state
+from .object_images import _decode_zplane, decode_object_state, encode_png
 from .palette_probe import decode_room_background_indexed
 
 
@@ -178,7 +178,18 @@ def compile_scene(archive, recipe, output):
                 animation = integer(state["animation"], "COST animation")
                 facing = integer(state["facing"], "COST facing")
                 tick_ms = integer(state["tick_ms"], "COST tick duration", 1)
+                native_scale = integer(state.get("native_scale", 255), "native scale", 1)
+                if native_scale > 255:
+                    raise ValueError("Native scale must be in 1..255")
+                if "native_scale" in state and "scale_percent" in state:
+                    raise ValueError("Choose native_scale or scale_percent for an actor state")
                 key = f"costume-{resource_id}-{animation}-{facing}-{tick_ms}"
+                if native_scale != 255:
+                    viewport = pair(recipe.get("size", [width, height]), "size", 1)
+                    camera = pair(recipe.get("camera", [0, 0]), "camera", 0)
+                    x, y = pair(state["position"], "position")
+                    screen = x - camera[0], y - camera[1]
+                    key += f"-scale-{native_scale}-at-{x}-{y}"
                 if costume.palette != default_palette:
                     key += f"-palette-{costume.palette.hex()}"
                 if key not in spec["sequences"]:
@@ -186,19 +197,27 @@ def compile_scene(archive, recipe, output):
                     sequence_number = len(spec["sequences"])
                     frames = []
                     for tick, pose in enumerate(poses):
-                        png, anchor = pose_png(costume, pose, facing, bg["initial_palette"])
+                        if native_scale == 255:
+                            png, anchor = pose_png(costume, pose, facing, bg["initial_palette"])
+                        else:
+                            image = scaled_pose(costume, pose, facing, bg["initial_palette"],
+                                                viewport, screen, native_scale)
+                            bounds = image.getchannel("A").getbbox() or (0, 0, 1, 1)
+                            sprite = image.crop(bounds)
+                            png = encode_png(*sprite.size, sprite.tobytes(), rgba=True)
+                            anchor = [bounds[0] - screen[0], bounds[1] - screen[1]]
                         ref = write(f"actor-{sequence_number}-{tick}.png", png)
                         frames.append(dict(ref, duration_ms=tick_ms, offset=anchor))
                     spec["sequences"][key] = {"frames": frames, "loop_start_ms": loop_start * tick_ms, "provenance": {
                         "costume_id": resource_id, "source_offset": start, "source_length": length,
                         "sha256": sha256(raw).hexdigest(), "animation": animation, "facing": facing,
                         "timing": "recipe tick_ms", "palette": "destination room initial CLUT",
-                        "playback": mode, "effective_costume_palette": list(costume.palette),
+                        "playback": mode, "native_scale": native_scale, "effective_costume_palette": list(costume.palette),
                     }}
                 if state.get("loop") and spec["sequences"][key]["provenance"]["playback"] == "once":
                     raise ValueError(f"COST animation {animation} is one-shot and cannot loop")
                 states.append({**{k: v for k, v in state.items()
-                                  if k not in ("animation", "facing", "tick_ms")},
+                                  if k not in ("animation", "facing", "tick_ms", "native_scale")},
                                "sequence": key})
             spec["entities"].append({"id": actor["id"], "states": states})
 

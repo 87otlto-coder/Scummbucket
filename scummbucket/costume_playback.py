@@ -3,6 +3,7 @@
 from math import lcm
 
 from .classic_costume import compose
+from .classic_scale import paint_scaled
 from .object_images import MAX_PIXELS, encode_png
 
 
@@ -70,3 +71,23 @@ def pose_png(costume, pose, facing, palette):
     rgba = b"".join(palette[index * 3:index * 3 + 3] + b"\xff" if index == check else bytes(4)
                     for index, check in zip(indices, control))
     return encode_png(width, height, rgba, rgba=True), [left, top]
+
+
+def scaled_pose(costume, pose, facing, palette, size, position, scale):
+    """Draw a native-scaled cel against a transparent viewport in screen coordinates."""
+    from PIL import Image, ImageChops
+
+    width, height = size
+    if width * height > MAX_PIXELS:
+        raise ValueError("Scaled COST viewport exceeds supported pixel count")
+    black = bytearray(width * height)
+    white = bytearray(bytes([255]) * (width * height))
+    for pixels in (black, white):
+        paint_scaled(costume, pixels, width, *position, facing, pose, scale)
+    image = Image.frombytes("P", size, bytes(black))
+    image.putpalette(palette)
+    image = image.convert("RGBA")
+    alpha = ImageChops.invert(ImageChops.difference(
+        Image.frombytes("L", size, bytes(black)), Image.frombytes("L", size, bytes(white))))
+    image.putalpha(alpha)
+    return image

@@ -4,12 +4,10 @@ from io import BytesIO
 import json
 from pathlib import Path
 
-from PIL import Image, ImageChops
-
-from scummbucket.classic_scale import paint_scaled
+from PIL import Image
 
 from scummbucket.compiled_scene import Frame, Scene, Sequence
-from scummbucket.costume_playback import pose_png
+from scummbucket.costume_playback import pose_png, scaled_pose
 from scummbucket.scene_compile import actor_palette, linked_costumes, read_archive, read_costume
 from scummbucket.scene_verify import compare_frame
 
@@ -87,13 +85,7 @@ def verify(archive, capture, *, retain_draws=True):
                 with Image.open(BytesIO(png)) as source:
                     sprite = source.convert("RGBA")
             else:
-                black, white = bytearray(area), bytearray(bytes([255]) * area)
-                for pixels in (black, white):
-                    paint_scaled(costume, pixels, size[0], x, y, facing, positions, scale)
-                alpha = ImageChops.invert(ImageChops.difference(
-                    Image.frombytes("L", size, bytes(black)), Image.frombytes("L", size, bytes(white))))
-                sprite = rgba(bytes(black))
-                sprite.putalpha(alpha)
+                sprite = scaled_pose(costume, positions, facing, palette, size, (x, y), scale)
                 x = y = 0
                 offset = (0, 0)
             seq = Sequence((Frame(sprite, tuple(offset), 1),), (1,))

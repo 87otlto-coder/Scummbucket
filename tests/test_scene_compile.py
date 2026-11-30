@@ -135,3 +135,17 @@ class SceneCompileTests(unittest.TestCase):
             expected.putpixel((6, 5), (0, 0, 0, 255))
             expected.save(frame_path)
             self.assertEqual(verify()["frames"][0]["mismatch_bounds"], [6, 5, 7, 6])
+
+            scaled_recipe = json.loads(recipe.read_text(encoding="utf-8"))
+            state = scaled_recipe["actors"][0]["states"][0]
+            state["native_scale"] = 128
+            recipe.write_text(json.dumps(scaled_recipe), encoding="utf-8")
+            scaled_out = root / "scaled"
+            self.assertEqual(main(["scene", "compile", str(archive), "--recipe", str(recipe),
+                                   "--output-dir", str(scaled_out)]), 0)
+            scaled_manifest = json.loads((scaled_out / "scene.json").read_text(encoding="utf-8"))
+            key = scaled_manifest["entities"][-2]["states"][0]["sequence"]
+            self.assertEqual(scaled_manifest["sequences"][key]["provenance"]["native_scale"], 128)
+            scaled_scene = load_scene(scaled_out / "scene.json")
+            self.assertNotEqual(scaled_scene.frame_at(0).tobytes(), scene.frame_at(0).tobytes())
+            self.assertEqual(scaled_scene.frame_at(0).getpixel((0, 0)), (250, 10, 20, 255))

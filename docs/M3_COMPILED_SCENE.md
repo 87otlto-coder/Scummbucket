@@ -146,3 +146,11 @@ pixels; reversing the draw order with retention enabled produces 1128.
 This verification starts with capture-supplied actor state, back buffers,
 palettes and masks. Automatic recovery of those inputs and authoring the
 local Bloody Lip acceptance scene remain separate from this comparison.
+
+Actor states may specify native_scale in 1..255. This selects classic DOS
+uniform costume scaling, with 255 representing native size. Use native_scale
+or scale_percent on a given state. For reduced native scales, the compiler
+bakes pixels at the state's position and camera viewport to preserve the
+scaler's edge behavior; recompile after changing those inputs. The manifest
+records native_scale. Live walks and automatic scale selection from walkboxes
+are outside this recipe path.

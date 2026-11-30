@@ -106,7 +106,7 @@
       "states": [
         {
           "at_ms": 0,
-          "animation": 8,
+          "animation": 13,
           "base_animation": 5,
           "facing": 180,
           "tick_ms": 140,

@@ -133,7 +133,7 @@ uses the initial room background and is silent.
 | --- | --- | --- | --- | --- |
 | 18 | 53 | 7 / 180 | 21 | 13 |
 | 24 | 50 | 5 / 180 | 12 | 11 |
-| 48 | 13 | 8 / 180 | 19 | 14 |
+| 48 | 13 | 13 / 180 | 6 | 14 |
 
 Directory room identifies archive storage. Guest timing, positions, phases
 and cross-room casting are authored. The sequence numbers identify decoded
@@ -143,7 +143,7 @@ remain unverified.
 The guest states for COST 18, 24 and 48 set base_animation to 1, 1 and 5
 respectively to seed static limbs. A sequence updates the limbs named by
 its mask and retains the other seeded limbs. An explicit clear still removes
-its limb. Base selections are authored from compatible archive poses.
+its limb. Base selections are authored from compatible archive poses. COST 48 animation 8 explicitly clears the head limb. Animation 13 retains the head from base animation 5 across all six poses.
 
 An in-memory occupancy check at 10 ms intervals found no viewport loss or
 fully hidden frames. Peak background mask loss was 19.93% for COST 20.

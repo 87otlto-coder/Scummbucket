@@ -31,7 +31,7 @@ def room_references(kind, metadata):
     return [] if room is None else [asset_key("room", room)]
 
 
-def build_catalogue(report, *, previous=None, kinds=KINDS):
+def build_catalogue(report, *, previous=None, kinds=KINDS, script_audit=None):
     if not isinstance(report, dict) or report.get("schema") != "mi2-asset-coverage/1":
         raise ValueError("Expected a native mi2-asset-coverage/1 report")
     selected = set(kinds)
@@ -43,6 +43,15 @@ def build_catalogue(report, *, previous=None, kinds=KINDS):
         validate_catalogue(previous)
         if previous["sources"] != report["sources"] or previous.get("game") != "monkey2":
             raise ValueError("Coverage report and previous catalogue have different archive provenance")
+    script_rows = {}
+    if script_audit is not None:
+        if ("script" not in selected or script_audit.get("schema") != "mi2-script-relationships/1"
+                or script_audit["sources"] != report["sources"]):
+            raise ValueError("Script audit requires matching sources and a script catalogue update")
+        for row in script_audit["scripts"]:
+            if row["id"] in script_rows:
+                raise ValueError(f"Duplicate script audit record {row['id']}")
+            script_rows[row["id"]] = row
     assets = [] if previous is None else [a for a in previous["assets"] if a["kind"] not in selected]
     for kind in sorted(selected):
         for row in report[kind + "s"]:
@@ -50,7 +59,15 @@ def build_catalogue(report, *, previous=None, kinds=KINDS):
             references = room_references(kind, row)
             # Coverage PNG paths are relative to a separate export directory.
             metadata = {k: v for k, v in row.items() if k not in ("png", "png_sha256")}
+            if kind == "script" and row["id"] in script_rows:
+                evidence = script_rows.pop(row["id"])
+                if any(evidence[field] != row[field] for field in ("sha256", "source_offset", "source_length")):
+                    raise ValueError(f"Script audit provenance mismatch for {key}")
+                metadata["operand_audit"] = evidence
+                metadata["disassembler"] = script_audit["disassembler"]
             assets.append(dict(key=key, kind=kind, references=references, metadata=metadata))
+    if script_rows:
+        raise ValueError("Script audit contains scripts missing from the coverage report")
     coverage = report["summary"]
     if selected != set(KINDS):
         fields = {field for kind in selected for field in COVERAGE_FIELDS[kind]}
@@ -103,6 +120,7 @@ def main(argv=None):
             command.add_argument("--output", type=Path, required=True)
             command.add_argument("--previous", type=Path)
             command.add_argument("--kind", choices=KINDS, action="append")
+            command.add_argument("--script-audit", type=Path)
         if action == "inspect":
             command.add_argument("--kind", choices=KINDS)
             command.add_argument("--room", type=int)
@@ -114,7 +132,9 @@ def main(argv=None):
             previous = json.loads(args.previous.read_text(encoding="utf-8")) if args.previous else None
             if args.previous and previous is None:
                 raise ValueError("Previous catalogue is empty")
-            catalogue = build_catalogue(contents, previous=previous, kinds=args.kind or KINDS)
+            script_audit = json.loads(args.script_audit.read_text(encoding="utf-8")) if args.script_audit else None
+            catalogue = build_catalogue(contents, previous=previous, kinds=args.kind or KINDS,
+                                        script_audit=script_audit)
             payload = json.dumps(catalogue, indent=2, sort_keys=True) + "\n"
             _write_new_verified(args.output, payload.encode("utf-8"))
             return

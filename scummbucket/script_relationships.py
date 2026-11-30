@@ -1,0 +1,129 @@
+"""Verify extraction-relevant operands against v5 SCRIPT bytes and descumm output."""
+
+import argparse
+from hashlib import sha256
+import json
+from pathlib import Path
+import re
+import shutil
+import subprocess
+from tempfile import TemporaryDirectory
+
+from .descumm_verification import _MAX_SCRIPT_SIZE, _parse_instruction_starts
+from .extraction import _write_new_verified
+from .scene_compile import read_archive
+
+
+# Classic v5 immediate operands are bytes. The parallel opcodes with
+# mode bits set resolve their operands at runtime.
+SOUND_OPS = {0x1C: "startSound", 0x3C: "stopSound", 0x02: "startMusic"}
+DESCUMM_FLAGS = ("-5", "-o", "-h", "-i")
+
+
+def verified_operands(body, output):
+    if len(output) > 4 * 1024 * 1024 or not output.strip().endswith("END"):
+        raise ValueError("Incomplete or oversized descumm output")
+    if re.search(r"(?im)^\s*(?:error:|unknown opcode|invalid opcode)", output):
+        raise ValueError("descumm reported a disassembly error")
+    starts, anomalies = _parse_instruction_starts(output)
+    if not starts or anomalies:
+        raise ValueError("Missing or ambiguous descumm instruction boundaries")
+    if any(offset >= len(body) or body[offset] != opcode for offset, opcode in starts.items()):
+        raise ValueError("descumm instruction boundary disagrees with source bytes")
+    ordered = sorted(starts)
+    rows = []
+    for index, offset in enumerate(ordered):
+        opcode = starts[offset]
+        limit = ordered[index + 1] if index + 1 < len(ordered) else len(body)
+        sound_name = SOUND_OPS.get(opcode & 0x7F)
+        if sound_name:
+            operation = sound_name
+            modes = (bool(opcode & 0x80),)
+            names = ("sound_id",)
+        elif opcode & 0x3F == 0x11:
+            operation = "animateActor"
+            modes = (bool(opcode & 0x80), bool(opcode & 0x40))
+            names = ("actor_id", "animation_command")
+        else:
+            continue
+        operands = {}
+        cursor = offset + 1
+        # Variable operands may carry an additional indexed-variable word.
+        # Preserve verified boundaries, and leave the dynamic values unresolved.
+        for name, variable in zip(names, modes):
+            if variable:
+                operands[name] = {"mode": "runtime_variable"}
+                if cursor + 2 > limit:
+                    raise ValueError(f"Truncated variable operand at {offset:#x}")
+                word = int.from_bytes(body[cursor:cursor + 2], "little")
+                cursor += 4 if word & 0x2000 else 2
+                if cursor > limit:
+                    raise ValueError(f"Truncated indexed operand at {offset:#x}")
+            else:
+                if cursor >= limit:
+                    raise ValueError(f"Truncated immediate operand at {offset:#x}")
+                operands[name] = {"mode": "constant", "value": body[cursor]}
+                cursor += 1
+        rows.append({"body_offset": offset, "opcode": opcode, "operation": operation,
+                     "operands": operands, "runtime_verified": False})
+    return rows
+
+
+def audit_global_scripts(archive, exe, selected=None):
+    report, data = read_archive(archive)
+    entries = [entry for entry in report["directory_links"]["entries"]
+               if entry["directory"] == "DSCR" and entry["status"] == "linked"
+               and (selected is None or entry["id"] in selected)]
+    if selected is not None and set(selected) != {entry["id"] for entry in entries}:
+        raise ValueError("One or more selected global scripts are not linked")
+    rows = []
+    with TemporaryDirectory(prefix="scummbucket-script-audit-") as directory:
+        for entry in entries:
+            offset, length = entry["source_offset"], entry["byte_length"]
+            raw = data[offset:offset + length]
+            row = {"id": entry["id"], "source_room": entry["room_id"], "source_offset": offset,
+                   "source_length": length, "sha256": sha256(raw).hexdigest()}
+            rows.append(row)
+            try:
+                if not 8 < length <= _MAX_SCRIPT_SIZE:
+                    raise ValueError("Script size is outside descumm limits")
+                path = Path(directory) / f"{entry['id']}.scrp"
+                path.write_bytes(raw)
+                result = subprocess.run([exe, *DESCUMM_FLAGS, str(path)], capture_output=True,
+                                        text=True, encoding="utf-8", errors="replace", timeout=25)
+                if result.returncode:
+                    raise ValueError(f"descumm exited {result.returncode}: {result.stderr[:250]}")
+                row["disassembly_sha256"] = sha256(result.stdout.encode("utf-8")).hexdigest()
+                row["relationships"] = verified_operands(raw[8:], result.stdout)
+                row["status"] = "verified_instruction_operands"
+            except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
+                row.update(status="failed", reason=str(exc))
+    return {"schema": "mi2-script-relationships/1", "sources": report["sources"],
+            "disassembler": {"flags": DESCUMM_FLAGS, "sha256": sha256(Path(exe).read_bytes()).hexdigest()},
+            "scripts": rows}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("archive", type=Path)
+    parser.add_argument("--descumm", default="descumm")
+    parser.add_argument("--script", type=int, action="append")
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args()
+    try:
+        exe = shutil.which(args.descumm)
+        if exe is None:
+            raise ValueError("descumm executable was not found")
+        if args.output.exists():
+            raise FileExistsError(args.output)
+        report = audit_global_scripts(args.archive, exe, args.script)
+        _write_new_verified(args.output, (json.dumps(report, indent=2) + "\n").encode("utf-8"))
+    except (OSError, ValueError) as exc:
+        parser.exit(1, f"Script audit error: {exc}\n")
+    failures = sum(row["status"] == "failed" for row in report["scripts"])
+    print(f"Audited {len(report['scripts'])} scripts with {failures} failures")
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

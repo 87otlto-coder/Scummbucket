@@ -200,3 +200,28 @@ catalogue. Refreshing sounds against the unchanged private coverage
 report produced a byte-identical copy of the 1,791-record clean build.
 Synthetic validation also exercises replaced records, changed counters,
 dangling room references and mismatched provenance.
+
+## Global script operand audit
+
+With official ScummVM Tools descumm available, run the audit against
+one or more global scripts using repeated `--script` arguments. Omit
+that option to process all linked global scripts. The audit requires
+emitted opcode positions to agree with the source bytes and records
+per-script failures, executable provenance and disassembly hashes.
+
+```powershell
+python -B -m scummbucket.script_relationships $game --descumm $descumm --output $scriptAudit
+python -B -m scummbucket.asset_catalogue build $report --previous $catalogue --kind script --script-audit $scriptAudit --output $updated
+```
+
+The first implementation records start/stop sound, start music and
+animate actor operands. Constants and runtime variables have separate
+fields. An instruction boundary and its operands do not establish
+reachability or execution. Actor-costume assignment, local and object
+scripts, and control-flow analysis remain open.
+
+The Windows security scanner blocked the official Tools ZIP before its
+checksum could be verified. The package was not expanded or executed.
+Synthetic tests cover immediate operands, indexed variables, truncated
+operands, mismatched opcode boundaries, and catalogue provenance checks.
+No private script operands have been verified by this checkpoint.

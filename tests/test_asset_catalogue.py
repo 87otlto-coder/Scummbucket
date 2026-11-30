@@ -5,6 +5,20 @@ from scummbucket.asset_catalogue import build_catalogue, query_catalogue
 
 
 class IncrementalCatalogueTests(unittest.TestCase):
+    def test_script_audit_checks_resource_fingerprint(self):
+        script = {"id": 2, "sha256": "script", "source_offset": 10, "source_length": 9}
+        sources = [{"sha256": "archive"}]
+        report = dict(schema="mi2-asset-coverage/1", sources=sources, summary={},
+                      scripts=[script], rooms=[], objects=[], costumes=[], fonts=[], sounds=[])
+        audit = dict(schema="mi2-script-relationships/1", sources=sources,
+                     disassembler={"sha256": "tool"}, scripts=[dict(script, relationships=[])])
+        result = build_catalogue(report, script_audit=audit)
+        row, = query_catalogue(result, key="script:2")
+        self.assertEqual(row["metadata"]["operand_audit"], audit["scripts"][0])
+        audit["scripts"][0]["source_offset"] += 1
+        with self.assertRaisesRegex(ValueError, "provenance mismatch"):
+            build_catalogue(report, script_audit=audit)
+
     def test_selected_refresh_matches_clean_build(self):
         report = {
             "schema": "mi2-asset-coverage/1", "sources": [{"sha256": "source"}],

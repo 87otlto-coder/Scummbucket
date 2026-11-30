@@ -58,7 +58,7 @@ within its sequence. Multiple instances can share the same compiled frames.
 The compiler reuses the classic 16/32-color COST decoder from visual checkpoint a267a34.
 
 Supported poses start from an empty limb state, use direct cel commands, and preserve native
-limb offsets and mirroring. One-shot direct-cel ranges hold their final pose and cannot be compiled with loop enabled. Mixed cyclic and moving one-shot limbs stay unsupported. Event opcodes, inherited state, script timing,
+limb offsets and mirroring. One-shot direct-cel ranges hold their final pose and cannot be compiled with loop enabled. Mixed limb sequences play a settling prefix, then repeat only the remaining cycle when loop is enabled. The compiled sequence stores the frame boundary as loop_start_ms. Event opcodes, inherited state, script timing,
 actor palette overrides and native scaling tables need more verification. The compiler rejects
 unsupported command ranges. Playback timing is recipe-authored. The destination room initial
 CLUT is used for colors, so cross-room palette fidelity requires independent verification.
@@ -69,4 +69,4 @@ CLUT is used for colors, so cross-room palette fidelity requires independent ver
 python -B -m scummbucket scene inspect-costume $archive --costume 32
 ```
 
-This read-only catalog checks each direction and animation slot advertised by the COST header, including cel decoding. Supported rows give the number of ticks and cycle or one-shot playback mode. Unsupported rows include the reason, including empty or unused slots. Tick duration and palette overrides still need verification against runtime state.
+This read-only catalog checks each direction and animation slot advertised by the COST header, including cel decoding. Supported rows give the number of ticks and cycle, one-shot, or intro-cycle playback mode. Unsupported rows include the reason, including empty or unused slots. Tick duration and palette overrides still need verification against runtime state.

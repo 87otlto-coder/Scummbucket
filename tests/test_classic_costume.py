@@ -112,12 +112,13 @@ class CostumeTests(unittest.TestCase):
         raw[90] = 0x82
         raw[93] = 0x81
         raw[97:101] = bytes(4)
-        poses, mode = direct_poses(ClassicCostume(bytes(raw)), 2, 270)
+        poses, mode, start = direct_poses(ClassicCostume(bytes(raw)), 2, 270)
         self.assertEqual(mode, "once")
         self.assertEqual([pose[:2] for pose in poses], [(0, 3), (1, 4), (2, 4)])
         raw[93] = 1
-        with self.assertRaisesRegex(ValueError, "Mixed cyclic and one-shot"):
-            direct_poses(ClassicCostume(bytes(raw)), 2, 270)
+        poses, mode, start = direct_poses(ClassicCostume(bytes(raw)), 2, 270)
+        self.assertEqual((mode, start), ("intro-cycle", 2))
+        self.assertEqual([pose[:2] for pose in poses], [(0, 3), (1, 4), (2, 3), (2, 4)])
 
     def test_mask_preserves_background_indices(self):
         self.assertEqual(apply_depth(bytes(range(8)), bytes([30])*8, b"\x81"),

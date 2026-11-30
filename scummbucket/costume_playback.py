@@ -25,35 +25,31 @@ def direct_poses(costume, animation, facing):
 
     mask = read(2)
     limbs = []
-    modes = set()
+    stopping = []
     for limb in range(16):
         start = read(2) if mask & (0x8000 >> limb) else 65535
         if start == 65535:
             limbs.append((65535,))
+            stopping.append(False)
             continue
         length = read(1)
         end = start + (length & 127)
         if costume.commands + end >= len(costume.data):
             raise ValueError("COST limb range exceeds the command stream")
-        if end > start:
-            modes.add("once" if length & 128 else "cycle")
+        stopping.append(bool(length & 128))
         steps = tuple(range(start, end + 1))
         if any(costume.data[costume.commands + step] >= 0x78 for step in steps):
             raise ValueError("Unsupported COST animation command in direct limb range")
         limbs.append(steps)
-    if len(modes) > 1:
-        raise ValueError("Mixed cyclic and one-shot COST limbs are unsupported")
-    mode = next(iter(modes), "cycle")
-    lengths = [len(limb) for limb in limbs]
-    period = max(lengths) if mode == "once" else lcm(*lengths)
-    if period > 2048:
-        raise ValueError("Combined COST animation period exceeds 2048 ticks")
-    if mode == "once":
-        poses = [tuple(limb[min(tick, len(limb) - 1)] for limb in limbs)
-                 for tick in range(period)]
-    else:
-        poses = [tuple(limb[tick % len(limb)] for limb in limbs) for tick in range(period)]
-    return poses, mode
+    settle = max((len(limb) - 1 for limb, stop in zip(limbs, stopping) if stop), default=0)
+    repeat = lcm(*(len(limb) for limb, stop in zip(limbs, stopping) if not stop))
+    count = settle + repeat
+    if count > 2048:
+        raise ValueError("Combined COST animation exceeds 2048 ticks")
+    poses = [tuple(limb[min(tick, len(limb) - 1) if stop else tick % len(limb)]
+                   for limb, stop in zip(limbs, stopping)) for tick in range(count)]
+    mode = "cycle" if not settle else ("once" if repeat == 1 else "intro-cycle")
+    return poses, mode, settle if mode == "intro-cycle" else 0
 
 
 def pose_png(costume, pose, facing, palette):

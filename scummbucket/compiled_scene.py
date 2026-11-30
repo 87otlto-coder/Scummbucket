@@ -32,10 +32,14 @@ class Frame:
 class Sequence:
     frames: tuple
     ends: tuple
+    loop_start_ms: int = 0
 
     def sample(self, elapsed, loop):
         duration = self.ends[-1]
-        position = elapsed % duration if loop else min(elapsed, duration - 1)
+        position = elapsed
+        if elapsed >= duration:
+            start = self.loop_start_ms
+            position = start + (elapsed - start) % (duration - start) if loop else duration - 1
         return self.frames[bisect_right(self.ends, position)]
 
 
@@ -105,7 +109,11 @@ def load_scene(path):
             frames.append(Frame(image(frame), pair(frame.get("offset", [0, 0]), "offset"), end))
         if not frames:
             raise ValueError(f"Empty sequence: {name}")
-        sequences[name] = Sequence(tuple(frames), tuple(frame.end_ms for frame in frames))
+        loop_start = integer(asset.get("loop_start_ms", 0), "sequence loop start")
+        ends = tuple(frame.end_ms for frame in frames)
+        if loop_start and loop_start not in ends[:-1]:
+            raise ValueError(f"Loop start must be a frame boundary before the end: {name}")
+        sequences[name] = Sequence(tuple(frames), ends, loop_start)
 
     masks = {}
     for name, ref in spec.get("occlusion_masks", {}).items():

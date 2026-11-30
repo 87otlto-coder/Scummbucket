@@ -44,14 +44,14 @@ def inspect_costume(archive, resource_id):
         facing = (270, 90, 180, 0)[index % 4]
         row = {"animation": animation, "facing": facing}
         try:
-            poses, mode = direct_poses(costume, animation, facing)
+            poses, mode, loop_start = direct_poses(costume, animation, facing)
             active = {(limb, position) for pose in poses for limb, position in enumerate(pose)
                       if position != 65535}
             if not active:
                 raise ValueError("Animation has no active cels")
             for limb, position in sorted(active):
                 costume.limb(limb, position)
-            row.update(status="supported", ticks=len(poses), playback=mode)
+            row.update(status="supported", ticks=len(poses), playback=mode, loop_start_tick=loop_start)
         except ValueError as exc:
             row.update(status="unsupported", reason=str(exc))
         sequences.append(row)
@@ -162,14 +162,14 @@ def compile_scene(archive, recipe, output):
                 tick_ms = integer(state["tick_ms"], "COST tick duration", 1)
                 key = f"costume-{resource_id}-{animation}-{facing}-{tick_ms}"
                 if key not in spec["sequences"]:
-                    poses, mode = direct_poses(costume, animation, facing)
+                    poses, mode, loop_start = direct_poses(costume, animation, facing)
                     sequence_number = len(spec["sequences"])
                     frames = []
                     for tick, pose in enumerate(poses):
                         png, anchor = pose_png(costume, pose, facing, bg["initial_palette"])
                         ref = write(f"actor-{sequence_number}-{tick}.png", png)
                         frames.append(dict(ref, duration_ms=tick_ms, offset=anchor))
-                    spec["sequences"][key] = {"frames": frames, "provenance": {
+                    spec["sequences"][key] = {"frames": frames, "loop_start_ms": loop_start * tick_ms, "provenance": {
                         "costume_id": resource_id, "source_offset": start, "source_length": length,
                         "sha256": sha256(raw).hexdigest(), "animation": animation, "facing": facing,
                         "timing": "recipe tick_ms", "palette": "destination room initial CLUT",

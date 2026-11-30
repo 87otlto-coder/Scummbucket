@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from scummbucket.compiled_scene import load_scene
+from scummbucket.compiled_scene import Frame, Sequence, load_scene
 
 try:
     from PIL import Image
@@ -14,6 +14,13 @@ except ImportError:
 
 @unittest.skipIf(Image is None, "Pillow is required")
 class CompiledSceneTests(unittest.TestCase):
+    def test_loop_repeats_the_tail_only(self):
+        frames = tuple(Frame(marker, (0, 0), end) for marker, end in enumerate((10, 20, 30)))
+        sequence = Sequence(frames, (10, 20, 30), 10)
+        self.assertEqual([sequence.sample(t, True).image for t in range(0, 71, 10)],
+                         [0, 1, 2, 1, 2, 1, 2, 1])
+        self.assertEqual(sequence.sample(70, False).image, 2)
+
     def test_two_packages_share_playback_and_depth_rules(self):
         with tempfile.TemporaryDirectory() as tmp:
             for shape, camera in [((8, 8), [0, 0]), ((13, 15), [3, 5])]:

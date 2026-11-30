@@ -155,7 +155,7 @@ python -B -m scummbucket scene compile $archive --recipe recipes/m3-room9-crowd.
 if ($LASTEXITCODE) { throw 'Crowd compile failed' }
 $scene = Join-Path $out 'scene.json'
 $gif = Join-Path $out 'review.gif'
-python -B -m scummbucket scene gif $scene --output $gif --fps 20
+python -B -m scummbucket scene gif $scene --output $gif --fps 10
 if ($LASTEXITCODE) { throw 'Crowd preview failed' }
 Write-Output $gif
 Invoke-Item $gif

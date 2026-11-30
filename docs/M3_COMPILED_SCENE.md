@@ -126,16 +126,23 @@ python -B -m tools.verify_compiled_multi_actor $archive $crossRoomCapture
 ```
 
 It decodes COST cels from the archives and replays captured draw order, limb
-cursors, native-scale placements, palettes and foreground masks against captured
+cursors, placements and uniform native scales, palettes and foreground masks against captured
 front buffers. It uses captured back buffers and does not export images.
 The capture folder is Room7/cross-room-e4deddf716114bc9907d5d99e1b85232.
 
-| Room | Native-scale multi-actor frames | Exact | RGBA mismatches | Exact frames that fail when draw order is reversed |
+| Room | Multi-actor frames | Exact | RGBA mismatches | Exact frames that fail when draw order is reversed |
 | --- | ---: | ---: | ---: | ---: |
-| 7 | 27 | 26 | 74 | 0 |
-| 12 | 170 | 72 | 10872 | 41 |
+| 7 | 97 | 97 | 0 | 0 |
+| 12 | 244 | 244 | 0 | 55 |
 
-The comparison skips 144 frames containing scaled actors. It returns exit 2
-because the native-scale run is partial. This covers observed draw ordering
-and clipping on passing frames; incremental redraw and scaled actor behavior
-still require separate verification.
+The verifier applies stopped-limb bits least-significant first and reuses the
+classic DOS scaler from the P5 cross-room branch for uniform native scales.
+It carries the last draw of a still-visible actor forward while the capture
+stays contiguous in the same room and viewport. Retained draws are placed
+beneath this tick's ordered redraws. The capture exercised that behavior on
+12 compared frames. Running with --no-retention produces 6176 differing
+pixels; reversing the draw order with retention enabled produces 1128.
+
+This verification starts with capture-supplied actor state, back buffers,
+palettes and masks. Automatic recovery of those inputs and authoring the
+local Bloody Lip acceptance scene remain separate from this comparison.

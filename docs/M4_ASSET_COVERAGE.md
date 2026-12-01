@@ -469,3 +469,15 @@ selected object's OBCD ID and VERB locations. An intentionally corrupted
 copy of the sound digest was rejected. This is a provenance and lookup
 acceptance check. Blind visual, audio and scene export acceptance remain
 open, as does a true 60-unit runtime capture.
+
+### Static audio boundary audit
+
+Run `python -B -m scummbucket.audio_boundaries $game --output $report`
+to audit playback metadata without rendering sound. The private run
+parsed all 409 renditions: 299 contained authored iMUSE control
+flow, 102 exposed linear end-of-track candidates, and eight had
+exact decoded PCM sample counts. The report records endpoint ticks,
+linear MIDI times, and the archive offsets of relevant iMUSE events.
+Linear times omit runtime branch decisions, script control, and
+synthesizer tails. The audit does not establish audible endings
+or the first complete runtime loop.

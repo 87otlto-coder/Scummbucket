@@ -417,3 +417,21 @@ records, including an out-of-order rejection and a detected
 inter-update change. The private normal timing regression still
 matches 256/256. A fresh instrumented room capture is needed to
 verify the complete path against the runtime.
+
+### Independent desktop capture result
+
+The OpenGL desktop run completed 256 paired Room 23 updates. The
+compiler schedule matched all 256 post-update RGB palettes and a
+separate replay check matched all eight authored counters after
+every update. Both timers were six throughout. No RGB or cycle
+state changes were observed between updates in this capture.
+
+The measured pre-update counters were 70, 36, 33, 18, 4, 18, 70,
+and 36 for cycles 1–8. The captured initial RGB palette exactly
+matched the historical stress-labelled capture. Replaying the
+historical trace with these independently measured counters matched
+all 256 historical samples. This establishes a reproducible
+initial-state explanation for the old divergence. The historical
+counters themselves were never recorded. No later reference palette
+samples were used to initialize either replay. A genuine 60-unit
+stress capture and final composited pixel checks remain open.

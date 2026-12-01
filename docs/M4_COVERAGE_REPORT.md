@@ -169,3 +169,25 @@ renderer. The resume run reused all 96 verified traces. Together with
 the first three traces, 94 renditions now have a derived WAV budget.
 AdLib sounds 32 and 33 and Roland MT-32 sound 29 have verified stops
 but need longer traces to establish the required trailing silence.
+
+### Longer probes for unresolved endings
+
+| Hardware | Sound IDs | Trace window | Observed stop frame | Derived WAV budget |
+| --- | --- | ---: | ---: | ---: |
+| AdLib | 32, 33 | 16 s | 239,616 | 16 s |
+| Roland MT-32 | 29 | 12 s | 119,808 | 7 s |
+| PC Speaker | 25, 52 | 15 s | 175,616 | 5 s |
+
+All five longer probes observed a natural end and enough trailing silence
+to derive a budget. The PC Speaker renditions for 25 and 52 are
+byte-identical. Their first three-second probes finished before the
+actual stop at about 3.66 seconds, despite the much earlier static
+endpoint and the trailing silence. The checklist now has 99 WAV budgets.
+
+AdLib sound 1 has a linked ADL rendition with a parsed track endpoint.
+Both standalone attempts reported that the renderer could not start the
+sound and then entered the debugger until the process timed out. The
+local iMUSE source has distinct rejection paths for a pending trigger,
+resource lookup, driver selection, player allocation and parser startup.
+The available trace lacks the rejection stage, so the cause and any
+dependency on game state remain unresolved.

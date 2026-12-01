@@ -108,3 +108,21 @@ mixer telemetry from a trace-only capture. Three older manifests lack a
 rendition tag. Each corresponding sound and hardware pair has another
 capture that passed. These figures describe the audited local captures.
 No capture files were copied into the repository.
+
+The capture checklist can be rebuilt from a native archive and any number
+of existing capture directories.
+
+```powershell
+python -B -m scummbucket.audio_capture_checklist $archive --capture $capture
+```
+
+The checklist omits renditions with verified WAVs. It lists trace-verified
+natural endings first, then static endpoint candidates, then renditions
+with control flow or possible runtime dependencies. Static endpoints
+remain candidates until a runtime capture verifies the ending. Rejected
+captures are listed in the JSON and set exit code 2.
+
+The DOS VGA checklist contains 392 pending renditions. AdLib sound 55
+has an observed natural ending, 99 renditions have linear endpoint
+candidates, and 292 have authored control flow or possible runtime
+dependencies. Nine renditions with eligible WAVs were excluded.

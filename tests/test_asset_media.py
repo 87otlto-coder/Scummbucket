@@ -12,6 +12,7 @@ import wave
 from scummbucket.asset_catalogue import build_catalogue
 from scummbucket.asset_coverage import main as coverage_main
 from scummbucket.asset_media import media_inventory, pack_media, pack_media_manifests, validate_media
+from scummbucket.audio_capture_checklist import capture_checklist
 from scummbucket.audio_media import export_audio_manifest
 from scummbucket.audio_runtime_audit import observed_boundaries
 from scummbucket.inspector import inspect_archive
@@ -113,6 +114,16 @@ class MediaBatchTests(unittest.TestCase):
             rendition, = sound["renditions"]
             self.assertEqual(len(rendition["evidence_roles"]), 2)
             self.assertEqual(len(rendition["wav_roles"]), 1)
+            boundary = dict(sources=sources, sounds=[
+                dict(id=1, renditions=[dict(tag="ADL ", boundary_status="authored_control_flow")]),
+                dict(id=2, renditions=[dict(tag="SPK ", boundary_status="linear_end_candidate",
+                                            track_endpoints=[{"track": 0, "tick": 10}])]),
+            ])
+            pending = capture_checklist(boundary, [trace])["pending"]
+            self.assertEqual([(row["sound"], row["priority"]) for row in pending], [(1, 0), (2, 1)])
+            checked = capture_checklist(boundary, [trace, wav_capture])
+            self.assertEqual(checked["eligible_wav_renditions"], 1)
+            self.assertEqual([row["sound"] for row in checked["pending"]], [2])
 
     def test_merge_graphics_scene_and_source_verified_samples(self):
         try:

@@ -39,6 +39,23 @@ def audit_soundblaster(data, entry, wav_path):
             "signal_evidence": "archive_sample_bytes", "natural_end_verified": False}
 
 
+def verified_capture(directory, sources, *, evidence_only=False):
+    directory = Path(directory).resolve()
+    manifest = json.loads((directory / "manifest.json").read_bytes())
+    if manifest["archive_sources"] != sources:
+        raise ValueError("Audio capture and catalogue archive provenance differ")
+    renderer = manifest["renderer_sha256"]
+    if not DIGEST.fullmatch(renderer):
+        raise ValueError("Capture renderer SHA-256 is invalid")
+    wav = wav_hash = None
+    if not evidence_only and manifest.get("mode") != "trace-only":
+        wav = confined_path(directory, manifest["wav"])
+        wav_hash = digest_file(wav)
+    evidence = audit_capture(directory)
+    evidence.update(renderer_sha256=renderer, console_sha256=digest_file(directory / "console.log"))
+    return evidence, wav, wav_hash
+
+
 def export_audio_manifest(catalogue, captures, output, *, evidence_only=False, archive=None, sampled=(),
                           inspection=None):
     validate_catalogue(catalogue)
@@ -76,19 +93,7 @@ def export_audio_manifest(catalogue, captures, output, *, evidence_only=False, a
         results.append({"key": key, "hardware": driver, "files": written})
 
     for directory in captures:
-        directory = Path(directory).resolve()
-        manifest = json.loads((directory / "manifest.json").read_bytes())
-        if manifest["archive_sources"] != catalogue["sources"]:
-            raise ValueError("Audio capture and catalogue archive provenance differ")
-        renderer = manifest["renderer_sha256"]
-        if not DIGEST.fullmatch(renderer):
-            raise ValueError("Capture renderer SHA-256 is invalid")
-        wav = wav_hash = None
-        if not evidence_only and manifest.get("mode") != "trace-only":
-            wav = confined_path(directory, manifest["wav"])
-            wav_hash = digest_file(wav)
-        evidence = audit_capture(directory)
-        evidence.update(renderer_sha256=renderer, console_sha256=digest_file(directory / "console.log"))
+        evidence, wav, wav_hash = verified_capture(directory, catalogue["sources"], evidence_only=evidence_only)
         record(evidence, wav, wav_hash)
     if sampled:
         if archive is None and inspection is None:

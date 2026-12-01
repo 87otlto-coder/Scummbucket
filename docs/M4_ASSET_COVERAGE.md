@@ -522,3 +522,19 @@ Three long sound 154 captures recorded forward jumps but no
 complete return in the available logs. All five jobs ended at
 their fixed capture budgets. A natural ending requires a separate
 stop observation and tail measurement.
+
+### Runtime stop evidence and PCM tails
+
+The audio runtime audit records the final nonzero PCM frame and
+trailing digitally silent frames. A natural stop requires a renderer
+event tagged end_of_track. When an observed stop is present, the
+audit reports the post-stop capture length and signal span separately.
+Synthetic captures verify both paths with the same PCM and different
+stop evidence.
+
+No existing held-out linear-end candidate had a paired capture in
+the inspected output directories. A read-only check of the existing
+AdLib demonstration found 104,888 trailing zero frames at 48 kHz
+but no stop event. That capture does not establish a natural ending
+or a post-stop tail duration. Runtime end-of-track instrumentation
+and a held-out capture remain open.

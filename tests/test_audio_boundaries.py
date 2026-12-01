@@ -1,10 +1,37 @@
+from hashlib import sha256
+import json
+from pathlib import Path
+import tempfile
 import unittest
+import wave
 
 from scummbucket.audio_boundaries import midi_boundaries
-from scummbucket.audio_runtime_audit import observed_boundaries
+from scummbucket.audio_runtime_audit import audit_capture, observed_boundaries
 
 
 class AudioBoundaryTests(unittest.TestCase):
+    def test_runtime_stop_and_pcm_tail_are_separate(self):
+        pcm = b"\x01\0\x02\0\x03\0\0\0\0\0"
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            manifest = dict(requested_sound=2, frames=5, engine_room=1, hardware="adlib",
+                            rendition_tag="ADL ", wav="sample.wav", channels=1, sample_width_bytes=2,
+                            sample_rate=1000, pcm_sha256=sha256(pcm).hexdigest())
+            (directory / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+            with wave.open(str(directory / "sample.wav"), "wb") as wav:
+                wav.setparams((1, 2, 1000, 0, "NONE", "not compressed"))
+                wav.writeframes(pcm)
+            prefix = "MI2A start room=1 requested_sound=2!\nMI2A rendition sound=2 tag=41444c20!\n"
+            log = directory / "console.log"
+            log.write_text(prefix + "MI2A complete frames=5!", encoding="utf-8")
+            self.assertFalse(audit_capture(directory)["natural_end_verified"])
+            log.write_text(prefix + "MI2A stop frame=1 sound=2 reason=end_of_track!\n"
+                           "MI2A complete frames=5!", encoding="utf-8")
+            result = audit_capture(directory)
+            self.assertTrue(result["natural_end_verified"])
+            self.assertEqual(result["trailing_zero_pcm_frames"], 2)
+            self.assertEqual(result["pcm_tail_from_stop"]["signal_span_frames_from_stop"], 2)
+
     def test_loop_traversal_requires_entry_and_later_backward_return(self):
         entry = "MI2A jump frame=10 sound=2 from_track=0 to_track=0 source_tick=4 destination_tick=20!"
         back = "MI2A jump frame=45 sound=2 from_track=0 to_track=0 source_tick=80 destination_tick=20!"

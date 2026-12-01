@@ -13,13 +13,25 @@ from .mi2_audio_render import DRIVERS
 
 JUMP = re.compile(r"MI2A jump frame=(\d+) sound=(\d+) from_track=(\d+) "
                   r"to_track=(\d+) source_tick=(\d+) destination_tick=(\d+)\b")
+STOP = re.compile(r"MI2A stop frame=(\d+) sound=(\d+) reason=([a-z_]+)\b")
 
 
 def observed_boundaries(log, sound, frames):
     jumps = []
     returns = []
     previous = None
+    stop = None
     for line in log.splitlines():
+        if "MI2A stop" in line:
+            match = STOP.search(line)
+            if match is None:
+                raise ValueError("Malformed renderer stop event")
+            frame, observed_sound = map(int, match.groups()[:2])
+            if observed_sound == sound:
+                if stop is not None or not 0 <= frame < frames or (previous and frame < previous["frame"]):
+                    raise ValueError("Stop frame is repeated, out of range or out of order")
+                stop = {"frame": frame, "reason": match[3]}
+            continue
         if "MI2A jump" not in line:
             continue
         match = JUMP.search(line)
@@ -28,7 +40,7 @@ def observed_boundaries(log, sound, frames):
         frame, observed_sound, from_track, to_track, source_tick, destination_tick = map(int, match.groups())
         if observed_sound != sound:
             continue
-        if not 0 <= frame < frames or (previous is not None and frame < previous["frame"]):
+        if stop is not None or not 0 <= frame < frames or (previous is not None and frame < previous["frame"]):
             raise ValueError("Jump frame is out of range or out of order")
         row = {"frame": frame, "from_track": from_track, "to_track": to_track,
                "source_tick": source_tick, "destination_tick": destination_tick}
@@ -40,7 +52,8 @@ def observed_boundaries(log, sound, frames):
                             "track": to_track, "entry_tick": destination_tick, "return_from_tick": source_tick})
         previous = row
     return {"jumps": jumps, "loop_traversals": returns,
-            "capture_end": "fixed_frame_budget", "natural_end_verified": False}
+            "capture_end": "fixed_frame_budget", "observed_stop": stop,
+            "natural_end_verified": stop is not None and stop["reason"] == "end_of_track"}
 
 
 def audit_capture(directory):
@@ -66,18 +79,35 @@ def audit_capture(directory):
         if (channels, width, rate, wav.getnframes()) != (
                 manifest["channels"], manifest["sample_width_bytes"], manifest["sample_rate"], frames):
             raise ValueError("WAV geometry differs from capture manifest")
+        if width != 2 or wav.getcomptype() != "NONE":
+            raise ValueError("Expected signed 16-bit PCM from the native mixer")
         digest = sha256()
+        last_signal_frame = None
         for index in range(0, frames, 65536):
             count = min(65536, frames - index)
             block = wav.readframes(count)
             if len(block) != count * channels * width:
                 raise ValueError("Capture WAV is truncated")
             digest.update(block)
+            signal_bytes = len(block.rstrip(b"\0"))
+            if signal_bytes:
+                last_signal_frame = index + (signal_bytes - 1) // (channels * width)
     if digest.hexdigest() != manifest["pcm_sha256"]:
         raise ValueError("Capture PCM hash differs from manifest")
     boundaries = observed_boundaries(log, sound, frames)
+    if last_signal_frame is None:
+        raise ValueError("Capture WAV is digitally silent")
+    silent_frames = frames - last_signal_frame - 1
+    stop = boundaries["observed_stop"]
+    tail = None
+    if stop is not None:
+        tail = {"captured_frames_from_stop": frames - stop["frame"],
+                "signal_span_frames_from_stop": max(0, last_signal_frame - stop["frame"] + 1),
+                "decayed_to_digital_silence_within_capture": silent_frames > 0}
     return {"sound": sound, "hardware": driver, "rendition_tag": expected_tag, "sample_rate": rate,
-            "capture_frames": frames, "pcm_sha256": digest.hexdigest(), **boundaries}
+            "capture_frames": frames, "pcm_sha256": digest.hexdigest(), **boundaries,
+            "last_nonzero_pcm_frame": last_signal_frame, "trailing_zero_pcm_frames": silent_frames,
+            "pcm_tail_from_stop": tail}
 
 
 def main():

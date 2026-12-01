@@ -457,3 +457,15 @@ matched 924 unsigned mono samples decoded from its archive chunk,
 at 11,025 Hz. The synthesized takes are three-second samples.
 They establish representative pipeline integrity and do not
 establish playback completeness or all-rendition fidelity.
+
+### Held-out catalogue provenance check
+
+Run `python -B -m tools.verify_catalogue_sample $game $catalogue --seed m4-catalogue-holdout-2026-12-01`.
+The command selects one record per kind by a hash of the seed and stable
+ID without consulting decode status. It checks the catalogue against the
+archive and emits identifiers and verification scope. The private pass
+matched all six selected records, including a separate check of the
+selected object's OBCD ID and VERB locations. An intentionally corrupted
+copy of the sound digest was rejected. This is a provenance and lookup
+acceptance check. Blind visual, audio and scene export acceptance remain
+open, as does a true 60-unit runtime capture.

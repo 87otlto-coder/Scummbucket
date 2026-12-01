@@ -104,7 +104,8 @@ def capture_checklist(report, captures):
     pending.sort(key=lambda row: (row["priority"], row["hardware"], row["sound"]))
     trace_queue.sort(key=lambda row: (row["priority"], row["seconds"], row["endpoint_microseconds"],
                                      row["hardware"], row["sound"]))
-    return {"schema": "scummbucket-audio-capture-checklist/1", "eligible_wav_renditions": len(qualified),
+    return {"schema": "scummbucket-audio-capture-checklist/1", "sources": report["sources"],
+            "eligible_wav_renditions": len(qualified),
             "pending_by_hardware": dict(Counter(row["hardware"] for row in pending)),
             "pending_by_priority": dict(Counter(row["priority"] for row in pending)),
             "pending": pending, "trace_queue": trace_queue, "capture_failures": failures}

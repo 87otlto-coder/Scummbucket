@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 import wave
 
 from scummbucket.audio_boundaries import midi_boundaries
@@ -10,6 +11,7 @@ from scummbucket.asset_catalogue import build_catalogue
 from scummbucket.asset_media import pack_media, validate_media
 from scummbucket.audio_media import export_audio_manifest
 from scummbucket.audio_runtime_audit import audit_capture, observed_boundaries
+from scummbucket.audio_trace_probes import run_probes
 
 
 class AudioBoundaryTests(unittest.TestCase):
@@ -83,6 +85,29 @@ class AudioBoundaryTests(unittest.TestCase):
             self.assertTrue(evidence["natural_end_verified"])
             wav, = (link for link in links if link["path"].endswith(".wav"))
             self.assertEqual(evidence["audio"], {"role": wav["role"], "sha256": wav["sha256"]})
+
+    def test_trace_probe_reports_budget_without_stop_and_reuses_verified_attempt(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            renderer = root / "renderer"
+            renderer.write_bytes(b"test renderer")
+            output = root / "output"
+            evidence = {"hardware": "adlib", "sound": 2, "capture_frames": 144000,
+                        "renderer_sha256": sha256(renderer.read_bytes()).hexdigest(),
+                        "observed_stop": None, "natural_end_verified": False, "trailing_zero_pcm_frames": 0}
+
+            def create_attempt(game, renderer, output, **kwargs):
+                output.mkdir()
+
+            with (patch("scummbucket.audio_trace_probes.audit_boundaries", return_value={"sources": []}),
+                  patch("scummbucket.audio_trace_probes.verified_capture", return_value=(evidence, None, None)),
+                  patch("scummbucket.audio_trace_probes.render", side_effect=create_attempt) as render):
+                queue = [{"hardware": "adlib", "sound": 2, "seconds": 3}]
+                first = run_probes(root, renderer, output, queue)
+                self.assertEqual(first["counts"], {"budget_without_stop": 1})
+                self.assertEqual(run_probes(root, renderer, output, queue), first)
+                render.assert_called_once()
+                self.assertTrue(render.call_args.kwargs["trace_only"])
 
     def test_endpoints_are_candidates_and_jumps_take_precedence(self):
         end = {"type": "end_of_track", "track": 0, "tick": 480, "linear_microseconds": 500000}

@@ -149,3 +149,23 @@ sound 37 at frame 2,560 and for PC Speaker sound 14 at frame 3,584.
 Their measured signal tails yield WAV capture budgets of three seconds
 and one second respectively. The updated queue contains 97 initial
 probes. The two verified endings remain pending WAV coverage.
+
+Run a checklist's trace queue with the trace-capable renderer.
+
+```powershell
+python -B -m scummbucket.audio_trace_probes $archive $renderer $checklist --output-dir $probeDir --runtime-bin $runtimeBin
+```
+
+Rerun the same command to reuse verified attempts with matching archive,
+renderer, sound, hardware and frame budget. Failed attempts are kept for
+diagnosis and subsequent attempts use new directories. The report
+distinguishes natural endings, other stops, budgets reached without a
+stop, and failures.
+
+The remaining 97 initial DOS VGA probes recorded 94 natural endings.
+PC Speaker sounds 25 and 52 reached their frame budgets with trailing
+silence and no stop event. AdLib sound 1 failed to start twice in the
+renderer. The resume run reused all 96 verified traces. Together with
+the first three traces, 94 renditions now have a derived WAV budget.
+AdLib sounds 32 and 33 and Roland MT-32 sound 29 have verified stops
+but need longer traces to establish the required trailing silence.

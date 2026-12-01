@@ -902,3 +902,17 @@ A read-only check of existing local files verified WAVs against all
 eight sampled DOS VGA renditions, for sounds 11, 13, 25, 26, 63, 70, 71 and
 72. The combined batch and its resume path were exercised with synthetic
 media.
+
+Repeat `--audio-capture DIR` to include existing native WAV and trace-only
+captures. Each directory must contain its capture manifest and console
+log, plus the WAV for a sampled capture.
+
+```powershell
+python -B -m scummbucket batch $archive --output-dir $batch --audio-capture $wavCapture --audio-capture $traceCapture
+```
+
+The batch reports each directory separately and counts verified WAV
+captures, trace-only captures and failures. Identical links from copied
+captures appear once in the portable catalogue. Fix failed inputs and
+rerun with `--resume` using the same capture directories. Use a fresh
+output directory to change the capture list or replace a verified capture.

@@ -28,7 +28,41 @@ def snapshot(directory, name, value):
     return path
 
 
-def run_batch(archive, output, *, categories=CATEGORIES, media_manifests=(), script_audit=None, sampled=(), resume=False):
+def capture_manifests(catalogue, output, captures, problems, counts):
+    manifests = []
+    results = []
+    seen = set()
+    for index, capture in enumerate(captures, 1):
+        row = {"directory": str(capture)}
+        try:
+            directory = confined_path(output, f"captures/{index}")
+            exported = export_audio_manifest(catalogue, [capture], directory)
+            manifest = json.loads((directory / exported["media_manifest"]).read_bytes())
+            entries = manifest["media"]
+            kind = "verified_wav" if any(Path(ref["path"]).suffix == ".wav" for ref in entries) else "trace_only"
+            details, = exported["captures"]
+        except (EOFError, KeyError, OSError, TypeError, ValueError, wave.Error) as exc:
+            counts["failed"] += 1
+            row.update(status="failed", reason=str(exc))
+            problems.append(dict(row, category="audio_capture"))
+        else:
+            counts[kind] += 1
+            row.update(status=kind, key=details["key"], hardware=details["hardware"])
+            # Copies of a capture may describe the same link. Keep different
+            # hashes so the packer can still flag conflicting roles.
+            manifest["media"] = []
+            for ref in entries:
+                identity = ref["key"], ref["role"], ref["sha256"]
+                if identity not in seen:
+                    seen.add(identity)
+                    manifest["media"].append(ref)
+            manifests.append((manifest, directory))
+        results.append(row)
+    return manifests, results
+
+
+def run_batch(archive, output, *, categories=CATEGORIES, media_manifests=(), script_audit=None,
+              sampled=(), captures=(), resume=False):
     selected = sorted(set(categories))
     if not selected or not set(selected).issubset(CATEGORIES):
         raise ValueError("Select at least one supported export category")
@@ -54,6 +88,9 @@ def run_batch(archive, output, *, categories=CATEGORIES, media_manifests=(), scr
             "script_audit_sha256": sha256(script_payload).hexdigest() if script_payload is not None else None}
     if sound_ids:
         plan["sampled_sound_ids"] = sound_ids
+    captures = sorted({Path(path).resolve() for path in captures})
+    if captures:
+        plan["capture_directories"] = [str(path) for path in captures]
     plan_path = confined_path(output, "batch-plan.json")
     if resume:
         if not plan_path.is_file() or json.loads(plan_path.read_bytes()) != plan:
@@ -111,6 +148,11 @@ def run_batch(archive, output, *, categories=CATEGORIES, media_manifests=(), scr
                 problems.append({"category": "sound", "key": f"sound:{sound}", "reason": str(exc)})
             else:
                 counts["sound"]["verified"] += 1
+        if captures:
+            counts["audio_capture"] = {"verified_wav": 0, "trace_only": 0, "failed": 0}
+            manifests, result["audio_captures"] = capture_manifests(
+                catalogue, output, captures, problems, counts["audio_capture"])
+            extra.extend(manifests)
     if not problems:
         try:
             package = confined_path(output, "portable")

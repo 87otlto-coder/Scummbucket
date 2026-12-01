@@ -3,14 +3,18 @@ from hashlib import sha256
 from io import StringIO
 import json
 from pathlib import Path
+from shutil import copytree
 import struct
 import tempfile
 import unittest
+import wave
 
 from scummbucket.asset_catalogue import build_catalogue
 from scummbucket.asset_coverage import main as coverage_main
 from scummbucket.asset_media import media_inventory, pack_media, pack_media_manifests, validate_media
 from scummbucket.audio_media import export_audio_manifest
+from scummbucket.audio_runtime_audit import observed_boundaries
+from scummbucket.inspector import inspect_archive
 from scummbucket.compiled_scene import load_scene
 from scummbucket.cli import main
 from scummbucket.music import pcm_wave
@@ -59,6 +63,56 @@ class MediaBatchTests(unittest.TestCase):
             with redirect_stderr(StringIO()) as errors:
                 self.assertEqual(main([*args, "--resume", "--category", "room"]), 2)
             self.assertIn("Batch plan differs", errors.getvalue())
+
+    def test_batch_captures_resume_and_report_wav_and_trace_separately(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            archive = root / "synthetic.zip"
+            acceptance_archive(archive, sound_chunk=chunk("SOUN", sound_chunk(b"SOU ", sound_chunk(b"ADL ", b"test"))))
+            sources = inspect_archive(archive)[0]["sources"]
+            wav_capture, trace = root / "wav", root / "trace"
+            wav_capture.mkdir()
+            trace.mkdir()
+            common = dict(hardware="adlib", rendition_tag="ADL ", archive_sources=sources, renderer_sha256="c" * 64)
+            pcm = b"\x12\0\0\0"
+            wav_manifest = dict(common, requested_sound=1, frames=2, engine_room=1, wav="capture.wav",
+                                channels=1, sample_width_bytes=2, sample_rate=1000,
+                                pcm_sha256=sha256(pcm).hexdigest())
+            (wav_capture / "manifest.json").write_text(json.dumps(wav_manifest), encoding="utf-8")
+            log = ("MI2A start room=1 requested_sound=1!\nMI2A rendition sound=1 tag=41444c20!\n"
+                   "MI2A stop frame=1 sound=1 reason=end_of_track!\nMI2A complete frames=2!\n")
+            (wav_capture / "console.log").write_text(log, encoding="utf-8")
+            trace_manifest = dict(common, mode="trace-only", sound=1, capture_frames=2, sample_rate=48000,
+                                  mixer_block_frames=128, last_nonzero_pcm_frame=0, trailing_zero_pcm_frames=1,
+                                  **observed_boundaries(log, 1, 2))
+            (trace / "manifest.json").write_text(json.dumps(trace_manifest), encoding="utf-8")
+            (trace / "console.log").write_text(
+                log + "MI2A signal_end frame_exclusive=1 block_frames=128!\n", encoding="utf-8")
+            trace_copy = root / "trace-copy"
+            copytree(trace, trace_copy)
+            output = root / "batch"
+            args = ["batch", str(archive), "--output-dir", str(output),
+                    "--audio-capture", str(wav_capture), "--audio-capture", str(trace),
+                    "--audio-capture", str(trace_copy)]
+            with redirect_stdout(StringIO()) as captured:
+                self.assertEqual(main(args), 2)
+            failed = json.loads(captured.getvalue())
+            self.assertEqual(failed["categories"]["audio_capture"], {"verified_wav": 0, "trace_only": 2, "failed": 1})
+            self.assertEqual(failed["failures"][0]["directory"], str(wav_capture.resolve()))
+            self.assertFalse((output / "portable/catalogue.json").exists())
+            with wave.open(str(wav_capture / "capture.wav"), "wb") as wav:
+                wav.setparams((1, 2, 1000, 0, "NONE", "not compressed"))
+                wav.writeframes(pcm)
+            with redirect_stdout(StringIO()) as captured:
+                self.assertEqual(main([*args, "--resume"]), 0, captured.getvalue())
+            completed = json.loads(captured.getvalue())
+            self.assertEqual(completed["categories"]["audio_capture"],
+                             {"verified_wav": 1, "trace_only": 2, "failed": 0})
+            inventory = json.loads((output / completed["media_inventory"]).read_bytes())
+            sound = next(row for row in inventory["resources"] if row["key"] == "sound:1")
+            rendition, = sound["renditions"]
+            self.assertEqual(len(rendition["evidence_roles"]), 2)
+            self.assertEqual(len(rendition["wav_roles"]), 1)
 
     def test_merge_graphics_scene_and_source_verified_samples(self):
         try:

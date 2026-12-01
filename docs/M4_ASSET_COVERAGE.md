@@ -395,3 +395,25 @@ affected index, predicted rotations, before/after counters, both
 timer values and the derived delta. A private regression preserves
 the normal trace's 256/256 result. Final composited pixel validation
 is a separate acceptance check.
+
+### Pre/post palette-state capture
+
+The audit accepts `--state-sidecar` with the existing trace JSON. The
+sidecar starts with a tab-delimited SBP4STATE v1 header and holds one
+before and one after row per palette update. Each row records the
+sequence, sample position, RGB palette and 16 ordered cycle slots
+with ID, counter, effective delay, flags and color range. The audit
+cross-checks the paired RGB data with the trace, validates initial
+authored cycle definitions and uses the observed initial counters.
+It reports changes between one call's post-state and the next call's
+pre-state. Those observations cannot identify which script or palette
+effect wrote the changed state.
+
+The local Windows capture build adds this sidecar alongside the
+existing SBP4 log in a fresh working directory. The original binary
+is preserved. The windowless attempts did not produce a usable Room
+23 capture. The importer was verified against synthetic before/after
+records, including an out-of-order rejection and a detected
+inter-update change. The private normal timing regression still
+matches 256/256. A fresh instrumented room capture is needed to
+verify the complete path against the runtime.

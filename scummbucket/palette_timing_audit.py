@@ -8,7 +8,7 @@ from pathlib import Path
 
 from .extraction import _write_new_verified
 from .palette_probe import PaletteProbeError, advance_palette, decode_room_background_indexed
-from .palette_trace import MAX_TRACE_SIZE, TraceInvalid, _validate_trace
+from .palette_trace import MAX_TRACE_SIZE, TraceInvalid, _rgb_hex, _validate_trace
 from .scene_compile import palette_timeline, read_archive, timeline_cycles
 
 
@@ -37,6 +37,52 @@ def divergence_details(room, initial, samples, counters, mismatch):
              "rotation_would_require_counter_at_least": max(0, cycle["delay_counter_units"] - delta)}
             for cycle in cycles if any(cycle["start_color"] <= i <= cycle["end_color"] for i in changed)],
     }
+
+
+def import_cycle_state(raw, trace, room):
+    """Validate a paired pre/post capture and extract independently observed counters."""
+    lines = raw.decode("ascii").splitlines()
+    header = "SBP4STATE\t1\tsequence\tposition\tRGB\tcycle_id,counter,delay,flags,start,end"
+    if not lines or lines[0] != header or len(lines) != 1 + 2 * len(trace["samples"]):
+        raise ValueError("Palette state capture header or sample count differs")
+    snapshots = []
+    for index, line in enumerate(lines[1:]):
+        sequence, position, rgb, *encoded = line.split("\t")
+        if int(sequence) != index // 2 + 1 or position != ("after" if index % 2 else "before"):
+            raise ValueError("Palette state samples are out of order")
+        state = [tuple(map(int, item.split(","))) for item in encoded]
+        if len(state) != 16 or any(len(c) != 6 or c[0] != i or
+                                   any(not 0 <= v <= 65535 for v in c)
+                                   for i, c in enumerate(state, 1)):
+            raise ValueError("Invalid captured cycle state")
+        snapshots.append((_rgb_hex(rgb, "Capture palette"), state))
+    initial = _rgb_hex(trace["initial_palette_rgb_hex"], "Initial palette")
+    if snapshots[0][0] != initial:
+        raise ValueError("Pre-update state palette differs from the trace baseline")
+    cycles, _ = timeline_cycles(room)
+    expected = [(c["id"], c["delay_counter_units"], c["flags_raw"], c["start_color"], c["end_color"])
+                for c in cycles]
+    baseline_counters = {str(c[0]): snapshots[0][1][c[0] - 1][1] for c in expected}
+    if "initial_cycle_counters" in trace and trace["initial_cycle_counters"] != baseline_counters:
+        raise ValueError("Sidecar counters disagree with the trace baseline counters")
+    palette_changes = []
+    state_changes = []
+    for sequence, sample in enumerate(trace["samples"], 1):
+        before, after = snapshots[2*sequence - 2:2*sequence]
+        if after[0] != _rgb_hex(sample["palette_rgb_hex"], "Observed palette"):
+            raise ValueError(f"Post-update state palette disagrees at sample {sequence}")
+        prior = snapshots[2*sequence - 3] if sequence > 1 else before
+        changed_indices = [i for i in range(256) if prior[0][3*i:3*i+3] != before[0][3*i:3*i+3]]
+        if changed_indices:
+            palette_changes.append({"sequence": sequence, "indices": changed_indices})
+        changed_ids = [i for i, (a, b) in enumerate(zip(prior[1], before[1]), 1) if a != b]
+        if changed_ids:
+            state_changes.append({"sequence": sequence, "cycle_ids": changed_ids})
+    actual = [(c[0], *snapshots[0][1][c[0] - 1][2:]) for c in expected]
+    if actual != expected:
+        raise ValueError("Initial effective cycle definitions differ from authored room cycles")
+    return baseline_counters, {"inter_update_palette_changes": palette_changes,
+                               "inter_update_cycle_state_changes": state_changes}
 
 
 def compare_timing(initial, room, trace, source_sha):
@@ -84,6 +130,7 @@ def main():
     parser.add_argument("archive", type=Path)
     parser.add_argument("--trace", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--state-sidecar", type=Path)
     args = parser.parse_args()
     try:
         if not 1 <= args.trace.stat().st_size <= MAX_TRACE_SIZE:
@@ -98,7 +145,18 @@ def main():
             raise ValueError("Trace room is absent from the archive")
         bg = decode_room_background_indexed(data, room_offset=room["room_offset"], room_length=room["room_size"])
         archive_sha = archive["sources"][1]["sha256"]
+        sidecar = None
+        if args.state_sidecar:
+            _validate_trace(trace, room_id=room["room_id"], source_sha=archive_sha)
+            if not 1 <= args.state_sidecar.stat().st_size <= 2 * MAX_TRACE_SIZE:
+                raise ValueError("Palette state sidecar size is outside supported bounds")
+            sidecar_raw = args.state_sidecar.read_bytes()
+            counters, sidecar = import_cycle_state(sidecar_raw, trace, room)
+            trace["initial_cycle_counters"] = counters
+            sidecar["sha256"] = sha256(sidecar_raw).hexdigest()
         report = compare_timing(bg["initial_palette"], room, trace, archive_sha)
+        if sidecar is not None:
+            report["state_sidecar"] = sidecar
         report.update(room_id=room["room_id"], archive_sha256=archive_sha, trace_sha256=sha256(raw).hexdigest())
         _write_new_verified(args.output, (json.dumps(report, indent=2) + "\n").encode())
     except (OSError, ValueError, TraceInvalid, PaletteProbeError) as exc:

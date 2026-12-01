@@ -18,7 +18,7 @@ from scummbucket.palette_probe import (
 from scummbucket.palette_trace import (
     TraceInvalid, compare_palette_samples, verify_palette_trace,
 )
-from scummbucket.palette_timing_audit import compare_timing
+from scummbucket.palette_timing_audit import compare_timing, import_cycle_state
 from scummbucket.scene_compile import read_archive
 from test_inspector import index, make_zip
 from test_palette_probe import fixture
@@ -112,6 +112,28 @@ class PaletteTraceTest(unittest.TestCase):
         observed = compare_timing(self.palette, room, trace, self.original_sha)
         self.assertEqual(observed["samples_matched"], 1)
         self.assertTrue(observed["initial_cycle_counters_observed"])
+
+    def test_sidecar_checks_alignment_and_identifies_inter_update_changes(self):
+        trace = self.trace
+        trace["samples"] = trace["samples"][:2]
+        room = {"room_id": 1, "palette_cycles": self.records}
+        header = "SBP4STATE\t1\tsequence\tposition\tRGB\tcycle_id,counter,delay,flags,start,end"
+        after_first = trace["samples"][0]["palette_rgb_hex"]
+        modified = "ff" + after_first[2:]
+        rows = [(1, "before", self.palette.hex(), 3), (1, "after", after_first, 0),
+                (2, "before", modified, 2), (2, "after", trace["samples"][1]["palette_rgb_hex"], 0)]
+        lines = []
+        for sequence, position, rgb, counter in rows:
+            fields = [str(sequence), position, rgb, f"1,{counter},4,0,5,6"]
+            fields.extend(f"{i},0,0,0,0,0" for i in range(2, 17))
+            lines.append("\t".join(fields))
+        raw = "\n".join([header, *lines]).encode("ascii")
+        counters, changes = import_cycle_state(raw, trace, room)
+        self.assertEqual(counters, {"1": 3})
+        self.assertEqual(changes["inter_update_palette_changes"], [{"sequence": 2, "indices": [0]}])
+        self.assertEqual(changes["inter_update_cycle_state_changes"], [{"sequence": 2, "cycle_ids": [1]}])
+        with self.assertRaisesRegex(ValueError, "out of order"):
+            import_cycle_state(raw.replace(b"1\tbefore", b"1\tafter"), trace, room)
 
     def test_all_matching_palettes_success_but_not_authenticated(self):
         outcome = compare_palette_samples(

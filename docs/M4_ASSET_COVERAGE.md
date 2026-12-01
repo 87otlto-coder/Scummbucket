@@ -864,3 +864,23 @@ Sound records list each native rendition by tag and source SHA-256.
 The inventory matches audio evidence to that rendition and checks its
 WAV role and hash against the linked files. Each rendition is reported
 as `verified_wav`, `evidence_only` or `missing`.
+
+### Media gap summary
+
+The batch and standalone inventory summarize drawable costume selections
+with and without scenes, empty slots, failed decodes, and entries whose
+drawable playback remains unestablished. Drawability can be established
+by direct poses, a drawable cold start, or a decoded long cycle with
+drawable cursors. Audio counts are grouped by native tag and WAV status.
+
+A current read-only DOS VGA metadata sweep identified 3,205 drawable
+costume selections. Its catalogue contained no scene links. The same
+sweep found 409 native sound renditions: 194 ADL, 142 ROL, 65 SPK and eight
+SBL. A separate existing portable package verified evidence for two ADL
+and one ROL rendition, with no WAVs in that package.
+
+The scene compiler can package explicitly authored costume selections,
+including long cursor timelines. Bulk recipe generation and per-selection
+playback validation remain open. The Sound Blaster path can verify WAV
+samples directly against native PCM. Sequenced renditions need
+hardware-specific capture and verification before they count as WAV coverage.

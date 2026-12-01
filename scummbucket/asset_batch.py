@@ -99,6 +99,7 @@ def run_batch(archive, output, *, categories=CATEGORIES, media_manifests=(), scr
                 inventory_path = snapshot(reports, "media-inventory", coverage)
                 result.update(status="success", catalogue=path.relative_to(output).as_posix(),
                               validation=coverage["validation"], media_counts=coverage["counts"],
+                              media_gaps=coverage["gaps"],
                               media_inventory=inventory_path.relative_to(output).as_posix())
         except (KeyError, OSError, TypeError, ValueError) as exc:
             problems.append({"category": "package", "reason": str(exc)})

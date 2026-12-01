@@ -120,11 +120,15 @@ class MediaBatchTests(unittest.TestCase):
             rendition, = rows["sound:1"]["renditions"]
             self.assertEqual((rendition["tag"], rendition["status"]), ("SBL ", "verified_wav"))
             self.assertEqual(len(rendition["wav_roles"]), 1)
+            self.assertEqual(batch["media_gaps"], inventory["gaps"])
+            self.assertEqual(inventory["gaps"]["costume_tracks"]["drawable_with_scene"], 1)
+            self.assertEqual(inventory["gaps"]["sound_renditions_by_tag"], {"SBL ": {"verified_wav": 1}})
             sound["media"] = [evidence_link]
             evidence_only = media_inventory(packed, package)
             self.assertEqual(evidence_only["counts"]["sound"], {"evidence_only": 1})
             sound_row = next(row for row in evidence_only["resources"] if row["key"] == "sound:1")
             self.assertEqual(sound_row["renditions"][0]["status"], "evidence_only")
+            self.assertEqual(evidence_only["gaps"]["sound_renditions_by_tag"], {"SBL ": {"evidence_only": 1}})
             (package / evidence_link["path"]).write_bytes(b"{}")
             with self.assertRaisesRegex(ValueError, "Media hash differs"):
                 media_inventory(packed, package)

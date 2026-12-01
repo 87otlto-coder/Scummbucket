@@ -1,7 +1,7 @@
 """Package verified local media into a resumable, portable asset catalogue."""
 
 import argparse
-from collections import defaultdict
+from collections import Counter, defaultdict
 from hashlib import sha256
 from io import BytesIO
 import json
@@ -199,6 +199,7 @@ def costume_track_inventory(asset, links, packages):
             selections[track].append(ref["role"])
     return [{"animation": row["animation"], "facing": row["facing"],
              "archive_status": row["status"], "cold_start_status": row.get("stateful", {}).get("status"),
+             "drawable_cursors": row.get("stateful", {}).get("drawable_cursors"),
              "scene_roles": selections[row["animation"], row["facing"]]}
             for row in asset["metadata"].get("sequences", [])]
 
@@ -226,6 +227,29 @@ def sound_rendition_inventory(asset, links, directory):
         row["status"] = ("verified_wav" if row["wav_roles"] else
                          "evidence_only" if row["evidence_roles"] else "missing")
     return renditions
+
+
+def media_gaps(resources):
+    costume = Counter()
+    sound = defaultdict(Counter)
+    for resource in resources:
+        for track in resource.get("tracks", []):
+            archive_status = track["archive_status"]
+            cold_status = track["cold_start_status"]
+            if archive_status == "direct_pose_supported" or cold_status == "drawable" or (
+                    cold_status == "long_cycle_decoded" and (track["drawable_cursors"] or 0) > 0):
+                status = "drawable_with_scene" if track["scene_roles"] else "drawable_without_scene"
+            elif archive_status == "empty_slot":
+                status = "empty_slot"
+            elif archive_status == "failed" or cold_status == "failed":
+                status = "archive_decode_failure"
+            else:
+                status = "drawable_playback_unestablished"
+            costume[status] += 1
+        for rendition in resource.get("renditions", []):
+            sound[rendition["tag"]][rendition["status"]] += 1
+    return {"costume_tracks": dict(costume),
+            "sound_renditions_by_tag": {tag: dict(sound[tag]) for tag in sorted(sound)}}
 
 
 def media_inventory(catalogue, directory):
@@ -267,7 +291,7 @@ def media_inventory(catalogue, directory):
 
     return {"schema": "scummbucket-media-inventory/1", "validation": validation,
             "counts": {kind: dict(counts[kind]) for kind in sorted(counts)},
-            "resources": sorted(resources, key=lambda row: row["key"])}
+            "gaps": media_gaps(resources), "resources": sorted(resources, key=lambda row: row["key"])}
 
 
 def main():

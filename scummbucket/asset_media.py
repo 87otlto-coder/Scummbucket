@@ -72,6 +72,8 @@ def publish_file(path, source, expected):
 def media_rows(manifest, catalogue):
     if not isinstance(manifest, dict) or manifest.get("schema") != "scummbucket-media-input/1":
         raise ValueError("Expected a scummbucket-media-input/1 manifest")
+    if "sources" in manifest and manifest["sources"] != catalogue["sources"]:
+        raise ValueError("Media manifest and catalogue archive provenance differ")
     keys = {asset["key"] for asset in catalogue["assets"]}
     seen = set()
     for item in manifest["media"]:
@@ -85,18 +87,33 @@ def media_rows(manifest, catalogue):
 
 
 def pack_media(catalogue, manifest, manifest_dir, output):
+    return pack_media_manifests(catalogue, [(manifest, manifest_dir)], output)
+
+
+def pack_media_manifests(catalogue, manifests, output):
     """Stage media and publish the catalogue only when all links are verified."""
     validate_catalogue(catalogue)
-    entries = media_rows(manifest, catalogue)
     if any(asset.get("media") for asset in catalogue["assets"]):
         raise ValueError("Build a media package from a catalogue without existing media links")
+    entries = {}
+    failed_exports = []
+    for manifest, directory in manifests:
+        for item in media_rows(manifest, catalogue):
+            key = item["key"], item["role"]
+            if key in entries:
+                raise ValueError(f"Duplicate media role {key[1]} for {key[0]} across manifests")
+            entries[key] = item, Path(directory).resolve()
+        if "failed_exports" in manifest:
+            failed = manifest["failed_exports"]
+            if type(failed) is not int or failed < 0:
+                raise ValueError("Manifest failed_exports must be a nonnegative integer")
+            failed_exports.append(failed)
     output = Path(output).resolve()
-    manifest_dir = Path(manifest_dir).resolve()
     media_dir = confined_path(output, "media")
     media_dir.mkdir(parents=True, exist_ok=True)
     links = defaultdict(list)
     results = []
-    for item in entries:
+    for item, manifest_dir in (entries[key] for key in sorted(entries)):
         key, role, expected = item["key"], item["role"], item["sha256"]
         row = {"key": key, "role": role}
         results.append(row)
@@ -121,8 +138,8 @@ def pack_media(catalogue, manifest, manifest_dir, output):
             row.update(status="failed", reason=str(exc))
     result = {"status": "failed" if any(row["status"] == "failed" for row in results) else "success",
               "media": results}
-    if "failed_exports" in manifest:
-        result["source_failed_exports"] = manifest["failed_exports"]
+    if failed_exports:
+        result["source_failed_exports"] = sum(failed_exports)
     if result["status"] == "success":
         assets = [dict(asset, media=links[asset["key"]]) if asset["key"] in links else asset
                   for asset in catalogue["assets"]]
@@ -161,13 +178,14 @@ def main():
         command = actions.add_parser(action)
         command.add_argument("catalogue", type=Path)
         if action == "pack":
-            command.add_argument("manifest", type=Path)
+            command.add_argument("manifest", type=Path, nargs="+")
             command.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     try:
         catalogue = json.loads(args.catalogue.read_bytes())
         if args.action == "pack":
-            result = pack_media(catalogue, json.loads(args.manifest.read_bytes()), args.manifest.parent, args.output)
+            manifests = [(json.loads(path.read_bytes()), path.parent) for path in args.manifest]
+            result = pack_media_manifests(catalogue, manifests, args.output)
         else:
             result = validate_media(catalogue, args.catalogue.parent)
     except (OSError, KeyError, TypeError, ValueError) as exc:

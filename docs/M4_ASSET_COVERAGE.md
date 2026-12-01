@@ -795,3 +795,29 @@ validation as two separate links. A private evidence-only package validated
 one AdLib ending and two loop captures across two sound IDs. It contains no
 WAV or raw trace files. The current tool covers sequenced renderer captures.
 Linking source-verified Sound Blaster sample exports remains open.
+
+### Source-verified samples and combined media packages
+
+Use `--soundblaster SOUND_ID WAV --archive $game` with audio_media
+to verify an existing sampled WAV. The verifier locates the
+native Sound Blaster rendition and checks mono unsigned PCM,
+sample rate, sample count, exact sample bytes and archive checksum.
+Evidence-only mode publishes JSON and leaves the original audio
+where it is.
+
+```powershell
+python -B -m scummbucket.audio_media $catalogue --archive $game --soundblaster $sound $wav --evidence-only --output-dir $sampleEvidence
+python -B -m scummbucket.asset_media pack $catalogue $graphicsManifest $sceneManifest $audioManifest --output $package
+```
+
+Each media manifest's paths stay relative to that manifest. Generated
+manifests record the archive provenance, and the packager rejects
+mismatched sources or duplicate roles for one asset. Input order
+does not affect the packed catalogue.
+
+A private read-only wave comparison checked all 924 samples in one
+Sound Blaster rendition. Its evidence was combined with three prior
+sequencer reports, without copying any WAV or raw log. A separate
+synthetic package merged graphics, a playable scene and a verified
+sample in five references to four files. A changed sample byte
+and a mismatched archive fingerprint were both rejected.

@@ -69,7 +69,9 @@ evidence rather than full-library coverage.
   now emit verified links automatically. Compiled scene packages can be
   linked to rooms and costumes, including long on-demand animation tracks.
   Sound catalogue records can link verified loop and end-of-track evidence
-  and optional WAV captures.
+  and optional WAV captures. Sound Blaster WAVs can be checked sample for
+  sample against their archive chunks. Multiple media manifests can feed a
+  single portable catalogue.
   Inventory presentation, broad costume and audio media coverage, and
   individual failure resolution still need work.
   The portable pipeline was verified on synthetic media.

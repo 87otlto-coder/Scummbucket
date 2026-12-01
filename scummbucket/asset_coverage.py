@@ -440,6 +440,7 @@ def main(argv=None):
     exports = list(requested_exports(result, *image_directories, args.room_depth_masks))
     if args.media_manifest:
         manifest = make_media_manifest(exports, args.media_manifest)
+        manifest["sources"] = result["sources"]
         payload = (json.dumps(manifest, indent=2) + "\n").encode("utf-8")
         publish_file(args.media_manifest, BytesIO(payload), digest(payload))
     return 2 if any(export is None or export["status"] != "verified" for _, _, export in exports) else 0

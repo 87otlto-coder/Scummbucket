@@ -7,12 +7,62 @@ import unittest
 
 from scummbucket.asset_catalogue import build_catalogue
 from scummbucket.asset_coverage import main as coverage_main
-from scummbucket.asset_media import pack_media, validate_media
-from test_m4_scene_acceptance import acceptance_archive
+from scummbucket.asset_media import pack_media, pack_media_manifests, validate_media
+from scummbucket.audio_media import export_audio_manifest
+from scummbucket.compiled_scene import load_scene
+from scummbucket.music import pcm_wave
+from scummbucket.scene_compile import compile_scene
+from scummbucket.scene_media import package_scene
+from test_m4_scene_acceptance import acceptance_archive, acceptance_recipe, expected_frame
 from test_inspector import chunk
+from test_mi2_dos_music import chunk as sound_chunk
 
 
 class MediaBatchTests(unittest.TestCase):
+    def test_merge_graphics_scene_and_source_verified_samples(self):
+        try:
+            import PIL
+        except ImportError:
+            self.skipTest("Pillow is required")
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            pcm = bytes([128, 240, 0, 169])
+            voc = b"\x01" + (len(pcm) + 2).to_bytes(3, "little") + b"\xa5\0" + pcm
+            sbl = sound_chunk(b"SBL ", sound_chunk(b"AUhd", bytes(3)) + sound_chunk(b"AUdt", voc))
+            archive = root / "synthetic.zip"
+            acceptance_archive(archive, sound_chunk=chunk("SOUN", sound_chunk(b"SOU ", sbl)))
+            report, graphics = root / "audit.json", root / "graphics.json"
+            self.assertEqual(coverage_main([str(archive), "--output", str(report),
+                "--room-images", str(root / "layers"), "--media-manifest", str(graphics)]), 0)
+            catalogue = build_catalogue(json.loads(report.read_bytes()))
+            scene = compile_scene(archive, acceptance_recipe(), root / "scene")
+            package_scene(scene, catalogue, root / "scene-media")
+            wav = root / "sample.wav"
+            wav.write_bytes(pcm_wave(pcm, 11025))
+            audio = root / "audio-media"
+            export_audio_manifest(catalogue, [], audio, archive=archive, sampled=[(1, wav)])
+            manifests = [graphics, root / "scene-media/media.json", audio / "media.json"]
+            entries = [(json.loads(path.read_bytes()), path.parent) for path in manifests]
+            package = root / "portable"
+            self.assertEqual(pack_media_manifests(catalogue, entries, package)["status"], "success")
+            self.assertEqual(pack_media_manifests(catalogue, reversed(entries), package)["catalogue"], "reused")
+            packed = json.loads((package / "catalogue.json").read_bytes())
+            self.assertEqual(validate_media(packed, package), {"references": 5, "unique_files": 4})
+            costume = next(a for a in packed["assets"] if a["key"] == "costume:1")
+            self.assertEqual(load_scene(package / costume["media"][0]["path"]).frame_at(75).tobytes(),
+                             expected_frame(75).tobytes())
+            sound = next(a for a in packed["assets"] if a["key"] == "sound:1")
+            evidence_link = next(ref for ref in sound["media"] if ref["path"].endswith(".json"))
+            evidence = json.loads((package / evidence_link["path"]).read_bytes())
+            self.assertEqual(evidence["sample_count"], 4)
+            self.assertEqual(evidence["pcm_sha256"], sha256(pcm).hexdigest())
+            wav.write_bytes(pcm_wave(bytes([128, 240, 1, 169]), 11025))
+            with self.assertRaisesRegex(ValueError, "sample bytes differ"):
+                export_audio_manifest(catalogue, [], root / "negative", archive=archive, sampled=[(1, wav)])
+            changed_sources = dict(entries[0][0], sources=[])
+            with self.assertRaisesRegex(ValueError, "archive provenance differ"):
+                pack_media_manifests(catalogue, [(changed_sources, root), *entries[1:]], root / "wrong")
+
     def test_room_depth_mask_and_font_atlas_publish_portable_links(self):
         try:
             from PIL import Image

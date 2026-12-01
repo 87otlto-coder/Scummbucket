@@ -27,7 +27,7 @@ COLORS = {1: (0, 190, 220), 5: (220, 38, 28), 6: (22, 70, 225),
           7: (18, 201, 51), 8: (221, 42, 160)}
 
 
-def acceptance_archive(path, *, long_cycle=False, font_chunk=b""):
+def acceptance_archive(path, *, long_cycle=False, font_chunk=b"", sound_chunk=b""):
     palette = bytearray(768)
     for slot, color in COLORS.items():
         palette[slot * 3:slot * 3 + 3] = bytes(color)
@@ -59,9 +59,12 @@ def acceptance_archive(path, *, long_cycle=False, font_chunk=b""):
     if font_chunk:
         dchr = chunk("DCHR", struct.pack("<HBBII", 2, 0, 1, 0, len(room) + len(costume)))
         directory = directory.replace(chunk("DCHR", struct.pack("<HBI", 1, 0, 0)), dchr)
+    if sound_chunk:
+        dsou = chunk("DSOU", struct.pack("<HBBII", 2, 0, 1, 0, len(room) + len(costume) + len(font_chunk)))
+        directory = directory.replace(chunk("DSOU", struct.pack("<HBI", 1, 0, 0)), dsou)
     make_zip(path, a=directory,
              b=chunk("LECF", chunk("LOFF", b"\x01\x01" + struct.pack("<I", 30))
-                     + chunk("LFLF", room + costume + font_chunk)))
+                     + chunk("LFLF", room + costume + font_chunk + sound_chunk)))
 
 
 def expected_frame(time):

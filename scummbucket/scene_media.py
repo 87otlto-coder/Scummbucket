@@ -79,7 +79,7 @@ def package_scene(scene_path, catalogue, output):
         role = f"scene_{expected[:16]}"
         staged.seek(0)
         package_status = publish_file(output / filename, staged, expected)
-    manifest = {"schema": "scummbucket-media-input/1",
+    manifest = {"schema": "scummbucket-media-input/1", "sources": catalogue["sources"],
                 "media": [{"key": key, "role": role, "path": filename, "sha256": expected} for key in keys]}
     payload = (json.dumps(manifest, indent=2) + "\n").encode("utf-8")
     manifest_status = publish_file(output / "media.json", BytesIO(payload), sha256(payload).hexdigest())

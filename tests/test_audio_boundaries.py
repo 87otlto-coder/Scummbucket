@@ -6,6 +6,9 @@ import unittest
 import wave
 
 from scummbucket.audio_boundaries import midi_boundaries
+from scummbucket.asset_catalogue import build_catalogue
+from scummbucket.asset_media import pack_media, validate_media
+from scummbucket.audio_media import export_audio_manifest
 from scummbucket.audio_runtime_audit import audit_capture, observed_boundaries
 
 
@@ -42,6 +45,44 @@ class AudioBoundaryTests(unittest.TestCase):
         self.assertFalse(result["natural_end_verified"])
         with self.assertRaisesRegex(ValueError, "out of range"):
             observed_boundaries(entry + "\n" + back, 2, 45)
+
+    def test_synthetic_audio_package_links_wav_and_verified_stop(self):
+        pcm = b"\x12\0\0\0"
+        archive_sources = [{"sha256": "a" * 64}]
+        rendition = {"tag": "ADL ", "sha256": "b" * 64}
+        catalogue = build_catalogue(dict(schema="mi2-asset-coverage/1", sources=archive_sources, summary={},
+            rooms=[], objects=[], costumes=[], fonts=[], scripts=[],
+            sounds=[{"id": 2, "renditions": [rendition]}]))
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            capture = root / "capture"
+            capture.mkdir()
+            manifest = dict(requested_sound=2, frames=2, engine_room=1, hardware="adlib",
+                            rendition_tag="ADL ", wav="sample.wav", channels=1, sample_width_bytes=2,
+                            sample_rate=1000, pcm_sha256=sha256(pcm).hexdigest(),
+                            archive_sources=archive_sources, renderer_sha256="c" * 64)
+            (capture / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+            with wave.open(str(capture / "sample.wav"), "wb") as wav:
+                wav.setparams((1, 2, 1000, 0, "NONE", "not compressed"))
+                wav.writeframes(pcm)
+            (capture / "console.log").write_text(
+                "MI2A start room=1 requested_sound=2!\nMI2A rendition sound=2 tag=41444c20!\n"
+                "MI2A stop frame=1 sound=2 reason=end_of_track!\nMI2A complete frames=2!",
+                encoding="utf-8")
+            exports = root / "exports"
+            self.assertEqual(export_audio_manifest(catalogue, [capture], exports)["manifest_status"], "written")
+            self.assertEqual(export_audio_manifest(catalogue, [capture], exports)["manifest_status"], "reused")
+            media = json.loads((exports / "media.json").read_bytes())
+            package = root / "portable"
+            self.assertEqual(pack_media(catalogue, media, exports, package)["status"], "success")
+            packed = json.loads((package / "catalogue.json").read_bytes())
+            self.assertEqual(validate_media(packed, package), {"references": 2, "unique_files": 2})
+            links = packed["assets"][0]["media"]
+            evidence = json.loads((package / next(link["path"] for link in links
+                                                  if link["path"].endswith(".json"))).read_bytes())
+            self.assertTrue(evidence["natural_end_verified"])
+            wav, = (link for link in links if link["path"].endswith(".wav"))
+            self.assertEqual(evidence["audio"], {"role": wav["role"], "sha256": wav["sha256"]})
 
     def test_endpoints_are_candidates_and_jumps_take_precedence(self):
         end = {"type": "end_of_track", "track": 0, "tick": 480, "linear_microseconds": 500000}

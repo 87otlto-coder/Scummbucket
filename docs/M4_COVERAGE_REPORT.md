@@ -68,6 +68,8 @@ evidence rather than full-library coverage.
   states and masks, and font atlases, character maps and optional glyph PNGs
   now emit verified links automatically. Compiled scene packages can be
   linked to rooms and costumes, including long on-demand animation tracks.
+  Sound catalogue records can link verified loop and end-of-track evidence
+  and optional WAV captures.
   Inventory presentation, broad costume and audio media coverage, and
   individual failure resolution still need work.
   The portable pipeline was verified on synthetic media.

@@ -773,3 +773,25 @@ the source archive and scene were set aside. Sampled pixels after
 40 joint periods matched the reference replay. This verifies
 portability with synthetic data. Batch creation of a complete
 original-game costume media library remains open.
+
+### Portable audio capture evidence
+
+Build portable media links from completed single-sound captures:
+
+```powershell
+python -B -m scummbucket.audio_media $catalogue $capture --output-dir $audioMedia --evidence-only
+python -B -m scummbucket.asset_media pack $catalogue (Join-Path $audioMedia 'media.json') --output $package
+```
+
+The audit matches archive provenance and a unique native rendition in the
+catalogue. It checks renderer selection and capture bounds against the log.
+For WAV captures it also checks the PCM hash. Trace-only captures validate
+their signal bounds and playback events against mixer telemetry. Evidence JSON
+carries the renderer and console hashes and the catalogue rendition checksum.
+Omit evidence-only when an existing WAV should travel with its evidence.
+
+A synthetic WAV and its end-of-track evidence survived publication and
+validation as two separate links. A private evidence-only package validated
+one AdLib ending and two loop captures across two sound IDs. It contains no
+WAV or raw trace files. The current tool covers sequenced renderer captures.
+Linking source-verified Sound Blaster sample exports remains open.

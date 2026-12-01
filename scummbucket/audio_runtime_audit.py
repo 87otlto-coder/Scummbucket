@@ -56,21 +56,51 @@ def observed_boundaries(log, sound, frames):
             "natural_end_verified": stop is not None and stop["reason"] == "end_of_track"}
 
 
-def audit_capture(directory):
-    manifest = json.loads((directory / "manifest.json").read_bytes())
-    sound, frames = manifest["requested_sound"], manifest["frames"]
+def verify_native_log(log, sound, frames, driver, tag, room=None):
     if type(sound) is not int or sound <= 0 or type(frames) is not int or frames <= 0:
         raise ValueError("Expected a single-sound fixed-budget capture")
-    log = (directory / "console.log").read_text(encoding="utf-8", errors="replace")
     starts = re.findall(r"MI2A start room=(\d+) requested_sound=(\d+)\b", log)
     ends = re.findall(r"MI2A complete frames=(\d+)\b", log)
     renditions = re.findall(r"MI2A rendition sound=(\d+) tag=([0-9a-fA-F]{8})\b", log)
-    driver = manifest["hardware"]
     _, expected_tag = DRIVERS[driver]
-    if (starts != [(str(manifest["engine_room"]), str(sound))] or ends != [str(frames)]
+    if (len(starts) != 1 or starts[0][1] != str(sound)
+            or (room is not None and starts[0][0] != str(room)) or ends != [str(frames)]
             or renditions != [(str(sound), expected_tag.encode().hex())]
-            or manifest["rendition_tag"] != expected_tag):
+            or tag != expected_tag):
         raise ValueError("Capture start, finish or hardware trace disagrees with manifest")
+    return expected_tag
+
+
+def audit_trace_capture(manifest, log):
+    sound, frames, driver = manifest["sound"], manifest["capture_frames"], manifest["hardware"]
+    tag = verify_native_log(log, sound, frames, driver, manifest["rendition_tag"])
+    signal = re.findall(r"MI2A signal_end frame_exclusive=(\d+) block_frames=(\d+)\b", log)
+    if len(signal) != 1:
+        raise ValueError("Expected one recorded mixer signal boundary")
+    end, block = map(int, signal[0])
+    if (not 0 < end <= frames or block != 128 or manifest["sample_rate"] != 48000
+            or manifest["mixer_block_frames"] != block or manifest["last_nonzero_pcm_frame"] != end - 1
+            or manifest["trailing_zero_pcm_frames"] != frames - end):
+        raise ValueError("Trace mixer telemetry differs from capture manifest")
+    boundaries = observed_boundaries(log, sound, frames)
+    stop = boundaries["observed_stop"]
+    if any(manifest[key] != value for key, value in boundaries.items()):
+        raise ValueError("Trace playback boundaries differ from capture manifest")
+    return {"sound": sound, "hardware": driver, "rendition_tag": tag, "sample_rate": 48000,
+            "capture_frames": frames, "mixer_block_frames": block, **boundaries,
+            "last_nonzero_pcm_frame": end - 1, "trailing_zero_pcm_frames": frames - end,
+            "signal_span_frames_from_stop_block": max(0, end - stop["frame"]) if stop else None,
+            "signal_evidence": "mixer_telemetry"}
+
+
+def audit_capture(directory):
+    manifest = json.loads((directory / "manifest.json").read_bytes())
+    log = (directory / "console.log").read_text(encoding="utf-8", errors="replace")
+    if manifest.get("mode") == "trace-only":
+        return audit_trace_capture(manifest, log)
+    sound, frames, driver = manifest["requested_sound"], manifest["frames"], manifest["hardware"]
+    expected_tag = verify_native_log(log, sound, frames, driver,
+                                     manifest["rendition_tag"], manifest["engine_room"])
     wav_path = (directory / manifest["wav"]).resolve()
     if not wav_path.is_relative_to(directory.resolve()):
         raise ValueError("WAV path escapes capture directory")

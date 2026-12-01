@@ -87,9 +87,11 @@ class MediaBatchTests(unittest.TestCase):
             boundary = dict(sources=sources, sounds=[
                 dict(id=1, renditions=[dict(tag="ADL ", boundary_status="authored_control_flow")]),
                 dict(id=2, renditions=[dict(tag="SPK ", boundary_status="linear_end_candidate",
-                                            track_endpoints=[{"track": 0, "tick": 10}])]),
+                                            track_endpoints=[{"track": 0, "tick": 10, "linear_microseconds": 1000001}])]),
             ])
-            pending = capture_checklist(boundary, [trace])["pending"]
+            checklist = capture_checklist(boundary, [trace])
+            pending = checklist["pending"]
+            self.assertEqual([(row["sound"], row["seconds"]) for row in checklist["trace_queue"]], [(2, 4)])
             self.assertEqual([(row["sound"], row["priority"]) for row in pending], [(1, 0), (2, 1)])
             budget = pending[0]["capture_budget"]
             self.assertEqual((budget["seconds"], budget["frames"], budget["minimum_frames"]), (1, 48000, 24256))

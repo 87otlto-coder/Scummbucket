@@ -137,3 +137,15 @@ For AdLib sound 55, the stop block began at frame 39,424 and the last
 nonzero PCM frame was 27,870. The minimum with the margin is 63,552
 frames, rounded to a two-second capture budget of 96,000 frames. A
 synthetic WAV exercised the budget, runtime audit and portable batch.
+
+The checklist's `trace_queue` gives untested static endpoint candidates
+an initial trace-only window. It rounds the latest linear endpoint up
+to whole seconds, adds two seconds, and orders candidates by endpoint
+confidence and probe duration. The initial DOS VGA queue had 99
+candidates with windows of 3 to 11 seconds.
+
+Three-second trace-only probes verified an end-of-track stop for AdLib
+sound 37 at frame 2,560 and for PC Speaker sound 14 at frame 3,584.
+Their measured signal tails yield WAV capture budgets of three seconds
+and one second respectively. The updated queue contains 97 initial
+probes. The two verified endings remain pending WAV coverage.

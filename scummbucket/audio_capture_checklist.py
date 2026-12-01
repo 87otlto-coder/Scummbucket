@@ -3,7 +3,7 @@
 import argparse
 from collections import Counter
 import json
-from math import ceil
+from math import ceil, isfinite
 from pathlib import Path
 import wave
 
@@ -33,6 +33,17 @@ def observed_end_budget(evidence):
     return {"basis": "verified_trace_end", "seconds": seconds, "frames": seconds * RATE, "sample_rate": RATE,
             "stop_block_frame": stop_frame, "signal_end_frame_exclusive": signal_end,
             "minimum_frames": floor}
+
+
+def initial_trace_window(rendition):
+    estimates = [row.get("linear_microseconds") for row in rendition.get("track_endpoints", [])]
+    if not estimates or any(type(value) not in (int, float) or not isfinite(value) or value < 0 for value in estimates):
+        return None
+    endpoint = max(estimates)
+    seconds = ceil(endpoint / 1_000_000) + 2
+    if seconds > 600:
+        return None
+    return {"basis": "static_endpoint_probe", "seconds": seconds, "endpoint_microseconds": endpoint}
 
 
 def capture_checklist(report, captures):
@@ -73,6 +84,7 @@ def capture_checklist(report, captures):
                     budgets[key] = budget
 
     pending = []
+    trace_queue = []
     for key, row in rows.items():
         if key in qualified:
             continue
@@ -84,11 +96,18 @@ def capture_checklist(report, captures):
             priority = 4
         pending.append(dict(row, priority=priority, trace_only=key in trace_only,
                             observed_natural_end=key in trace_ends, capture_budget=budgets.get(key)))
+        if key not in trace_only and priority in (1, 2):
+            window = initial_trace_window(rendition)
+            if window:
+                trace_queue.append({**window, "sound": row["sound"], "hardware": row["hardware"],
+                                    "tag": row["tag"], "boundary_status": status, "priority": priority})
     pending.sort(key=lambda row: (row["priority"], row["hardware"], row["sound"]))
+    trace_queue.sort(key=lambda row: (row["priority"], row["seconds"], row["endpoint_microseconds"],
+                                     row["hardware"], row["sound"]))
     return {"schema": "scummbucket-audio-capture-checklist/1", "eligible_wav_renditions": len(qualified),
             "pending_by_hardware": dict(Counter(row["hardware"] for row in pending)),
             "pending_by_priority": dict(Counter(row["priority"] for row in pending)),
-            "pending": pending, "capture_failures": failures}
+            "pending": pending, "trace_queue": trace_queue, "capture_failures": failures}
 
 
 def main():

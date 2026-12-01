@@ -75,20 +75,32 @@ class MediaBatchTests(unittest.TestCase):
             wav_capture.mkdir()
             trace.mkdir()
             common = dict(hardware="adlib", rendition_tag="ADL ", archive_sources=sources, renderer_sha256="c" * 64)
-            pcm = b"\x12\0\0\0"
-            wav_manifest = dict(common, requested_sound=1, frames=2, engine_room=1, wav="capture.wav",
-                                channels=1, sample_width_bytes=2, sample_rate=1000,
-                                pcm_sha256=sha256(pcm).hexdigest())
-            (wav_capture / "manifest.json").write_text(json.dumps(wav_manifest), encoding="utf-8")
-            log = ("MI2A start room=1 requested_sound=1!\nMI2A rendition sound=1 tag=41444c20!\n"
-                   "MI2A stop frame=1 sound=1 reason=end_of_track!\nMI2A complete frames=2!\n")
-            (wav_capture / "console.log").write_text(log, encoding="utf-8")
-            trace_manifest = dict(common, mode="trace-only", sound=1, capture_frames=2, sample_rate=48000,
-                                  mixer_block_frames=128, last_nonzero_pcm_frame=0, trailing_zero_pcm_frames=1,
-                                  **observed_boundaries(log, 1, 2))
+            start = "MI2A start room=1 requested_sound=1!\nMI2A rendition sound=1 tag=41444c20!\n"
+            stop = "MI2A stop frame=128 sound=1 reason=end_of_track!\n"
+            trace_log = start + stop + "MI2A complete frames=512!\n"
+            trace_manifest = dict(common, mode="trace-only", sound=1, capture_frames=512, sample_rate=48000,
+                                  mixer_block_frames=128, last_nonzero_pcm_frame=127, trailing_zero_pcm_frames=384,
+                                  **observed_boundaries(trace_log, 1, 512))
             (trace / "manifest.json").write_text(json.dumps(trace_manifest), encoding="utf-8")
             (trace / "console.log").write_text(
-                log + "MI2A signal_end frame_exclusive=1 block_frames=128!\n", encoding="utf-8")
+                trace_log + "MI2A signal_end frame_exclusive=128 block_frames=128!\n", encoding="utf-8")
+            boundary = dict(sources=sources, sounds=[
+                dict(id=1, renditions=[dict(tag="ADL ", boundary_status="authored_control_flow")]),
+                dict(id=2, renditions=[dict(tag="SPK ", boundary_status="linear_end_candidate",
+                                            track_endpoints=[{"track": 0, "tick": 10}])]),
+            ])
+            pending = capture_checklist(boundary, [trace])["pending"]
+            self.assertEqual([(row["sound"], row["priority"]) for row in pending], [(1, 0), (2, 1)])
+            budget = pending[0]["capture_budget"]
+            self.assertEqual((budget["seconds"], budget["frames"], budget["minimum_frames"]), (1, 48000, 24256))
+            self.assertIsNone(pending[1]["capture_budget"])
+            pcm = b"\x12\0" * 128 + b"\0\0" * (budget["frames"] - 128)
+            wav_manifest = dict(common, requested_sound=1, frames=budget["frames"], engine_room=1,
+                                wav="capture.wav", channels=1, sample_width_bytes=2,
+                                sample_rate=budget["sample_rate"], pcm_sha256=sha256(pcm).hexdigest())
+            (wav_capture / "manifest.json").write_text(json.dumps(wav_manifest), encoding="utf-8")
+            (wav_capture / "console.log").write_text(
+                start + stop + f"MI2A complete frames={budget['frames']}!\n", encoding="utf-8")
             trace_copy = root / "trace-copy"
             copytree(trace, trace_copy)
             output = root / "batch"
@@ -102,7 +114,7 @@ class MediaBatchTests(unittest.TestCase):
             self.assertEqual(failed["failures"][0]["directory"], str(wav_capture.resolve()))
             self.assertFalse((output / "portable/catalogue.json").exists())
             with wave.open(str(wav_capture / "capture.wav"), "wb") as wav:
-                wav.setparams((1, 2, 1000, 0, "NONE", "not compressed"))
+                wav.setparams((1, 2, budget["sample_rate"], 0, "NONE", "not compressed"))
                 wav.writeframes(pcm)
             with redirect_stdout(StringIO()) as captured:
                 self.assertEqual(main([*args, "--resume"]), 0, captured.getvalue())
@@ -114,13 +126,6 @@ class MediaBatchTests(unittest.TestCase):
             rendition, = sound["renditions"]
             self.assertEqual(len(rendition["evidence_roles"]), 2)
             self.assertEqual(len(rendition["wav_roles"]), 1)
-            boundary = dict(sources=sources, sounds=[
-                dict(id=1, renditions=[dict(tag="ADL ", boundary_status="authored_control_flow")]),
-                dict(id=2, renditions=[dict(tag="SPK ", boundary_status="linear_end_candidate",
-                                            track_endpoints=[{"track": 0, "tick": 10}])]),
-            ])
-            pending = capture_checklist(boundary, [trace])["pending"]
-            self.assertEqual([(row["sound"], row["priority"]) for row in pending], [(1, 0), (2, 1)])
             checked = capture_checklist(boundary, [trace, wav_capture])
             self.assertEqual(checked["eligible_wav_renditions"], 1)
             self.assertEqual([row["sound"] for row in checked["pending"]], [2])

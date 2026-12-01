@@ -3,12 +3,13 @@
 import argparse
 from collections import Counter
 import json
+from math import ceil
 from pathlib import Path
 import wave
 
 from .audio_boundaries import audit_boundaries
 from .audio_media import verified_capture
-from .mi2_audio_render import DRIVERS
+from .mi2_audio_render import DRIVERS, RATE
 
 
 PRIORITIES = {
@@ -17,6 +18,21 @@ PRIORITIES = {
     "authored_control_flow": 3,
     "runtime_dependency_possible": 3,
 }
+
+
+def observed_end_budget(evidence):
+    if not evidence["natural_end_verified"] or evidence["trailing_zero_pcm_frames"] < evidence["mixer_block_frames"]:
+        return None
+    stop_frame = evidence["observed_stop"]["frame"]
+    signal_end = evidence["last_nonzero_pcm_frame"] + 1
+    # Allow half a second after both the signal and the entire stop block.
+    floor = max(stop_frame + evidence["mixer_block_frames"], signal_end) + RATE // 2
+    seconds = ceil(floor / RATE)
+    if seconds > 600:
+        return None
+    return {"basis": "verified_trace_end", "seconds": seconds, "frames": seconds * RATE, "sample_rate": RATE,
+            "stop_block_frame": stop_frame, "signal_end_frame_exclusive": signal_end,
+            "minimum_frames": floor}
 
 
 def capture_checklist(report, captures):
@@ -34,6 +50,7 @@ def capture_checklist(report, captures):
 
     qualified = set()
     trace_ends = set()
+    budgets = {}
     trace_only = set()
     failures = []
     for directory in captures:
@@ -51,6 +68,9 @@ def capture_checklist(report, captures):
             trace_only.add(key)
             if evidence["natural_end_verified"]:
                 trace_ends.add(key)
+                budget = observed_end_budget(evidence)
+                if budget and (key not in budgets or budget["minimum_frames"] > budgets[key]["minimum_frames"]):
+                    budgets[key] = budget
 
     pending = []
     for key, row in rows.items():
@@ -63,7 +83,7 @@ def capture_checklist(report, captures):
         if priority in (1, 2) and not endpoints:
             priority = 4
         pending.append(dict(row, priority=priority, trace_only=key in trace_only,
-                            observed_natural_end=key in trace_ends))
+                            observed_natural_end=key in trace_ends, capture_budget=budgets.get(key)))
     pending.sort(key=lambda row: (row["priority"], row["hardware"], row["sound"]))
     return {"schema": "scummbucket-audio-capture-checklist/1", "eligible_wav_renditions": len(qualified),
             "pending_by_hardware": dict(Counter(row["hardware"] for row in pending)),

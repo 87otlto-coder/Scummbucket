@@ -126,3 +126,14 @@ The DOS VGA checklist contains 392 pending renditions. AdLib sound 55
 has an observed natural ending, 99 renditions have linear endpoint
 candidates, and 292 have authored control flow or possible runtime
 dependencies. Nine renditions with eligible WAVs were excluded.
+
+A trace with a verified natural stop and at least one mixer block of
+observed trailing silence can provide a WAV capture budget. The budget
+adds half a second after the later of the end of the stop block and the
+last nonzero PCM frame, then rounds up to whole seconds at 48 kHz. Static
+endpoints leave the budget unset.
+
+For AdLib sound 55, the stop block began at frame 39,424 and the last
+nonzero PCM frame was 27,870. The minimum with the margin is 63,552
+frames, rounded to a two-second capture budget of 96,000 frames. A
+synthetic WAV exercised the budget, runtime audit and portable batch.

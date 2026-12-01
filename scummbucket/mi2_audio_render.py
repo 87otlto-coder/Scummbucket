@@ -110,6 +110,9 @@ def render(game, renderer, output, *, seconds, sound=0, room=0, save=None,
         raise ValueError(f"ScummVM did not complete the render. Inspect {log}: {exc}") from exc
 
     trace = log.read_text(encoding="utf-8", errors="replace")
+    if re.search(rf"MI2A start_failed sound={sound} stage=", trace):
+        stages = re.findall(rf"MI2A start_(?:rejected|failed) sound={sound} stage=([a-z_]+)\b", trace)
+        raise ValueError(f"Sound {sound} failed to start ({', '.join(stages)}). Inspect {log}")
     started = re.search(r"MI2A start room=(\d+) requested_sound=(\d+)", trace)
     finished = re.search(r"MI2A complete frames=(\d+)", trace)
     if not started or not finished or int(finished[1]) != frames:

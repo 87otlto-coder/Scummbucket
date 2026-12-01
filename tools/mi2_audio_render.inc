@@ -42,8 +42,12 @@
                     warning("MI2A active sound=%u", id);
             if (sound) {
                 const byte *rendition = getResourceAddress(rtSound, sound);
-                if (!rendition || !_sound->isSoundRunning(sound))
-                    error("MI2 audio renderer could not start requested sound %u", sound);
+                if (!rendition || !_sound->isSoundRunning(sound)) {
+                    warning("MI2A start_failed sound=%u stage=%s", sound,
+                            rendition ? "inactive_after_dispatch" : "missing_rendition");
+                    quitGame();
+                    return;
+                }
                 const uint32 tag = READ_BE_UINT32(rendition);
                 warning("MI2A rendition sound=%u tag=%08x", sound, tag);
             }

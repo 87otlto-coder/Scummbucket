@@ -34,12 +34,17 @@ uint mi2AudioSound = 0;
 
 def prepare_player(text):
     text = replace(text, 'namespace Scumm {',
-                   'namespace Scumm {\nextern bool mi2AudioRendering;\nextern uint32 mi2AudioFrame;')
+                   'namespace Scumm {\nextern bool mi2AudioRendering;\nextern uint32 mi2AudioFrame;\nextern uint mi2AudioSound;')
     text = replace(text, 'bool Player::jump(uint track, uint beat, uint tick) {', """bool Player::jump(uint track, uint beat, uint tick) {
     if (mi2AudioRendering && _parser)
         warning("MI2A jump frame=%u sound=%u from_track=%u to_track=%u source_tick=%u destination_tick=%u",
                 mi2AudioFrame, _id, _track_index, track, _parser->getTick(), (beat - 1) * TICKS_PER_BEAT + tick);
 """)
+    text = replace(text, """if (start_seq_sound(sound) != 0) {
+		_active = false;""", """if (start_seq_sound(sound) != 0) {
+        if (mi2AudioRendering && uint(sound) == mi2AudioSound)
+            warning("MI2A start_rejected sound=%d stage=parser_start", sound);
+		_active = false;""")
     return replace(text, """void Player::metaEvent(byte type, const byte *msg, uint16 len) {
 	if (type == 0x2F)
 		clear();
@@ -50,6 +55,31 @@ def prepare_player(text):
         clear();
     }
 }""")
+
+
+def prepare_imuse(text):
+    text = replace(text, 'namespace Scumm {',
+                   'namespace Scumm {\nextern bool mi2AudioRendering;\nextern uint mi2AudioSound;')
+    first = text.index("bool IMuseInternal::startSound_internal(")
+    last = text.index("\n}", first)
+    method = text[first:last]
+    opening = "bool IMuseInternal::startSound_internal(int sound, int offset) {"
+    method = replace(method, opening, opening + """
+    const bool reportStart = mi2AudioRendering && uint(sound) == mi2AudioSound;
+    const auto rejectStart = [reportStart, sound](const char *stage) {
+        if (reportStart)
+            warning("MI2A start_rejected sound=%d stage=%s", sound, stage);
+        return false;
+    };
+""")
+    for before, stage in (
+        ("getSoundStatus_internal(trigger->sound, true))\n\t\t\treturn false;", "pending_trigger"),
+        ('find sound %d", sound);\n\t\treturn false;', "resource_lookup"),
+        ("if (!driver)\n\t\treturn false;", "driver_selection"),
+        ("if (!player)\n\t\treturn false;", "player_allocation"),
+    ):
+        method = replace(method, before, before.replace("return false;", f'return rejectStart("{stage}");'))
+    return text[:first] + method + text[last:]
 
 
 def prepare_sound(text):
@@ -105,7 +135,8 @@ def build(root, compiler, output):
     if not platform or not libraries:
         raise ValueError("Expected the prepared instrumented ScummVM tree with compiled objects")
     jobs = list(zip(sources, (prepare_scumm, prepare_player, prepare_mixer, prepare_display)))
-    jobs.append(("engines/scumm/sound.cpp", prepare_sound))
+    jobs.extend([("engines/scumm/sound.cpp", prepare_sound),
+                 ("engines/scumm/imuse/imuse.cpp", prepare_imuse)])
     munt = "audio/softsynth/mt32"
     module = (root / munt / "module.mk").read_text(encoding="utf-8")
     jobs.extend((f"{munt}/{stem}.cpp", None) for stem in re.findall(r"^\s+([\w/]+)\.o", module, re.M))
@@ -119,7 +150,7 @@ def build(root, compiler, output):
             objects = [future.result() for future in futures]
         exe = work / output.name
         run(["-static-libgcc", "-static-libstdc++", *objects,
-             probe / "1.o", probe / "3.o", probe / "5.o", *platform,
+             probe / "1.o", probe / "5.o", *platform,
              root / "engines/scumm/detection.o", "-Wl,--start-group", *libraries,
              "-Wl,--end-group", f"-L{compiler.parent / 'lib'}", "-lmingw32",
              "-lSDL2main", "-lSDL2", "-lwinmm", "-lgdi32", "-lz", "-lole32",

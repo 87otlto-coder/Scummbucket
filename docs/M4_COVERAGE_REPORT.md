@@ -191,3 +191,18 @@ local iMUSE source has distinct rejection paths for a pending trigger,
 resource lookup, driver selection, player allocation and parser startup.
 The available trace lacks the rejection stage, so the cause and any
 dependency on game state remain unresolved.
+
+### AdLib sound 1 startup diagnosis
+
+The diagnostic build exits cleanly on a failed start and reports the
+failure stage. For sound 1 it reported `missing_rendition`. Resource
+debug output showed the engine read a `SOU ` wrapper with declared
+payload length zero and returned no resource. The native catalogue
+found a single bounded `ADL ` chunk immediately following that wrapper
+inside the enclosing `SOUN` resource. The runtime reader loops over the
+declared inner payload, so it never reaches that chunk. This failure
+precedes driver selection and parser startup.
+
+As a control, the new build reproduced sound 55's stop at frame
+39,424 and last nonzero PCM frame at 27,870 in a trace-only run.
+Sound 1 still needs a bounded loader recovery and runtime verification.

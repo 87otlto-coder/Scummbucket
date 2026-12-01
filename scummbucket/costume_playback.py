@@ -118,6 +118,36 @@ class CostumePlayback:
             for limb, state in enumerate(self.limbs)
         )
 
+    def cursor_track(self, limb):
+        """Return a limb's raw cursors, drawable cursors, and repeat index."""
+        state = self.limbs[limb]
+        if state is None:
+            return [65535], [65535], 0
+        isolated = CostumePlayback(self.costume)
+        isolated.limbs[limb] = state
+        isolated.hidden = self.hidden.copy()
+        seen = {}
+        raw, draw = [], []
+        while (cursor := isolated.limbs[limb].cursor) not in seen:
+            seen[cursor] = len(raw)
+            raw.append(cursor)
+            draw.append(isolated.pose()[limb])
+            isolated.tick()
+        return raw, draw, seen[cursor]
+
+    def seek_cursors(self, tracks, ticks):
+        """Move visual cursors between recipe intervals without replaying counters."""
+        self.limbs = [
+            replace(state, cursor=sample_cursor(raw, start, ticks)) if state is not None else None
+            for state, (raw, _, start) in zip(self.limbs, tracks)
+        ]
+
+
+def sample_cursor(cursors, loop_start, ticks):
+    if ticks >= len(cursors):
+        ticks = loop_start + (ticks - loop_start) % (len(cursors) - loop_start)
+    return cursors[ticks]
+
 
 def direct_poses(costume, animation, facing, *, base_animation=None):
     base_pose = (65535,) * 16

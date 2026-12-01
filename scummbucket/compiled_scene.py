@@ -44,6 +44,31 @@ class Sequence:
         return self.frames[bisect_right(self.ends, position)]
 
 
+@dataclass(frozen=True)
+class CostumeSequence:
+    costume: object
+    tracks: tuple
+    facing: int
+    tick_ms: int
+    scale: int
+    palette: bytes
+    animated_palette: bool
+
+    def sample(self, elapsed, palette, size, screen):
+        from PIL import Image
+        from .costume_playback import pose_png, sample_cursor, scaled_pose
+
+        tick = int(elapsed // self.tick_ms)
+        pose = tuple(sample_cursor(cursors, start, tick) for cursors, start in self.tracks)
+        palette = palette if self.animated_palette else self.palette
+        if self.scale != 255:
+            sprite = scaled_pose(self.costume, pose, self.facing, palette, size, screen, self.scale)
+            return Frame(sprite, (-screen[0], -screen[1]), 0)
+        png, offset = pose_png(self.costume, pose, self.facing, palette)
+        with Image.open(BytesIO(png), formats=["PNG"]) as sprite:
+            return Frame(sprite.convert("RGBA"), offset, 0)
+
+
 def load_scene(path):
     """Validate the scene package and decode all referenced images before export."""
     from PIL import Image
@@ -51,7 +76,7 @@ def load_scene(path):
     path = Path(path).resolve()
     root = path.parent
     spec = json.loads(path.read_text(encoding="utf-8"))
-    if spec["version"] not in (1, 2):
+    if spec["version"] not in (1, 2, 3):
         raise ValueError("Unsupported scene format version")
 
     def asset_bytes(ref):
@@ -101,8 +126,9 @@ def load_scene(path):
         return indexed_rgba(pixels)
     duration = integer(spec["duration_ms"], "duration_ms", 1)
     timeline = spec.get("palette_timeline")
-    if (spec["version"] == 2) != (timeline is not None):
-        raise ValueError("A palette timeline requires scene format version 2")
+    if ((spec["version"] == 2 and timeline is None)
+            or (spec["version"] == 1 and timeline is not None)):
+        raise ValueError("A palette timeline requires scene format version 2 or later")
     timeline_name = None
     palette_times = ()
     palette_frames = ()
@@ -131,6 +157,37 @@ def load_scene(path):
     for name, asset in spec["sequences"].items():
         if not asset.get("provenance"):
             raise ValueError(f"Sequence {name} needs provenance")
+        if "costume_tracks" in asset:
+            from .classic_costume import ClassicCostume
+
+            if spec["version"] != 3:
+                raise ValueError("Costume cursor tracks require scene format version 3")
+            costume = ClassicCostume(asset_bytes(asset["costume"]))
+            colors = bytes(asset["costume_palette"])
+            if len(colors) != costume.colors:
+                raise ValueError("Costume palette has an invalid length")
+            costume.palette = colors
+            if len(asset["costume_tracks"]) != 16:
+                raise ValueError("Expected 16 costume limb tracks")
+            tracks = []
+            for limb, track in enumerate(asset["costume_tracks"]):
+                cursors = tuple(integer(cursor, "costume cursor") for cursor in track["cursors"])
+                start = integer(track["loop_start"], "costume limb loop start")
+                if not 0 <= start < len(cursors) <= 128 or any(
+                        cursor > 32767 and cursor != 65535 for cursor in cursors):
+                    raise ValueError("Invalid costume limb track")
+                for cursor in set(cursors):
+                    costume.limb(limb, cursor)
+                tracks.append((cursors, start))
+            facing = integer(asset["facing"], "costume facing")
+            scale = integer(asset["native_scale"], "native scale", 1)
+            if facing not in (0, 90, 180, 270) or scale > 255:
+                raise ValueError("Invalid costume facing or scale")
+            palette_name = asset["palette"]
+            sequences[name] = CostumeSequence(costume, tuple(tracks), facing,
+                integer(asset["tick_ms"], "costume tick duration", 1), scale,
+                palettes[palette_name], palette_name == timeline_name)
+            continue
         end = 0
         frames = []
         for frame in asset["frames"]:
@@ -184,6 +241,8 @@ def load_scene(path):
             loop, visible = key.get("loop", False), key.get("visible", True)
             if type(loop) is not bool or type(visible) is not bool:
                 raise ValueError(f"Invalid loop or visibility flag: {name}")
+            if isinstance(sequences[sequence], CostumeSequence) and (loop or key.get("phase_ms", 0)):
+                raise ValueError("Costume cursor sequences use their authored interval timing")
             mask_name = key.get("occlusion_mask")
             if mask_name is not None and mask_name not in masks:
                 raise ValueError(f"Unknown occlusion mask {mask_name} for {name}")
@@ -236,7 +295,12 @@ class Scene:
             start, sequence, position, depth, scale, phase, loop, visible, mask, draw_order = states[
                 bisect_right(times, time_ms) - 1]
             if visible:
-                frame = sequence.sample(time_ms - start + phase, loop)
+                if isinstance(sequence, CostumeSequence):
+                    screen = position[0] - left, position[1] - top
+                    palette = self.palette_at(time_ms) if sequence.animated_palette else None
+                    frame = sequence.sample(time_ms - start, palette, self.size, screen)
+                else:
+                    frame = sequence.sample(time_ms - start + phase, loop)
                 draws.append((depth, position[1], draw_order, name, position, scale, frame, mask))
         for _, _, _, name, (x, y), scale, frame, mask in sorted(draws):
             sprite = indexed_rgba(frame.image, self.palette_at(time_ms)) if frame.palette_name else frame.image

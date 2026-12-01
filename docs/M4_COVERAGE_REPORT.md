@@ -58,7 +58,9 @@ evidence rather than full-library coverage.
   header requires four pixels, and the bounded payload decodes three.
   Source offsets and failing limb/cursor details are in the private report.
   The 11 long cycles have joint cursor periods between 2,508 and 572,880
-  ticks. Their limb cels decode, and full-length scene export is unverified.
+  ticks. Their limb cels decode. Compiled scenes now sample long stateful
+  intervals on demand, with synthetic verification. Full-period
+  original-game exports remain unverified.
 - Original actor initialization and transitions remain unverified for
   representative partial costumes, including Largo. Static initialization
   evidence does not establish game execution order.

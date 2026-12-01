@@ -10,6 +10,7 @@ import tempfile
 import unittest
 
 from scummbucket.cli import main
+from scummbucket.compiled_scene import load_scene
 from test_inspector import chunk, index, make_zip
 from test_object_images import synth_obim
 
@@ -23,7 +24,7 @@ COLORS = {1: (0, 190, 220), 5: (220, 38, 28), 6: (22, 70, 225),
           7: (18, 201, 51), 8: (221, 42, 160)}
 
 
-def acceptance_archive(path):
+def acceptance_archive(path, *, long_cycle=False):
     palette = bytearray(768)
     for slot, color in COLORS.items():
         palette[slot * 3:slot * 3 + 3] = bytes(color)
@@ -34,15 +35,19 @@ def acceptance_archive(path):
                  + chunk("CLUT", palette) + chunk("TRNS", b"\x05")
                  + chunk("RMIM", chunk("IM00", bitmap + mask)) + synth_obim()
                  + chunk("OBCD", chunk("CDHD", struct.pack("<H", 99) + bytes(11))))
-    costume = bytearray(128)
+    command_stream = bytes([0, 1] * 23 + [0] + [0, 1] * 26 + [0, 0x79]) if long_cycle else bytes([0, 1, 0, 0x79])
+    table = 112 + len(command_stream)
+    costume = bytearray(table + 8)
     costume[:4] = b"COST"
     costume[8:14] = bytes([7, 0xD8, 0, 5, 6, 7])
-    for slot, target in ((26, 112), (28, 120), (30, 124), (60, 86), (68, 96)):
+    for slot, target in ((26, 112), (28, table), (30, table + 4), (60, 86), (68, 96)):
         struct.pack_into("<H", costume, slot, target - 2)
-    costume[86:94] = bytes([0, 192, 0, 0, 1, 2, 0, 0])
-    costume[96:101] = bytes([0, 64, 3, 0, 0])
-    costume[112:116] = bytes([0, 1, 0, 0x79])
-    for pointer, width, y, run in [(120, 2, 0, 0x12), (122, 2, 0, 0x22), (124, 1, 1, 0x31)]:
+    costume[86:94] = bytes([0, 192, 0, 0, 46 if long_cycle else 1,
+                             47 if long_cycle else 2, 0, 52 if long_cycle else 0])
+    costume[96:101] = bytes([0, 64, len(command_stream) - 1, 0, 0])
+    costume[112:table] = command_stream
+    for pointer, width, y, run in [(table, 2, 0, 0x12), (table + 2, 2, 0, 0x22),
+                                   (table + 4, 1, 1, 0x31), (table + 6, 1, 1, 0x21)]:
         struct.pack_into("<H", costume, pointer, len(costume) - 2)
         costume.extend(struct.pack("<HHhhhhB", width, 1, 0, y, 0, 0, run))
     struct.pack_into(">I", costume, 4, len(costume))
@@ -94,6 +99,45 @@ def acceptance_recipe():
 
 @unittest.skipIf(Image is None, "Pillow is required")
 class HeldOutSceneAcceptance(unittest.TestCase):
+    def test_long_cycle_samples_and_transitions_match_short_replay(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            archive = root / "input.zip"
+            acceptance_archive(archive, long_cycle=True)
+            manifests = {}
+            period = 47 * 53
+            for name, transition in (("long", period * 40 + 9), ("short", 9)):
+                recipe = acceptance_recipe()
+                recipe["duration_ms"] = transition + 4
+                recipe["actors"] = recipe["actors"][:1]
+                recipe["objects"] = []
+                for state in recipe["actors"][0]["states"]:
+                    state["tick_ms"] = 1
+                recipe["actors"][0]["states"][1]["at_ms"] = transition
+                recipe["actors"].append(dict(id="scaled", costume=1, stateful=True,
+                    states=[dict(state, position=[5, 4], native_scale=192, occlusion_mask="ZP01")
+                            for state in recipe["actors"][0]["states"]]))
+                recipe["palette_cycle"]["updates"][0]["at_ms"] = 4
+                path = root / (name + ".json")
+                path.write_text(json.dumps(recipe), encoding="utf-8")
+                output = root / name
+                self.assertEqual(main(["scene", "compile", str(archive), "--recipe", str(path),
+                                       "--output-dir", str(output)]), 0)
+                manifests[name] = output / "scene.json"
+            archive.rename(root / "archive-away.zip")
+            spec = json.loads(manifests["long"].read_bytes())
+            self.assertEqual(spec["version"], 3)
+            sequence = next(row for row in spec["sequences"].values() if "costume_tracks" in row)
+            self.assertEqual([len(row["cursors"]) for row in sequence["costume_tracks"][:2]], [47, 53])
+            self.assertEqual(len(list((root / "long").glob("*.cost"))), 1)
+            long, short = (load_scene(manifests[name]) for name in ("long", "short"))
+            for time in (10, 4, 8, 9, 12, 6):
+                self.assertEqual(long.frame_at(period * 40 + time).tobytes(), short.frame_at(time).tobytes())
+            costume_path = root / "long" / sequence["costume"]["path"]
+            costume_path.write_bytes(b"changed")
+            with self.assertRaisesRegex(ValueError, "Asset hash differs"):
+                load_scene(manifests["long"])
+
     def test_cli_compiles_replays_and_detects_missing_mask(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

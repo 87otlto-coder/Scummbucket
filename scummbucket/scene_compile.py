@@ -262,6 +262,7 @@ def compile_scene(archive, recipe, output):
             spec["entities"].append({"id": obj["id"], "states": states})
 
         costumes = linked_costumes(report)
+        costume_assets = {}
         for actor_number, actor in enumerate(recipe.get("actors", [])):
             resource_id = integer(actor["costume"], "costume ID")
             if resource_id not in costumes:
@@ -279,6 +280,7 @@ def compile_scene(archive, recipe, output):
                 raise ValueError("Actor stateful must be a boolean")
             player = CostumePlayback(costume) if stateful else None
             for state_number, state in enumerate(authored_states):
+                dynamic = False
                 animation = integer(state["animation"], "COST animation")
                 facing = integer(state["facing"], "COST facing")
                 tick_ms = integer(state["tick_ms"], "COST tick duration", 1)
@@ -301,16 +303,23 @@ def compile_scene(archive, recipe, output):
                         if state_number + 1 < len(authored_states) else recipe["duration_ms"],
                         "actor state end", 1)
                     ticks = (stop_ms - start_ms + tick_ms - 1) // tick_ms
-                    if not 1 <= ticks <= 2048:
-                        raise ValueError("Stateful COST state must span 1..2048 ticks")
+                    if ticks < 1:
+                        raise ValueError("Stateful COST state must span at least one tick")
                     player.select(animation, facing)
-                    poses = [player.pose()]
-                    for _ in range(1, ticks):
-                        player.tick()
-                        poses.append(player.pose())
-                    if stop_ms == start_ms + ticks * tick_ms and state_number + 1 < len(authored_states):
-                        player.tick()
-                    mode, loop_start = "timeline", 0
+                    dynamic = ticks > 2048
+                    if dynamic:
+                        cursor_tracks = [player.cursor_track(limb) for limb in range(16)]
+                        if state_number + 1 < len(authored_states):
+                            player.seek_cursors(cursor_tracks, (stop_ms - start_ms) // tick_ms)
+                        mode, loop_start = "cursor-timeline", 0
+                    else:
+                        poses = [player.pose()]
+                        for _ in range(1, ticks):
+                            player.tick()
+                            poses.append(player.pose())
+                        if stop_ms == start_ms + ticks * tick_ms and state_number + 1 < len(authored_states):
+                            player.tick()
+                        mode, loop_start = "timeline", 0
                     key = f"costume-timeline-{actor_number}-{state_number}"
                 if native_scale != 255:
                     viewport = pair(recipe.get("size", [width, height]), "size", 1)
@@ -320,7 +329,20 @@ def compile_scene(archive, recipe, output):
                     key += f"-scale-{native_scale}-at-{x}-{y}"
                 if costume.palette != default_palette:
                     key += f"-palette-{costume.palette.hex()}"
-                if key not in spec["sequences"]:
+                if dynamic:
+                    spec["version"] = 3
+                    if resource_id not in costume_assets:
+                        costume_assets[resource_id] = write(f"costume-{resource_id}.cost", raw)
+                    spec["sequences"][key] = {
+                        "costume": costume_assets[resource_id], "costume_palette": list(costume.palette),
+                        "costume_tracks": [{"cursors": draw, "loop_start": repeat}
+                                           for _, draw, repeat in cursor_tracks],
+                        "native_scale": native_scale, "palette": "room", "facing": facing, "tick_ms": tick_ms,
+                        "provenance": {"costume_id": resource_id, "source_offset": start,
+                                       "source_length": length, "sha256": sha256(raw).hexdigest(),
+                                       "animation": animation, "facing": facing, "playback": mode},
+                    }
+                elif key not in spec["sequences"]:
                     if not stateful:
                         poses, mode, loop_start = direct_poses(costume, animation, facing,
                                                                base_animation=base_animation)

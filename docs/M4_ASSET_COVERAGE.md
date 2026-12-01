@@ -643,3 +643,23 @@ no transient in these 11 cases. The synthetic regression checks
 two coprime limb cycles and a one-shot limb with a transient.
 Coverage differentiates these cases from sampled joint playback.
 Full-period scene playback and export remain outside this check.
+
+### On-demand long costume playback
+
+Stateful scene intervals longer than 2,048 ticks compile to scene
+format version 3. The package stores each limb's cursor track and
+repeat index plus one checksummed costume asset per resource.
+The player resolves each limb from the requested timestamp and
+composes that pose with the current palette. Visual cursors carry
+into the next authored state. The recipe does not execute sound
+or animation counter effects. Shorter intervals still compile
+through the existing frame path, and versions 1 and 2 still load.
+
+A synthetic 2,491-tick joint cycle was sampled out of order after
+40 complete repetitions. Its distant and post-transition frames
+matched a short replay, including native scaling, a cropped camera,
+masking and palette cycling. A changed costume asset failed hash
+validation. The private Room 23 comparison still matched all
+reference pixels, and the native audit report matched the previous
+checkpoint byte for byte. Full-period original-game exports remain
+unverified.

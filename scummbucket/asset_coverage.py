@@ -95,26 +95,19 @@ def measure_long_cycle(player):
     for limb, initial in enumerate(player.limbs):
         if initial is None:
             continue
-        isolated = CostumePlayback(player.costume)
-        isolated.limbs[limb] = initial
-        isolated.hidden = player.hidden.copy()
-        seen = {}
+        raw, draw, settles = player.cursor_track(limb)
         drawable = 0
-        while isolated.limbs[limb].cursor not in seen:
-            cursor = isolated.limbs[limb].cursor
-            tick = len(seen)
-            seen[cursor] = tick
+        for tick, cursor in enumerate(draw):
+            if cursor == 65535:
+                continue
             try:
-                if isolated.pose()[limb] != 65535:
-                    decoded = isolated.costume.limb(limb, cursor)
-                    drawable += decoded is not None and bool(decoded[1].slots)
-                isolated.tick()
+                decoded = player.costume.limb(limb, cursor)
+                drawable += decoded is not None and bool(decoded[1].slots)
             except ValueError as exc:
                 row = {"limb": limb, "cursor": cursor, "limb_tick": tick}
                 failure(row, exc)
                 return row
-        settles = seen[isolated.limbs[limb].cursor]
-        periods.append({"limb": limb, "settle_ticks": settles, "period_ticks": len(seen) - settles,
+        periods.append({"limb": limb, "settle_ticks": settles, "period_ticks": len(raw) - settles,
                         "drawable_cursors": drawable})
     return {"status": "long_cycle_decoded", "sampled_ticks": 2048,
             "drawable_cursors": sum(row["drawable_cursors"] for row in periods),

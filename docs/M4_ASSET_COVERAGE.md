@@ -592,3 +592,14 @@ reference frames. It used observed draw state and masks. Reversing
 actor order produced 1,128 differing pixels. This comparison
 checks composition given captured context, while the timeline
 comparison checks cursor state across recorded selections.
+
+### Held-out synthetic archive-to-recipe acceptance
+
+Run `python -B -m unittest discover -s tests -p test_m4_scene_acceptance.py -v`.
+The fixture authors a small archive and four independent pixel
+references. It uses CLI compilation, verified asset loading,
+pixel comparison and PNG export. All 100 pixels matched across
+the four frames. The missing-mask control caused six differences.
+The package played and exported after the source archive was moved.
+This validates the combined recipe path with original synthetic
+data and leaves the original-game held-out scene open.

@@ -4,6 +4,15 @@ from scummbucket.script_relationships import initialization_pairs, verb_entries,
 
 
 class ScriptRelationshipTests(unittest.TestCase):
+    def test_pickup_uses_word_object_and_byte_room(self):
+        body = bytes([0x25, 0x34, 0x12, 9, 0x65, 0x78, 0x56, 3, 0, 0])
+        output = "[0000] (25) pickupObject(...);\n[0004] (65) pickupObject(...);\n[0009] (00) stop();\nEND"
+        direct, dynamic = verified_operands(body, output)
+        self.assertEqual(direct["operands"], {"object_id": {"mode": "constant", "value": 0x1234},
+                                              "room_id": {"mode": "constant", "value": 9}})
+        self.assertEqual(dynamic["operands"]["object_id"]["value"], 0x5678)
+        self.assertEqual(dynamic["operands"]["room_id"]["mode"], "runtime_variable")
+
     def test_later_actor_commands_and_unparsed_name(self):
         body = bytes([0x13, 3, 2, 8, 9, 13, 65, 0, 1, 42, 14, 6, 13, 255, 1, 0, 255, 0])
         output = "[0000] (13) ActorOps(...);\n[0011] (00) stopObjectCode();\nEND"

@@ -145,10 +145,39 @@ def query_catalogue(catalogue, *, kind=None, room=None, key=None):
     ]
 
 
+def inventory_candidates(catalogue):
+    """Find graphical objects targeted by a static pickup with an explicit room."""
+    pickup_evidence = defaultdict(list)
+    for asset in catalogue["assets"]:
+        metadata = asset["metadata"]
+        audits = metadata.get("room_script_audit", []) + metadata.get("object_script_audit", [])
+        if "operand_audit" in metadata:
+            audits = [metadata["operand_audit"], *audits]
+        for audit in audits:
+            for instruction in audit.get("relationships", []):
+                if instruction["operation"] != "pickupObject":
+                    continue
+                operands = instruction["operands"]
+                obj, room = operands["object_id"], operands["room_id"]
+                if obj["mode"] != "constant" or room["mode"] != "constant" or room["value"] == 0:
+                    continue
+                key = asset_key("object", obj["value"], room["value"])
+                pickup_evidence[key].append({
+                    "script_asset": asset["key"], "script_source_offset": audit["source_offset"],
+                    "instruction_offset": instruction["body_offset"],
+                })
+    return [
+        {"key": asset["key"], "decoded_states": states, "pickup_evidence": pickup_evidence[asset["key"]],
+         "runtime_verified": False}
+        for asset in catalogue["assets"] if asset["key"] in pickup_evidence
+        if (states := [state["tag"] for state in asset["metadata"]["states"] if state["status"] == "decoded"])
+    ]
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
-    for action in ("build", "inspect", "validate"):
+    for action in ("build", "inspect", "validate", "inventory"):
         command = commands.add_parser(action)
         command.add_argument("input", type=Path)
         if action == "build":
@@ -176,6 +205,8 @@ def main(argv=None):
         validate_catalogue(contents)
         if args.action == "inspect":
             print(json.dumps(query_catalogue(contents, kind=args.kind, room=args.room, key=args.key), indent=2))
+        elif args.action == "inventory":
+            print(json.dumps(inventory_candidates(contents), indent=2))
         else:
             print(f"Validated {len(contents['assets'])} catalogue records")
     except (OSError, KeyError, TypeError, ValueError) as exc:

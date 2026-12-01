@@ -27,7 +27,7 @@ ACTOR_OP_WIDTHS = {
 }
 
 
-def byte_operand(body, cursor, limit, variable, width=1):
+def read_operand(body, cursor, limit, variable, width=1):
     if not variable:
         if cursor + width > limit:
             raise ValueError(f"Truncated immediate operand at {cursor:#x}")
@@ -42,7 +42,7 @@ def byte_operand(body, cursor, limit, variable, width=1):
 
 
 def actor_ops(body, offset, limit, opcode):
-    actor, cursor = byte_operand(body, offset + 1, limit, bool(opcode & 0x80))
+    actor, cursor = read_operand(body, offset + 1, limit, bool(opcode & 0x80))
     while cursor < limit:
         subopcode_offset = cursor
         subopcode = body[cursor]
@@ -64,7 +64,7 @@ def actor_ops(body, offset, limit, opcode):
             return
         operands = []
         for mode, width in zip((0x80, 0x40, 0x20), widths):
-            operand, cursor = byte_operand(body, cursor, limit, bool(subopcode & mode), width)
+            operand, cursor = read_operand(body, cursor, limit, bool(subopcode & mode), width)
             operands.append(operand)
         if subopcode & 31 == 1:
             row["operands"]["costume_id"] = operands[0]
@@ -96,6 +96,7 @@ def verified_operands(body, output, *, minimum_offset=0, required_offsets=()):
         sound_name = SOUND_OPS.get(opcode & 0x7F)
         cursor = offset + 1
         operands = {}
+        widths = (1,)
         if sound_name:
             operation = sound_name
             modes = (bool(opcode & 0x80),)
@@ -104,17 +105,24 @@ def verified_operands(body, output, *, minimum_offset=0, required_offsets=()):
             operation = "animateActor"
             modes = (bool(opcode & 0x80), bool(opcode & 0x40))
             names = ("actor_id", "animation_command")
+            widths = (1, 1)
         elif opcode & 0x3F == 0x2D:
             operation = "putActorInRoom"
             modes = (bool(opcode & 0x80), bool(opcode & 0x40))
             names = ("actor_id", "room_id")
+            widths = (1, 1)
+        elif opcode & 0x3F == 0x25:
+            operation = "pickupObject"
+            modes = (bool(opcode & 0x80), bool(opcode & 0x40))
+            names = ("object_id", "room_id")
+            widths = (2, 1)
         elif opcode in (0x13, 0x53, 0x93, 0xD3):
             rows.extend(actor_ops(body, offset, limit, opcode))
             continue
         else:
             continue
-        for name, variable in zip(names, modes):
-            operands[name], cursor = byte_operand(body, cursor, limit, variable)
+        for name, variable, width in zip(names, modes, widths):
+            operands[name], cursor = read_operand(body, cursor, limit, variable, width)
         row = {"body_offset": offset, "opcode": opcode, "operation": operation,
                "operands": operands, "runtime_verified": False}
         rows.append(row)

@@ -1,10 +1,28 @@
 from copy import deepcopy
 import unittest
 
-from scummbucket.asset_catalogue import build_catalogue, query_catalogue
+from scummbucket.asset_catalogue import build_catalogue, inventory_candidates, query_catalogue
 
 
 class IncrementalCatalogueTests(unittest.TestCase):
+    def test_inventory_requires_decoded_graphics_and_explicit_pickup_room(self):
+        def pickup(room):
+            return {"operation": "pickupObject", "body_offset": room,
+                    "operands": {"object_id": {"mode": "constant", "value": 8},
+                                 "room_id": {"mode": "constant", "value": room}}}
+        catalogue = {"assets": [
+            {"key": "script:2", "metadata": {"operand_audit": {
+                "source_offset": 100, "relationships": [pickup(0), pickup(9), pickup(4)],
+            }}},
+            {"key": "object:4:8", "metadata": {"states": [{"tag": "IM01", "status": "decoded"}]}},
+            {"key": "object:9:8", "metadata": {"states": []}},
+        ]}
+        self.assertEqual(inventory_candidates(catalogue), [
+            {"key": "object:4:8", "decoded_states": ["IM01"], "runtime_verified": False,
+             "pickup_evidence": [{"script_asset": "script:2", "script_source_offset": 100,
+                                  "instruction_offset": 4}]},
+        ])
+
     def test_room_audit_checks_script_chunk_layout(self):
         chunk = {"tag": "LSCR", "source_offset": 42, "byte_length": 12}
         report = dict(schema="mi2-asset-coverage/1", sources=[], summary={},

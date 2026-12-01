@@ -22,8 +22,10 @@ The seeded provenance check independently checked one archived record per
 category and rejected a corrupted sound digest. The selected visual records
 include a 320 × 144 room layer with two masks, a costume with 32 drawable
 cold-start directions, and a two-bit font with 101 glyphs. The selected object
-has no separate graphical states. A graphical inventory-item check is still
-needed. These visual record counts come from archive decoding coverage.
+has no separate graphical states. A second seeded selection from graphical
+objects with explicit pickup operands found a 16 × 16 state and one mask.
+An in-memory decode reproduced the stored digest. The runtime inventory
+display remains unverified.
 
 The Room 23 timed reference comparison matched 8,017,920 indexed background
 pixels and 8,017,920 RGBA pixels across masked and unmasked captures.
@@ -51,7 +53,7 @@ evidence rather than full-library coverage.
 - Script-driven room behavior and dynamic palette changes remain partial.
   The controlled engine stress run does not establish natural 60-unit
   scheduler behavior.
-- A held-out graphical inventory item, final actor silhouettes, and an
+- Runtime inventory presentation, final actor silhouettes, and an
   independent held-out composed scene still need acceptance evidence.
   The two requested original-game demonstrations remain outside this report.
 - Owner review and acceptance are pending.

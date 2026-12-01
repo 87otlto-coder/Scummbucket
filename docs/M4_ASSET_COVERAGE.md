@@ -557,3 +557,21 @@ The final nonzero PCM frame was 27,870, before the stop block, and
 the capture was silent after the stop. These measurements verify one
 held-out native sequencer ending. The case has no measurable
 post-stop tail, so a cue with a sustained tail remains to be tested.
+
+### Held-out graphical pickup candidate
+
+The script audit now reads v5 pickupObject operands from verified
+instruction boundaries. Catalogue inventory lookup joins constant
+object and nonzero room operands to decoded object states. A zero
+room operand uses runtime context and is left unresolved. Run
+`python -B -m scummbucket.asset_catalogue inventory $catalogue` on
+a catalogue built with the updated global, room and object script
+audits.
+
+The private sweep verified 454 pickup instructions and found 33
+graphical candidates with explicit static room evidence. A fixed
+seed selected one candidate independently of pixel appearance. Its
+16 × 16 state and one depth mask decoded in memory, and the PNG
+digest matched the previous audit. The state is fully opaque. This
+verifies a stored graphical state and an authored pickup operand.
+Runtime inventory display and selection of its graphics remain open.

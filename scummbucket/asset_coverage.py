@@ -14,7 +14,7 @@ from .classic_costume import ClassicCostume, TruncatedCelError
 from .asset_catalogue import asset_key
 from .asset_media import publish_file
 from .costume_playback import CostumePlayback, direct_poses
-from .font_decode import decode_font
+from .font_decode import decode_font, font_atlas
 from .inspector import chunks, inspect_archive
 from .music import sound_rendition_chunks
 from .object_images import decode_object_state, encode_png, _decode_zplane
@@ -149,10 +149,10 @@ def checkpoint_costume(raw, checkpoint_dir):
     return entries
 
 
-def export_image(directory, name, png, role):
-    result = {"path": name, "role": role, "sha256": digest(png)}
+def export_media(directory, name, payload, role):
+    result = {"path": name, "role": role, "sha256": digest(payload)}
     try:
-        publish_file(directory / name, BytesIO(png), result["sha256"])
+        publish_file(directory / name, BytesIO(payload), result["sha256"])
     except (OSError, ValueError) as exc:
         failure(result, exc)
     else:
@@ -161,7 +161,10 @@ def export_image(directory, name, png, role):
 
 
 def sweep(archive, room_images=None, checkpoint_dir=None, *, resume_room_images=False,
-          object_images=None, resume_object_images=False):
+          object_images=None, resume_object_images=False, room_masks=False,
+          font_images=None, resume_font_images=False):
+    if room_masks and room_images is None:
+        raise ValueError("Room depth-mask export requires a room image directory")
     report, data = inspect_archive(archive)
     if data is None or report["status"] != "success":
         raise ValueError("Archive inspection failed: " + json.dumps(report["diagnostics"]))
@@ -174,6 +177,9 @@ def sweep(archive, room_images=None, checkpoint_dir=None, *, resume_room_images=
     if object_images is not None:
         object_images = Path(object_images)
         object_images.mkdir(parents=True, exist_ok=resume_object_images or object_images == room_images)
+    if font_images is not None:
+        font_images = Path(font_images)
+        font_images.mkdir(parents=True, exist_ok=resume_font_images or font_images in (room_images, object_images))
     if checkpoint_dir is not None:
         checkpoint_dir = Path(checkpoint_dir)
         checkpoint_dir.mkdir(parents=True, exist_ok=True)
@@ -205,13 +211,18 @@ def sweep(archive, room_images=None, checkpoint_dir=None, *, resume_room_images=
                         mr.update(status="decoded", sha256=digest(mask))
                     except Exception as exc:
                         failure(mr, exc)
+                    else:
+                        if room_masks:
+                            role = plane.tag.lower()
+                            mr["export"] = export_media(room_images, f"room-{rid:03}-{role}.png",
+                                                        encode_png(w, h, mask, rgba=False), role)
                     row["masks"].append(mr)
             if room_images is not None:
                 rgba = b"".join(pal[i*3:i*3+3] + bytes([a]) for i,a in
                                 zip(bg["indexed_pixels"], bg["alpha"]))
                 png = encode_png(w,h,rgba,rgba=True)
                 name = f"room-{rid:03}.png"
-                result = export_image(room_images, name, png, "room_layer")
+                result = export_media(room_images, name, png, "room_layer")
                 if result["status"] == "verified":
                     row.update(png=name, png_sha256=result["sha256"])
                 else:
@@ -243,10 +254,10 @@ def sweep(archive, room_images=None, checkpoint_dir=None, *, resume_room_images=
                               png_sha256=digest(png), masks={k:digest(v) for k,v in masks.items()})
                     if object_images is not None:
                         prefix = f"object-{rid:03}-{ob['id']:05}-{tag.lower()}"
-                        st["exports"] = [export_image(object_images, f"{prefix}.png", png, tag.lower())]
+                        st["exports"] = [export_media(object_images, f"{prefix}.png", png, tag.lower())]
                         for mask_tag, mask in sorted(masks.items()):
                             role = f"{tag.lower()}_{mask_tag.lower()}"
-                            st["exports"].append(export_image(
+                            st["exports"].append(export_media(
                                 object_images, f"{prefix}-{mask_tag.lower()}.png", mask, role))
                 except Exception as exc:
                     failure(st, exc)
@@ -279,10 +290,25 @@ def sweep(archive, room_images=None, checkpoint_dir=None, *, resume_room_images=
         try:
             if directory == "DCHR":
                 f = decode_font(raw)
-                gs = f.pop("glyphs")
-                row.update(f, status="decoded", glyphs=[dict(
+                gs = f["glyphs"]
+                row.update({k: v for k, v in f.items() if k != "glyphs"}, status="decoded", glyphs=[dict(
                     {k:v for k,v in g.items() if k != "slots"}, slots_sha256=digest(g["slots"]))
                     for g in gs])
+                if font_images is not None:
+                    try:
+                        atlas, character_map = font_atlas(f)
+                        character_map.update(resource_id=e["id"], source_offset=off, source_sha256=row["sha256"],
+                                             atlas_role="atlas", atlas_sha256=digest(atlas))
+                        payload = (json.dumps(character_map, indent=2) + "\n").encode("utf-8")
+                    except ValueError as exc:
+                        row["font_export"] = {}
+                        failure(row["font_export"], exc)
+                    else:
+                        prefix = f"font-{e['id']:03}"
+                        row["exports"] = [
+                            export_media(font_images, f"{prefix}-atlas.png", atlas, "atlas"),
+                            export_media(font_images, f"{prefix}-characters.json", payload, "character_map"),
+                        ]
             else:
                 row.update(status="opened", sequences=checkpoint_costume(raw, checkpoint_dir))
         except Exception as exc:
@@ -312,31 +338,40 @@ def sweep(archive, room_images=None, checkpoint_dir=None, *, resume_room_images=
     return out
 
 
-def make_media_manifest(report, destination, room_images, object_images):
-    root = destination.parent.resolve()
-    entries = []
-    failed = 0
+def requested_exports(report, room_images, object_images, font_images, room_masks):
     if room_images is not None:
-        prefix = room_images.resolve().relative_to(root)
         for room in report["rooms"]:
-            if "png" not in room:
-                failed += 1
-                continue
-            entries.append({"key": asset_key("room", room["id"]), "role": "room_layer",
-                            "path": (prefix / room["png"]).as_posix(), "sha256": room["png_sha256"]})
+            key = asset_key("room", room["id"])
+            layer = {"role": "room_layer", "path": room["png"], "sha256": room["png_sha256"],
+                     "status": "verified"} if "png" in room else None
+            yield key, room_images, layer
+            if room_masks:
+                for mask in room["masks"]:
+                    yield key, room_images, mask.get("export")
     if object_images is not None:
-        prefix = object_images.resolve().relative_to(root)
         for obj in report["objects"]:
             key = asset_key("object", obj["id"], obj["room"])
             for state in obj["states"]:
-                if "exports" not in state:
-                    failed += 1
-                for export in state.get("exports", []):
-                    if export["status"] != "verified":
-                        failed += 1
-                        continue
-                    entries.append({"key": key, "role": export["role"], "sha256": export["sha256"],
-                                    "path": (prefix / export["path"]).as_posix()})
+                for export in state.get("exports", [None]):
+                    yield key, object_images, export
+    if font_images is not None:
+        for font in report["fonts"]:
+            key = asset_key("font", font["id"])
+            for export in font.get("exports", [None]):
+                yield key, font_images, export
+
+
+def make_media_manifest(exports, destination):
+    root = destination.parent.resolve()
+    entries = []
+    failed = 0
+    for key, directory, export in exports:
+        if export is None or export["status"] != "verified":
+            failed += 1
+            continue
+        prefix = directory.resolve().relative_to(root)
+        entries.append({"key": key, "role": export["role"], "sha256": export["sha256"],
+                        "path": (prefix / export["path"]).as_posix()})
     return {"schema": "scummbucket-media-input/1", "media": entries, "failed_exports": failed}
 
 
@@ -347,9 +382,12 @@ def main(argv=None):
     parser.add_argument("--room-images", type=Path)
     parser.add_argument("--resume-room-images", action="store_true",
                         help="Reuse existing room PNGs only when their checksums match")
+    parser.add_argument("--room-depth-masks", action="store_true", help="Include room depth masks with room PNGs")
     parser.add_argument("--object-images", type=Path, help="Export object state and depth mask PNGs")
     parser.add_argument("--resume-object-images", action="store_true", help="Reuse matching object PNGs")
-    parser.add_argument("--media-manifest", type=Path, help="Write a portable manifest of verified PNGs")
+    parser.add_argument("--font-images", type=Path, help="Export font atlases and character maps")
+    parser.add_argument("--resume-font-images", action="store_true", help="Reuse matching font assets")
+    parser.add_argument("--media-manifest", type=Path, help="Write a portable manifest of verified media files")
     parser.add_argument("--checkpoint-dir", type=Path, help="Reuse verified costume audit checkpoints")
     args = parser.parse_args(argv)
     if args.output.exists():
@@ -358,35 +396,34 @@ def main(argv=None):
         parser.error("--resume-room-images requires --room-images")
     if args.resume_object_images and args.object_images is None:
         parser.error("--resume-object-images requires --object-images")
+    if args.resume_font_images and args.font_images is None:
+        parser.error("--resume-font-images requires --font-images")
+    if args.room_depth_masks and args.room_images is None:
+        parser.error("--room-depth-masks requires --room-images")
+    image_directories = (args.room_images, args.object_images, args.font_images)
     if args.media_manifest:
-        if not (args.room_images or args.object_images):
-            parser.error("--media-manifest requires --room-images or --object-images")
+        if not any(image_directories):
+            parser.error("--media-manifest requires a room, object or font output directory")
         if args.media_manifest.resolve() == args.output.resolve() or args.media_manifest.exists():
             parser.error("Media manifest path must be new and distinct from the report")
         root = args.media_manifest.parent.resolve()
         if any(path is not None and not path.resolve().is_relative_to(root)
-               for path in (args.room_images, args.object_images)):
+               for path in image_directories):
             parser.error("Media output directories must be inside the manifest directory")
     result = sweep(args.archive, args.room_images, args.checkpoint_dir,
                    resume_room_images=args.resume_room_images, object_images=args.object_images,
-                   resume_object_images=args.resume_object_images)
+                   resume_object_images=args.resume_object_images, room_masks=args.room_depth_masks,
+                   font_images=args.font_images, resume_font_images=args.resume_font_images)
     with args.output.open("x", encoding="utf-8") as stream:
         json.dump(result, stream, indent=2)
         stream.write("\n")
     print(json.dumps(result["summary"], indent=2))
+    exports = list(requested_exports(result, *image_directories, args.room_depth_masks))
     if args.media_manifest:
-        manifest = make_media_manifest(result, args.media_manifest, args.room_images, args.object_images)
+        manifest = make_media_manifest(exports, args.media_manifest)
         payload = (json.dumps(manifest, indent=2) + "\n").encode("utf-8")
         publish_file(args.media_manifest, BytesIO(payload), digest(payload))
-        if manifest["failed_exports"]:
-            return 2
-    if args.room_images and any("png" not in room for room in result["rooms"]):
-        return 2
-    if args.object_images and any(
-            state["status"] != "decoded" or any(e["status"] != "verified" for e in state.get("exports", []))
-            for obj in result["objects"] for state in obj["states"]):
-        return 2
-    return 0
+    return 2 if any(export is None or export["status"] != "verified" for _, _, export in exports) else 0
 
 
 if __name__ == "__main__":

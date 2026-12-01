@@ -1,7 +1,8 @@
 """SCUMM v5 CHAR glyph decoding; color slots are preserved, not runtime colors."""
 from struct import unpack_from
 
-from .object_images import MAX_PIXELS
+from .object_images import MAX_PIXELS, encode_png
+
 
 def decode_font(chunk):
     """Return header metadata and native glyph color slots (zero transparent)."""
@@ -75,3 +76,32 @@ def render_glyph_run(font, codes, colors):
         sprite = Image.frombytes("RGBA", (width, height), b"".join(rgba[slot] for slot in slots))
         image.alpha_composite(sprite, (x - left, y - top))
     return image, (-left, -top)
+
+
+def font_atlas(font):
+    """Lay out native glyph rectangles with a reversible slot preview palette."""
+    glyphs = font["glyphs"]
+    cell_width = max((glyph["width"] for glyph in glyphs), default=0) + 2
+    cell_height = max((glyph["height"] for glyph in glyphs), default=0) + 2
+    columns = min(16, max(1, len(glyphs)))
+    rows = max(1, (len(glyphs) + columns - 1) // columns)
+    width, height = cell_width * columns, cell_height * rows
+    if width * height > MAX_PIXELS:
+        raise ValueError("Font atlas exceeds pixel limit")
+    slots = (1 << font["bits_per_pixel"]) - 1
+    shades = [slot * 255 // slots for slot in range(slots + 1)]
+    colors = [bytes(4), *(bytes([shade, shade, shade, 255]) for shade in shades[1:])]
+    pixels = bytearray(width * height * 4)
+    mapping = []
+    for index, glyph in enumerate(glyphs):
+        x, y = (index % columns) * cell_width + 1, (index // columns) * cell_height + 1
+        w, h = glyph["width"], glyph["height"]
+        for line in range(h):
+            start = ((y + line) * width + x) * 4
+            pixels[start:start + w * 4] = b"".join(colors[slot] for slot in glyph["slots"][line*w:(line+1)*w])
+        mapping.append({**{key: value for key, value in glyph.items() if key != "slots"},
+                        "atlas_rect": [x, y, w, h]})
+    metadata = {key: value for key, value in font.items() if key != "glyphs"}
+    metadata.update(schema="scummbucket-font-atlas/1", size=[width, height], glyphs=mapping,
+                    transparent_slot=0, preview_slot_shades=shades)
+    return encode_png(width, height, pixels, rgba=True), metadata

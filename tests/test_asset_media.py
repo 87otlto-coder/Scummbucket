@@ -1,6 +1,7 @@
 from hashlib import sha256
 import json
 from pathlib import Path
+import struct
 import tempfile
 import unittest
 
@@ -8,9 +9,48 @@ from scummbucket.asset_catalogue import build_catalogue
 from scummbucket.asset_coverage import main as coverage_main
 from scummbucket.asset_media import pack_media, validate_media
 from test_m4_scene_acceptance import acceptance_archive
+from test_inspector import chunk
 
 
 class MediaBatchTests(unittest.TestCase):
+    def test_room_depth_mask_and_font_atlas_publish_portable_links(self):
+        try:
+            from PIL import Image
+        except ImportError:
+            self.skipTest("Pillow is required")
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            archive = root / "synthetic.zip"
+            char = chunk("CHAR", bytes(21) + struct.pack("<BBHI", 2, 5, 1, 8)
+                         + struct.pack("<BBbbB", 2, 2, -1, 2, 0b00011011))
+            acceptance_archive(archive, font_chunk=char)
+            layers, fonts = root / "layers", root / "fonts"
+            report, manifest = root / "report.json", root / "media.json"
+            args = [str(archive), "--room-images", str(layers), "--room-depth-masks",
+                    "--font-images", str(fonts)]
+            self.assertEqual(coverage_main([*args, "--output", str(report), "--media-manifest", str(manifest)]), 0)
+            generated = json.loads(manifest.read_bytes())
+            self.assertEqual({r["role"] for r in generated["media"]},
+                             {"room_layer", "zp01", "atlas", "character_map"})
+            package = root / "portable"
+            self.assertEqual(pack_media(build_catalogue(json.loads(report.read_bytes())),
+                                        generated, root, package)["status"], "success")
+            catalogue = json.loads((package / "catalogue.json").read_bytes())
+            self.assertEqual(validate_media(catalogue, package), {"references": 4, "unique_files": 4})
+            with Image.open(layers / "room-001-zp01.png") as pixels:
+                self.assertEqual([pixels.getpixel((x, 0)) for x in range(8)], [0, 0, 0, 0, 0, 255, 0, 0])
+            mapping = json.loads((fonts / "font-001-characters.json").read_bytes())
+            self.assertEqual(mapping["glyphs"][0]["atlas_rect"], [1, 1, 2, 2])
+            self.assertEqual(mapping["glyphs"][0]["offset_x"], -1)
+            self.assertEqual(mapping["glyphs"][0]["advance"], 1)
+            with Image.open(fonts / "font-001-atlas.png") as pixels:
+                self.assertEqual([pixels.getpixel((x, y)) for y in (1, 2) for x in (1, 2)],
+                                 [(0, 0, 0, 0), (85, 85, 85, 255), (170, 170, 170, 255), (255, 255, 255, 255)])
+            repeat = root / "media-repeat.json"
+            self.assertEqual(coverage_main([*args, "--output", str(root / "repeat.json"),
+                "--media-manifest", str(repeat), "--resume-room-images", "--resume-font-images"]), 0)
+            self.assertEqual(manifest.read_bytes(), repeat.read_bytes())
+
     def test_native_export_manifest_skips_conflicting_file_and_preserves_decode_status(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

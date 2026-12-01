@@ -79,7 +79,10 @@ def build_catalogue(report, *, previous=None, kinds=KINDS, script_audit=None):
             key = asset_key(kind, row["id"], row.get("room"))
             references = room_references(kind, row)
             # Coverage PNG paths are relative to a separate export directory.
-            metadata = {k: v for k, v in row.items() if k not in ("png", "png_sha256")}
+            metadata = {k: v for k, v in row.items() if k not in ("png", "png_sha256", "exports")}
+            if kind == "room" and "masks" in row:
+                metadata["masks"] = [{k: v for k, v in mask.items() if k != "export"}
+                                     for mask in row["masks"]]
             if kind == "object" and "states" in row:
                 metadata["states"] = [{k: v for k, v in state.items() if k != "exports"}
                                       for state in row["states"]]

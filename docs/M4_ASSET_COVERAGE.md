@@ -714,3 +714,22 @@ the packager deduplicated them to four files. The manifest remained
 byte-identical on resume. A conflicting object file caused an
 explicit partial result while the eight unaffected links remained
 available.
+
+### Room masks and font atlases
+
+Add `--room-depth-masks` with `--room-images` to include room depth
+mask PNGs. Add `--font-images $fonts` to export an atlas and JSON
+character map per font. Use `--resume-font-images` to reuse verified
+font files, and keep the font output directory under the media
+manifest's parent.
+
+The atlas uses native glyph rectangles and a reversible grayscale
+mapping of color slots for preview. The character map records the
+original codes, signed bearings, advance, font metrics, original
+color map, atlas coordinates and source and atlas checksums.
+Slot zero is transparent. Runtime text colors come from the caller.
+
+The synthetic pipeline verified pixels for a binary room mask and
+a two-bit atlas. A complete synthetic package produced 12 verified
+links to seven unique files, with byte-identical media manifests
+on resume. Individual glyph PNGs remain a separate export task.

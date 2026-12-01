@@ -64,10 +64,11 @@ evidence rather than full-library coverage.
 - Original actor initialization and transitions remain unverified for
   representative partial costumes, including Largo. Static initialization
   evidence does not establish game execution order.
-- Full batch asset export remains open. Room layers and object states and masks
-  now emit verified links automatically. Room depth mask export, font atlases,
-  inventory presentation, audio render coverage, and individual failure
-  resolution still need work. The portable pipeline was verified on synthetic media.
+- Full batch asset export remains open. Room layers and depth masks, object
+  states and masks, and font atlases and character maps now emit verified links
+  automatically. Individual glyph PNGs, inventory presentation, audio render
+  coverage, and individual failure resolution still need work. The portable
+  pipeline was verified on synthetic media.
 - Script-driven room behavior and dynamic palette changes remain partial.
   The controlled engine stress run does not establish natural 60-unit
   scheduler behavior.

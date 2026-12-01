@@ -9,7 +9,7 @@ import unittest
 
 from scummbucket.asset_catalogue import build_catalogue
 from scummbucket.asset_coverage import main as coverage_main
-from scummbucket.asset_media import pack_media, pack_media_manifests, validate_media
+from scummbucket.asset_media import media_inventory, pack_media, pack_media_manifests, validate_media
 from scummbucket.audio_media import export_audio_manifest
 from scummbucket.compiled_scene import load_scene
 from scummbucket.cli import main
@@ -50,6 +50,9 @@ class MediaBatchTests(unittest.TestCase):
             self.assertEqual(completed["validation"], {"references": 11, "unique_files": 6})
             self.assertEqual(room_png.read_bytes(), initial)
             self.assertTrue((output / completed["catalogue"]).is_file())
+            inventory = json.loads((output / completed["media_inventory"]).read_bytes())
+            self.assertEqual(inventory["counts"]["costume"], {"missing": 1})
+            self.assertEqual(inventory["counts"], completed["media_counts"])
             with redirect_stdout(StringIO()) as captured:
                 self.assertEqual(main([*args, "--resume"]), 0)
             self.assertEqual(json.loads(captured.getvalue()), completed)
@@ -104,6 +107,16 @@ class MediaBatchTests(unittest.TestCase):
             with redirect_stdout(StringIO()) as captured:
                 self.assertEqual(main([*args, "--resume"]), 0)
             self.assertEqual(json.loads(captured.getvalue()), batch)
+            inventory = json.loads((batch_output / batch["media_inventory"]).read_bytes())
+            self.assertEqual(inventory["counts"]["costume"], {"verified_media": 1})
+            self.assertEqual(inventory["counts"]["sound"], {"verified_media": 1})
+            self.assertEqual([row["key"] for row in inventory["resources"]],
+                             sorted(asset["key"] for asset in packed["assets"]))
+            sound["media"] = [evidence_link]
+            self.assertEqual(media_inventory(packed, package)["counts"]["sound"], {"evidence_only": 1})
+            (package / evidence_link["path"]).write_bytes(b"{}")
+            with self.assertRaisesRegex(ValueError, "Media hash differs"):
+                media_inventory(packed, package)
             wav.write_bytes(pcm_wave(bytes([128, 240, 1, 169]), 11025))
             with self.assertRaisesRegex(ValueError, "sample bytes differ"):
                 export_audio_manifest(catalogue, [], root / "negative", archive=archive, sampled=[(1, wav)])

@@ -171,10 +171,43 @@ def validate_media(catalogue, directory):
     return {"references": references, "unique_files": len(files)}
 
 
+def media_inventory(catalogue, directory):
+    validation = validate_media(catalogue, directory)
+    counts = defaultdict(lambda: defaultdict(int))
+    resources = []
+    for asset in catalogue["assets"]:
+        kind = asset["kind"]
+        links = sorted(asset.get("media", []), key=lambda ref: ref["role"])
+        formats = {(ref["role"], Path(ref["path"]).suffix.lower()) for ref in links}
+        if kind == "costume":
+            has_media = any(role.startswith("scene_") and suffix == ".zip" for role, suffix in formats)
+        elif kind == "sound":
+            has_media = any(role.startswith("audio_") and suffix == ".wav" for role, suffix in formats)
+        else:
+            has_media = any(suffix == ".png" for _, suffix in formats)
+
+        if kind == "script":
+            status = "metadata_only"
+        elif has_media:
+            status = "verified_media"
+        elif kind == "sound" and any(role.startswith("audio_evidence_") and suffix == ".json"
+                                     for role, suffix in formats):
+            status = "evidence_only"
+        else:
+            status = "other_links" if links else "missing"
+        counts[kind][status] += 1
+        resources.append({"key": asset["key"], "kind": kind, "status": status,
+                          "links": links})
+
+    return {"schema": "scummbucket-media-inventory/1", "validation": validation,
+            "counts": {kind: dict(counts[kind]) for kind in sorted(counts)},
+            "resources": sorted(resources, key=lambda row: row["key"])}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     actions = parser.add_subparsers(dest="action", required=True)
-    for action in ("pack", "validate"):
+    for action in ("pack", "validate", "inventory"):
         command = actions.add_parser(action)
         command.add_argument("catalogue", type=Path)
         if action == "pack":
@@ -186,6 +219,8 @@ def main():
         if args.action == "pack":
             manifests = [(json.loads(path.read_bytes()), path.parent) for path in args.manifest]
             result = pack_media_manifests(catalogue, manifests, args.output)
+        elif args.action == "inventory":
+            result = media_inventory(catalogue, args.catalogue.parent)
         else:
             result = validate_media(catalogue, args.catalogue.parent)
     except (OSError, KeyError, TypeError, ValueError) as exc:

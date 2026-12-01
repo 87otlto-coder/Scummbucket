@@ -7,7 +7,7 @@ from pathlib import Path
 
 from .asset_catalogue import build_catalogue
 from .asset_coverage import make_media_manifest, requested_exports, sweep
-from .asset_media import confined_path, pack_media_manifests, publish_file, validate_media
+from .asset_media import confined_path, media_inventory, pack_media_manifests, publish_file
 from .inspector import inspect_archive
 
 
@@ -95,9 +95,11 @@ def run_batch(archive, output, *, categories=CATEGORIES, media_manifests=(), scr
                                 for row in packed["media"] if row["status"] == "failed")
             else:
                 path = package / "catalogue.json"
-                validation = validate_media(json.loads(path.read_bytes()), package)
+                coverage = media_inventory(json.loads(path.read_bytes()), package)
+                inventory_path = snapshot(reports, "media-inventory", coverage)
                 result.update(status="success", catalogue=path.relative_to(output).as_posix(),
-                              validation=validation)
+                              validation=coverage["validation"], media_counts=coverage["counts"],
+                              media_inventory=inventory_path.relative_to(output).as_posix())
         except (KeyError, OSError, TypeError, ValueError) as exc:
             problems.append({"category": "package", "reason": str(exc)})
     result_path = snapshot(reports, "batch", result)

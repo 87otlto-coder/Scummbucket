@@ -839,3 +839,18 @@ exits with code 2. After repairing a missing input file, rerun with the
 same options and `--resume` to reuse verified exports and checkpoints.
 Changes to the archive, selected categories or input manifest contents
 require a fresh output directory.
+
+A successful batch also writes the per-resource media inventory under
+`reports/` and includes its counts in the batch summary. To inspect an
+existing portable catalogue and verify its files again, run
+
+```powershell
+python -B -m scummbucket.asset_media inventory (Join-Path $batch 'portable/catalogue.json')
+```
+
+The inventory reports whether each resource has a supported media link,
+has only audio evidence or other links, or has no links. The supported
+links counted here are PNGs for rooms, objects and fonts, scene ZIPs for
+costumes, and WAVs for sounds. Scripts are tracked as metadata. A verified
+link establishes file integrity for that resource. Completeness across all
+states, animation tracks and audio renditions requires further checks.

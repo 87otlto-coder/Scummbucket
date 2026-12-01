@@ -505,3 +505,20 @@ sidecar recorded no RGB or cycle state changes between updates.
 The hook restored both original timer variables before palette
 manipulation, preserving the natural cadence outside the measured
 calls. Captures and the modified ScummVM build remain local.
+
+### Observed audio loop traversals
+
+Use `python -B -m scummbucket.audio_runtime_audit $capture --output $report`
+to check existing native renderer captures. The audit verifies the
+start, hardware tag, fixed frame budget and WAV PCM hash. It reports
+an observed traversal when one jump enters a track position and a
+later backward jump returns to that position with no intervening
+logged jump for that sound.
+
+Five private captures validated. Sound 108 yielded one observed
+traversal in each of its AdLib and MT-32 captures, spanning about
+89.269 s and 89.277 s respectively at the mixer's trace resolution.
+Three long sound 154 captures recorded forward jumps but no
+complete return in the available logs. All five jobs ended at
+their fixed capture budgets. A natural ending requires a separate
+stop observation and tail measurement.

@@ -11,6 +11,9 @@ import unittest
 
 from scummbucket.cli import main
 from scummbucket.compiled_scene import load_scene
+from scummbucket.asset_catalogue import build_catalogue
+from scummbucket.asset_coverage import sweep
+from scummbucket.asset_media import pack_media, validate_media
 from test_inspector import chunk, index, make_zip
 from test_object_images import synth_obim
 
@@ -108,6 +111,9 @@ class HeldOutSceneAcceptance(unittest.TestCase):
             root = Path(tmp)
             archive = root / "input.zip"
             acceptance_archive(archive, long_cycle=True)
+            catalogue = build_catalogue(sweep(archive))
+            catalogue_path = root / "catalogue.json"
+            catalogue_path.write_text(json.dumps(catalogue), encoding="utf-8")
             manifests = {}
             period = 47 * 53
             for name, transition in (("long", period * 40 + 9), ("short", 9)):
@@ -137,10 +143,31 @@ class HeldOutSceneAcceptance(unittest.TestCase):
             long, short = (load_scene(manifests[name]) for name in ("long", "short"))
             for time in (10, 4, 8, 9, 12, 6):
                 self.assertEqual(long.frame_at(period * 40 + time).tobytes(), short.frame_at(time).tobytes())
+            bundle = root / "bundle"
+            media_args = ["scene", "media-manifest", str(manifests["long"]), "--catalogue",
+                          str(catalogue_path), "--output-dir", str(bundle)]
+            for expected in ("written", "reused"):
+                with redirect_stdout(StringIO()) as output:
+                    self.assertEqual(main(media_args), 0)
+                self.assertEqual(json.loads(output.getvalue())["package_status"], expected)
+            media = json.loads((bundle / "media.json").read_bytes())
+            package = root / "portable"
+            self.assertEqual(pack_media(catalogue, media, bundle, package)["status"], "success")
+            packed = json.loads((package / "catalogue.json").read_bytes())
+            self.assertEqual(validate_media(packed, package), {"references": 2, "unique_files": 1})
+            keys = {a["key"]: a["media"][0]["path"] for a in packed["assets"] if a.get("media")}
+            self.assertEqual(set(keys), {"room:1", "costume:1"})
+            self.assertEqual(keys["room:1"], keys["costume:1"])
             costume_path = root / "long" / sequence["costume"]["path"]
             costume_path.write_bytes(b"changed")
             with self.assertRaisesRegex(ValueError, "Asset hash differs"):
                 load_scene(manifests["long"])
+            (root / "long").rename(root / "source-scene-away")
+            relocated = package.rename(root / "relocated")
+            zip_path = relocated / keys["costume:1"]
+            self.assertEqual(main(["scene", "validate", str(zip_path)]), 0)
+            self.assertEqual(load_scene(zip_path).frame_at(period * 40 + 10).tobytes(),
+                             short.frame_at(10).tobytes())
 
     def test_cli_compiles_replays_and_detects_missing_mask(self):
         with tempfile.TemporaryDirectory() as tmp:

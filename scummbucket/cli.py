@@ -45,6 +45,10 @@ def main(argv=None) -> int:
     compile_scene_args.add_argument("input", type=Path)
     compile_scene_args.add_argument("--recipe", type=Path, required=True)
     compile_scene_args.add_argument("--output-dir", type=Path, required=True)
+    scene_media = actions.add_parser("media-manifest", help="Package a scene and link its room and costumes")
+    scene_media.add_argument("input", type=Path)
+    scene_media.add_argument("--catalogue", type=Path, required=True)
+    scene_media.add_argument("--output-dir", type=Path, required=True)
     render_scene = actions.add_parser("render")
     render_scene.add_argument("input", type=Path)
     render_scene.add_argument("--output-dir", type=Path, required=True)
@@ -217,6 +221,12 @@ def main(argv=None) -> int:
                 recipe = json.loads(args.recipe.read_text(encoding="utf-8"))
                 manifest = compile_scene(args.input, recipe, args.output_dir)
                 print(json.dumps({"status": "success", "manifest": str(manifest)}))
+                return 0
+            if args.scene_action == "media-manifest":
+                from .scene_media import package_scene
+
+                catalogue = json.loads(args.catalogue.read_bytes())
+                print(json.dumps(package_scene(args.input, catalogue, args.output_dir), indent=2))
                 return 0
             scene = load_scene(args.input)
             result = {"status": "success", "size": scene.size, "duration_ms": scene.duration_ms}

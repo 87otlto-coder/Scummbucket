@@ -6,7 +6,8 @@ from fractions import Fraction
 import hashlib
 import json
 from io import BytesIO
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+from zipfile import BadZipFile, ZipFile
 
 
 def integer(value, label, minimum=0):
@@ -69,23 +70,46 @@ class CostumeSequence:
             return Frame(sprite.convert("RGBA"), offset, 0)
 
 
+def portable_member(name):
+    path = PurePosixPath(name)
+    if not path.parts or path.is_absolute() or "\\" in name or ":" in name or ".." in path.parts:
+        raise ValueError(f"Invalid portable scene asset path: {name}")
+    return path.as_posix()
+
+
 def load_scene(path):
-    """Validate the scene package and decode all referenced images before export."""
+    """Validate a scene manifest or a portable ZIP and load its referenced assets."""
+    path = Path(path).resolve()
+    if path.suffix.lower() == ".zip":
+        try:
+            with ZipFile(path) as archive:
+                if len(set(archive.namelist())) != len(archive.namelist()):
+                    raise ValueError("Portable scene has duplicate member names")
+                return load_scene_spec(json.loads(archive.read("scene.json")),
+                                       lambda name: archive.read(portable_member(name)))
+        except (BadZipFile, KeyError) as exc:
+            raise ValueError(f"Invalid portable scene package: {exc}") from exc
+    root = path.parent
+
+    def read_bytes(name):
+        source = (root / name).resolve()
+        if not source.is_relative_to(root):
+            raise ValueError(f"Asset escapes package: {source}")
+        return source.read_bytes()
+
+    return load_scene_spec(json.loads(path.read_bytes()), read_bytes)
+
+
+def load_scene_spec(spec, read_bytes):
     from PIL import Image
 
-    path = Path(path).resolve()
-    root = path.parent
-    spec = json.loads(path.read_text(encoding="utf-8"))
     if spec["version"] not in (1, 2, 3):
         raise ValueError("Unsupported scene format version")
 
     def asset_bytes(ref):
-        source = (root / ref["path"]).resolve()
-        if not source.is_relative_to(root):
-            raise ValueError(f"Asset escapes package: {source}")
-        data = source.read_bytes()
+        data = read_bytes(ref["path"])
         if hashlib.sha256(data).hexdigest() != ref["sha256"]:
-            raise ValueError(f"Asset hash differs: {source}")
+            raise ValueError(f"Asset hash differs: {ref['path']}")
         return data
 
     palettes = {}

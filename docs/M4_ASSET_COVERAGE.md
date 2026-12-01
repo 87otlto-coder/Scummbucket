@@ -749,3 +749,27 @@ synthetic test compared a glyph pixel for pixel with its atlas
 rectangle, verified the portable reference, and checked that a
 zero-area glyph emits no image. A separate three-glyph synthetic
 package validated five links across its atlas, map and glyph files.
+
+### Portable scene and costume animation packages
+
+Build a checksummed ZIP from a compiled scene manifest and link it to
+its source room and all referenced costumes:
+
+```powershell
+python -B -m scummbucket scene media-manifest $scene --catalogue $catalogue --output-dir $bundle
+python -B -m scummbucket.asset_media pack $catalogue (Join-Path $bundle 'media.json') --output $package
+```
+
+The scene packager checks archive, room and costume provenance and
+includes only the scene manifest and its declared, hash-verified
+assets. The catalogue uses one relative ZIP reference per linked
+asset and deduplicates shared bytes. Scene validate, render and
+verify-pixels accept the ZIP directly. Version 3 limb cursor tracks
+and their COST data travel with the package.
+
+The synthetic long-animation package verified two links to one ZIP,
+repacked deterministically, and replayed after the package moved and
+the source archive and scene were set aside. Sampled pixels after
+40 joint periods matched the reference replay. This verifies
+portability with synthetic data. Batch creation of a complete
+original-game costume media library remains open.

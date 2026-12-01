@@ -15,7 +15,7 @@ from .asset_catalogue import validate_catalogue
 
 DIGEST = re.compile(r"[0-9a-f]{64}\Z")
 ROLE = re.compile(r"[a-z][a-z0-9_-]{0,63}\Z")
-MEDIA_SUFFIXES = {".png", ".gif", ".wav", ".mid", ".mp4", ".json"}
+MEDIA_SUFFIXES = {".png", ".gif", ".wav", ".mid", ".mp4", ".json", ".zip"}
 
 
 def confined_path(root, reference):

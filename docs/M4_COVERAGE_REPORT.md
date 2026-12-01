@@ -66,8 +66,10 @@ evidence rather than full-library coverage.
   evidence does not establish game execution order.
 - Full batch asset export remains open. Room layers and depth masks, object
   states and masks, and font atlases, character maps and optional glyph PNGs
-  now emit verified links automatically. Inventory presentation, costume and
-  audio media coverage, and individual failure resolution still need work.
+  now emit verified links automatically. Compiled scene packages can be
+  linked to rooms and costumes, including long on-demand animation tracks.
+  Inventory presentation, broad costume and audio media coverage, and
+  individual failure resolution still need work.
   The portable pipeline was verified on synthetic media.
 - Script-driven room behavior and dynamic palette changes remain partial.
   The controlled engine stress run does not establish natural 60-unit

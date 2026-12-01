@@ -1,0 +1,57 @@
+# M4 coverage report for review
+
+**Status: M4 acceptance remains open.** This report summarizes measurements
+from the Windows private fixture and the synthetic regression suite.
+The [M4 checkpoint log](M4_ASSET_COVERAGE.md) contains reproduction commands
+and details of each comparison.
+
+| Area | Baseline | Current evidence |
+|---|---|---|
+| Directory inventory | 646 linked records | 646 linked records. Repeat audits produced identical reports for the same inputs. |
+| Rooms | 110 image layers and 108 masks decoded | All 110 layers accounted for, including five partially transparent and five fully transparent layers. The audit records 127 palette cycles across 21 rooms. |
+| Costumes | 162 opened, 2,636 drawable direct entries, 636 direct failures | The separate stateful cold-start audit found 3,191 drawable entries from 3,474 populated slots, 257 with no drawable cels, 11 tick limits and 15 failures. |
+| Objects | 1,145 records, 1,047 image states and 929 object masks | All verified by the native coverage run. 550 records have no separate images. The script audit verified all 2,285 declared object verb entry points. |
+| Fonts | 8 decoded, 736 glyph references | Bitmap text renders with explicit RGB slot colors. Synthetic pixel checks cover signed bearings, advance, transparent slots and missing colors. |
+| Scripts | 167 global scripts resolved to bytes | Disassembly-backed audit of 167 global and 832 room script chunks, plus 1,145 object verb chunks. Six static initialization instructions supplied both costume and initialization-animation constants. |
+| Audio | 199 sound resources resolved to bytes | 409 renditions structurally audited, including 299 with event-driven control flow, 102 linear endpoint candidates and eight exact sampled lengths. One held-out AdLib ending and two hardware-specific loop traversals were observed. |
+| Catalogue | Coverage report only | 1,791 portable records with stable IDs, storage links and script evidence. Category refreshes validate provenance. Costume audit checkpoints support resuming successful checks. |
+
+## Held-out checks and runtime validation
+
+The seeded provenance check independently checked one archived record per
+category and rejected a corrupted sound digest. The selected visual records
+include a 320 × 144 room layer with two masks, a costume with 32 drawable
+cold-start directions, and a two-bit font with 101 glyphs. The selected object
+has no separate graphical states. A graphical inventory-item check is still
+needed. These visual record counts come from archive decoding coverage.
+
+The Room 23 timed reference comparison matched 8,017,920 indexed background
+pixels and 8,017,920 RGBA pixels across masked and unmasked captures.
+Disabling the depth mask caused 2,036 pixel differences. The comparison
+supplied captured palettes, placements and one actor's limb cursors.
+Separate original-engine observations matched 256/256 palettes and post-update
+cycle counters at both the 6-unit baseline and the controlled 60-unit delta.
+
+The held-out audio test verified native AdLib end-of-track with a trace-only
+capture. The signal reached digital silence before the stop block. Runtime
+sequence endings, loop measurements, and tail behavior remain representative
+evidence rather than full-library coverage.
+
+## Open acceptance items
+
+- Costumes 50 and 61 report invalid cel dimensions. Costume 129 reports
+  truncated cels. Eleven sequences reach the stateful audit's tick limit.
+  Source offsets and failing limb/cursor details are in the private report.
+- Original actor initialization and transitions remain unverified for
+  representative partial costumes, including Largo. Static initialization
+  evidence does not establish game execution order.
+- Full batch asset export remains open, including portable media references,
+  font atlases, inventory presentation, audio render coverage, and individual
+  failure resolution. The catalogue currently focuses on metadata.
+- Script-driven room behavior and dynamic palette changes remain partial.
+  The controlled engine stress run does not establish natural 60-unit
+  scheduler behavior.
+- A held-out graphical inventory item, final actor silhouettes, and an
+  independent held-out composed scene still need acceptance evidence.
+  The two requested original-game demonstrations remain outside this report.
+- Owner review and acceptance are pending.

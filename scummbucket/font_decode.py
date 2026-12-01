@@ -1,6 +1,7 @@
 """SCUMM v5 CHAR glyph decoding; color slots are preserved, not runtime colors."""
 from struct import unpack_from
 
+from .object_images import MAX_PIXELS
 
 def decode_font(chunk):
     """Return header metadata and native glyph color slots (zero transparent)."""
@@ -34,3 +35,43 @@ def decode_font(chunk):
                            advance=w + dx, source_offset=pos, slots=pixels))
     return dict(bits_per_pixel=bpp, font_height=height, declared_slots=count,
                 raw_color_map=list(chunk[13:29]), glyphs=glyphs)
+
+
+def render_glyph_run(font, codes, colors):
+    """Render character codes with explicit RGB slot colors and return the pen origin."""
+    from PIL import Image
+
+    glyphs = {glyph["code"]: glyph for glyph in font["glyphs"]}
+    pen = 0
+    left = top = right = 0
+    bottom = font["font_height"]
+    placed = []
+    for code in codes:
+        if code not in glyphs:
+            raise ValueError(f"Font has no glyph for code {code}")
+        glyph = glyphs[code]
+        x, y = pen + glyph["offset_x"], glyph["offset_y"]
+        width, height = glyph["width"], glyph["height"]
+        placed.append((x, y, width, height, glyph["slots"]))
+        if width and height:
+            left, top = min(left, x), min(top, y)
+            right, bottom = max(right, x + width), max(bottom, y + height)
+        pen += glyph["advance"]
+        left, right = min(left, pen), max(right, pen)
+    size = max(1, right - left), max(1, bottom - top)
+    if size[0] * size[1] > MAX_PIXELS:
+        raise ValueError("Glyph run exceeds pixel limit")
+    image = Image.new("RGBA", size)
+    rgba = {0: bytes(4)}
+    for x, y, width, height, slots in placed:
+        if not width or not height:
+            continue
+        for slot in set(slots).difference(rgba):
+            color = colors.get(slot)
+            if (not isinstance(color, (list, tuple, bytes)) or len(color) != 3
+                    or any(type(channel) is not int or not 0 <= channel <= 255 for channel in color)):
+                raise ValueError(f"Font color slot {slot} requires three RGB bytes")
+            rgba[slot] = bytes(color) + b"\xff"
+        sprite = Image.frombytes("RGBA", (width, height), b"".join(rgba[slot] for slot in slots))
+        image.alpha_composite(sprite, (x - left, y - top))
+    return image, (-left, -top)

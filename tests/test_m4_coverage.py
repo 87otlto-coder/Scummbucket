@@ -1,7 +1,7 @@
 import struct
 import unittest
 
-from scummbucket.font_decode import decode_font
+from scummbucket.font_decode import decode_font, render_glyph_run
 from scummbucket.music import sound_rendition_chunks
 from scummbucket.palette_probe import decode_room_background_indexed, PaletteProbeError
 from scummbucket.costume_playback import CostumePlayback, direct_poses
@@ -12,6 +12,24 @@ def chunk(tag, payload):
 
 
 class M4CoverageTests(unittest.TestCase):
+    def test_bitmap_text_honors_signed_bearings_and_explicit_slot_colors(self):
+        try:
+            import PIL
+        except ImportError:
+            self.skipTest("Pillow is required")
+        payload = bytes(21) + struct.pack("<BBHII", 2, 3, 2, 12, 17)
+        payload += struct.pack("<BBbbB", 2, 1, -1, 1, 0b01000000)
+        payload += struct.pack("<BBbbB", 1, 2, 1, -1, 0b00100000)
+        font = decode_font(chunk(b"CHAR", payload))
+        image, origin = render_glyph_run(font, [0, 1], {1: (1, 2, 3), 2: (23, 45, 67)})
+        self.assertEqual(origin, (1, 1))
+        self.assertEqual(image.size, (4, 4))
+        self.assertEqual(image.getpixel((0, 2)), (1, 2, 3, 255))
+        self.assertEqual(image.getpixel((3, 1)), (23, 45, 67, 255))
+        self.assertEqual(sum(channel == 255 for channel in image.getchannel("A").tobytes()), 2)
+        with self.assertRaisesRegex(ValueError, "slot 2"):
+            render_glyph_run(font, [0, 1], {1: (1, 2, 3)})
+
     def test_stateful_costume_inherits_and_advances_hidden_limbs(self):
         class Fixture:
             table_start = 10

@@ -183,12 +183,12 @@ def font_media(font, row, individual_glyphs):
 
 def sweep(archive, room_images=None, checkpoint_dir=None, *, resume_room_images=False,
           object_images=None, resume_object_images=False, room_masks=False,
-          font_images=None, resume_font_images=False, individual_glyphs=False):
+          font_images=None, resume_font_images=False, individual_glyphs=False, inspection=None):
     if room_masks and room_images is None:
         raise ValueError("Room depth-mask export requires a room image directory")
     if individual_glyphs and font_images is None:
         raise ValueError("Individual glyph export requires a font image directory")
-    report, data = inspect_archive(archive)
+    report, data = inspect_archive(archive) if inspection is None else inspection
     if data is None or report["status"] != "success":
         raise ValueError("Archive inspection failed: " + json.dumps(report["diagnostics"]))
     out = {"schema": "mi2-asset-coverage/1", "sources": report["sources"],

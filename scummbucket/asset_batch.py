@@ -1,0 +1,104 @@
+"""Run native graphics exports and validate a combined portable catalogue."""
+
+from hashlib import sha256
+from io import BytesIO
+import json
+from pathlib import Path
+
+from .asset_catalogue import build_catalogue
+from .asset_coverage import make_media_manifest, requested_exports, sweep
+from .asset_media import confined_path, pack_media_manifests, publish_file, validate_media
+from .inspector import inspect_archive
+
+
+CATEGORIES = ("room", "object", "font")
+
+
+def json_bytes(value):
+    return (json.dumps(value, indent=2, sort_keys=True) + "\n").encode("utf-8")
+
+
+def snapshot(directory, name, value):
+    payload = json_bytes(value)
+    checksum = sha256(payload).hexdigest()
+    path = directory / f"{name}-{checksum}.json"
+    publish_file(path, BytesIO(payload), checksum)
+    return path
+
+
+def run_batch(archive, output, *, categories=CATEGORIES, media_manifests=(), script_audit=None, resume=False):
+    selected = sorted(set(categories))
+    if not selected or not set(selected).issubset(CATEGORIES):
+        raise ValueError("Select at least one supported export category")
+    archive, output = Path(archive), Path(output).resolve()
+    inspection = inspect_archive(archive)
+    inventory, data = inspection
+    if data is None or inventory["status"] != "success":
+        raise ValueError("Archive inspection failed: " + json.dumps(inventory["diagnostics"]))
+    extra = []
+    manifest_hashes = []
+    for path in media_manifests:
+        path = Path(path).resolve()
+        payload = path.read_bytes()
+        extra.append((json.loads(payload), path.parent))
+        manifest_hashes.append(sha256(payload).hexdigest())
+    script_payload = Path(script_audit).read_bytes() if script_audit else None
+    plan = {"schema": "scummbucket-asset-batch/1", "sources": inventory["sources"],
+            "categories": selected, "external_manifest_sha256": sorted(manifest_hashes),
+            "script_audit_sha256": sha256(script_payload).hexdigest() if script_payload is not None else None}
+    plan_path = confined_path(output, "batch-plan.json")
+    if resume:
+        if not plan_path.is_file() or json.loads(plan_path.read_bytes()) != plan:
+            raise ValueError("Batch plan differs or is absent. Choose a new output directory.")
+    else:
+        output.mkdir(parents=True, exist_ok=False)
+        payload = json_bytes(plan)
+        publish_file(plan_path, BytesIO(payload), sha256(payload).hexdigest())
+
+    directories = [confined_path(output, kind) if kind in selected else None for kind in CATEGORIES]
+    checkpoints = confined_path(output, "checkpoints")
+    report = sweep(archive, directories[0], checkpoints, resume_room_images=resume,
+                   object_images=directories[1], resume_object_images=resume, room_masks=directories[0] is not None,
+                   font_images=directories[2], resume_font_images=resume, individual_glyphs=directories[2] is not None,
+                   inspection=inspection)
+    exports = list(requested_exports(report, *directories, directories[0] is not None))
+    graphics = make_media_manifest(exports, plan_path)
+    graphics["sources"] = report["sources"]
+    reports = confined_path(output, "reports")
+    reports.mkdir(exist_ok=True)
+    audit_path = snapshot(reports, "coverage", report)
+    graphics_path = snapshot(output, "graphics-media", graphics)
+
+    counts = {kind: {"verified": 0, "failed": 0} for kind in selected}
+    problems = []
+    for key, _, export in exports:
+        kind = key.split(":", 1)[0]
+        if export is None or export["status"] != "verified":
+            counts[kind]["failed"] += 1
+            problems.append({"category": kind, "key": key, "role": export["role"] if export else None,
+                             "reason": export["reason"] if export else "See coverage report for decoding failure"})
+        else:
+            counts[kind]["verified"] += 1
+    for manifest, _ in extra:
+        if isinstance(manifest, dict) and manifest.get("failed_exports", 0):
+            problems.append({"category": "external_media", "reason": "Input manifest reports failed exports"})
+    result = {"status": "incomplete", "categories": counts, "failures": problems,
+              "coverage_report": audit_path.relative_to(output).as_posix(),
+              "graphics_manifest": graphics_path.name}
+    if not problems:
+        try:
+            catalogue = build_catalogue(report, script_audit=json.loads(script_payload) if script_payload is not None else None)
+            package = confined_path(output, "portable")
+            packed = pack_media_manifests(catalogue, [(graphics, output), *extra], package)
+            if packed["status"] == "failed":
+                problems.extend(dict(row, category=row["key"].split(":", 1)[0])
+                                for row in packed["media"] if row["status"] == "failed")
+            else:
+                path = package / "catalogue.json"
+                validation = validate_media(json.loads(path.read_bytes()), package)
+                result.update(status="success", catalogue=path.relative_to(output).as_posix(),
+                              validation=validation)
+        except (KeyError, OSError, TypeError, ValueError) as exc:
+            problems.append({"category": "package", "reason": str(exc)})
+    result_path = snapshot(reports, "batch", result)
+    return dict(result, batch_report=result_path.relative_to(output).as_posix())

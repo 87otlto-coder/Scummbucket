@@ -64,7 +64,8 @@ evidence rather than full-library coverage.
 - Original actor initialization and transitions remain unverified for
   representative partial costumes, including Largo. Static initialization
   evidence does not establish game execution order.
-- Full batch asset export remains open. Room layers and depth masks, object
+- The resumable batch command packages the supported room, object and font
+  exports alongside supplied scene and audio manifests. Room layers and depth masks, object
   states and masks, and font atlases, character maps and optional glyph PNGs
   now emit verified links automatically. Compiled scene packages can be
   linked to rooms and costumes, including long on-demand animation tracks.
@@ -74,7 +75,8 @@ evidence rather than full-library coverage.
   single portable catalogue.
   Inventory presentation, broad costume and audio media coverage, and
   individual failure resolution still need work.
-  The portable pipeline was verified on synthetic media.
+  The batch was verified on synthetic graphics, a compiled scene and a
+  source-verified WAV. Recovery was verified for a missing manifest file.
 - Script-driven room behavior and dynamic palette changes remain partial.
   The controlled engine stress run does not establish natural 60-unit
   scheduler behavior.

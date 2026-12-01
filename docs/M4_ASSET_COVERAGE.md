@@ -821,3 +821,21 @@ sequencer reports, without copying any WAV or raw log. A separate
 synthetic package merged graphics, a playable scene and a verified
 sample in five references to four files. A changed sample byte
 and a mismatched archive fingerprint were both rejected.
+
+### Resumable batch exports
+
+Run the batch with an archive and a fresh output directory.
+
+```powershell
+python -B -m scummbucket batch $archive --output-dir $batch
+```
+
+Repeat `--media-manifest` for prebuilt scene and audio manifests from the
+same archive. Supply `--script-audit` to include script relationships and
+repeat `--category` to select from room, object and font. The batch writes
+coverage and failure reports under `reports/`. A successful run writes
+`portable/catalogue.json` and verifies every linked file. An incomplete run
+exits with code 2. After repairing a missing input file, rerun with the
+same options and `--resume` to reuse verified exports and checkpoints.
+Changes to the archive, selected categories or input manifest contents
+require a fresh output directory.

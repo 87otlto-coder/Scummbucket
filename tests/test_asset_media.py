@@ -1,4 +1,6 @@
+from contextlib import redirect_stderr, redirect_stdout
 from hashlib import sha256
+from io import StringIO
 import json
 from pathlib import Path
 import struct
@@ -10,6 +12,7 @@ from scummbucket.asset_coverage import main as coverage_main
 from scummbucket.asset_media import pack_media, pack_media_manifests, validate_media
 from scummbucket.audio_media import export_audio_manifest
 from scummbucket.compiled_scene import load_scene
+from scummbucket.cli import main
 from scummbucket.music import pcm_wave
 from scummbucket.scene_compile import compile_scene
 from scummbucket.scene_media import package_scene
@@ -19,6 +22,41 @@ from test_mi2_dos_music import chunk as sound_chunk
 
 
 class MediaBatchTests(unittest.TestCase):
+    def test_batch_resumes_a_missing_media_file_and_rejects_plan_changes(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            archive = root / "synthetic.zip"
+            acceptance_archive(archive)
+            payload = b'{"synthetic":true}'
+            manifest = root / "extra.json"
+            manifest.write_text(json.dumps({"schema": "scummbucket-media-input/1", "media": [
+                {"key": "object:1:99", "role": "notes", "path": "notes.json", "sha256": sha256(payload).hexdigest()},
+            ]}), encoding="utf-8")
+            output = root / "batch"
+            args = ["batch", str(archive), "--output-dir", str(output), "--media-manifest", str(manifest)]
+            with redirect_stdout(StringIO()) as captured:
+                self.assertEqual(main(args), 2)
+            first = json.loads(captured.getvalue())
+            self.assertEqual(first["status"], "incomplete")
+            self.assertEqual(first["failures"][0]["category"], "object")
+            self.assertTrue((output / first["batch_report"]).is_file())
+            room_png = output / "room/room-001.png"
+            initial = room_png.read_bytes()
+            self.assertFalse((output / "portable/catalogue.json").exists())
+            (root / "notes.json").write_bytes(payload)
+            with redirect_stdout(StringIO()) as captured:
+                self.assertEqual(main([*args, "--resume"]), 0)
+            completed = json.loads(captured.getvalue())
+            self.assertEqual(completed["validation"], {"references": 11, "unique_files": 6})
+            self.assertEqual(room_png.read_bytes(), initial)
+            self.assertTrue((output / completed["catalogue"]).is_file())
+            with redirect_stdout(StringIO()) as captured:
+                self.assertEqual(main([*args, "--resume"]), 0)
+            self.assertEqual(json.loads(captured.getvalue()), completed)
+            with redirect_stderr(StringIO()) as errors:
+                self.assertEqual(main([*args, "--resume", "--category", "room"]), 2)
+            self.assertIn("Batch plan differs", errors.getvalue())
+
     def test_merge_graphics_scene_and_source_verified_samples(self):
         try:
             import PIL
@@ -56,6 +94,16 @@ class MediaBatchTests(unittest.TestCase):
             evidence = json.loads((package / evidence_link["path"]).read_bytes())
             self.assertEqual(evidence["sample_count"], 4)
             self.assertEqual(evidence["pcm_sha256"], sha256(pcm).hexdigest())
+            batch_output = root / "batch"
+            args = ["batch", str(archive), "--output-dir", str(batch_output),
+                    "--media-manifest", str(manifests[1]), "--media-manifest", str(manifests[2])]
+            with redirect_stdout(StringIO()) as captured:
+                self.assertEqual(main(args), 0, captured.getvalue())
+            batch = json.loads(captured.getvalue())
+            self.assertEqual(batch["validation"], {"references": 14, "unique_files": 8})
+            with redirect_stdout(StringIO()) as captured:
+                self.assertEqual(main([*args, "--resume"]), 0)
+            self.assertEqual(json.loads(captured.getvalue()), batch)
             wav.write_bytes(pcm_wave(bytes([128, 240, 1, 169]), 11025))
             with self.assertRaisesRegex(ValueError, "sample bytes differ"):
                 export_audio_manifest(catalogue, [], root / "negative", archive=archive, sampled=[(1, wav)])

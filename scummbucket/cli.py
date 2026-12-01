@@ -21,6 +21,13 @@ from .palette_bundle_render import render_palette_event_bundle
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="scummbucket", description="SCUMM resource investigation (initial MI2 DOS scope)")
     sub = parser.add_subparsers(dest="command", required=True)
+    batch = sub.add_parser("batch", help="Resume native exports and build a verified portable catalogue")
+    batch.add_argument("archive", type=Path)
+    batch.add_argument("--output-dir", type=Path, required=True)
+    batch.add_argument("--category", action="append", choices=("room", "object", "font"))
+    batch.add_argument("--media-manifest", action="append", type=Path, default=[])
+    batch.add_argument("--script-audit", type=Path)
+    batch.add_argument("--resume", action="store_true")
     scene = sub.add_parser("scene", help="Validate or render a compiled scene package")
     actions = scene.add_subparsers(dest="scene_action", required=True)
     actions.add_parser("validate").add_argument("input", type=Path)
@@ -179,6 +186,18 @@ def main(argv=None) -> int:
     event_render.add_argument("--json", action="store_true",
                               help="Print complete result as JSON")
     args = parser.parse_args(argv)
+    if args.command == "batch":
+        from .asset_batch import CATEGORIES, run_batch
+
+        try:
+            result = run_batch(args.archive, args.output_dir, categories=args.category or CATEGORIES,
+                               media_manifests=args.media_manifest, script_audit=args.script_audit,
+                               resume=args.resume)
+        except (KeyError, OSError, TypeError, ValueError) as exc:
+            print(f"Batch failed: {exc}", file=sys.stderr)
+            return 2
+        print(json.dumps(result, indent=2))
+        return 0 if result["status"] == "success" else 2
     if args.command == "scene":
         from .compiled_scene import load_scene
         from .inspector import InspectionError

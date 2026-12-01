@@ -78,6 +78,21 @@ def render_glyph_run(font, codes, colors):
     return image, (-left, -top)
 
 
+def preview_colors(bits_per_pixel):
+    last = (1 << bits_per_pixel) - 1
+    shades = [slot * 255 // last for slot in range(last + 1)]
+    colors = [bytes(4), *(bytes([shade, shade, shade, 255]) for shade in shades[1:])]
+    return shades, colors
+
+
+def glyph_png(glyph, colors):
+    width, height = glyph["width"], glyph["height"]
+    if not width or not height:
+        return None
+    pixels = b"".join(colors[slot] for slot in glyph["slots"])
+    return encode_png(width, height, pixels, rgba=True)
+
+
 def font_atlas(font):
     """Lay out native glyph rectangles with a reversible slot preview palette."""
     glyphs = font["glyphs"]
@@ -88,9 +103,7 @@ def font_atlas(font):
     width, height = cell_width * columns, cell_height * rows
     if width * height > MAX_PIXELS:
         raise ValueError("Font atlas exceeds pixel limit")
-    slots = (1 << font["bits_per_pixel"]) - 1
-    shades = [slot * 255 // slots for slot in range(slots + 1)]
-    colors = [bytes(4), *(bytes([shade, shade, shade, 255]) for shade in shades[1:])]
+    shades, colors = preview_colors(font["bits_per_pixel"])
     pixels = bytearray(width * height * 4)
     mapping = []
     for index, glyph in enumerate(glyphs):

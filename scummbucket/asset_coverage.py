@@ -14,7 +14,7 @@ from .classic_costume import ClassicCostume, TruncatedCelError
 from .asset_catalogue import asset_key
 from .asset_media import publish_file
 from .costume_playback import CostumePlayback, direct_poses
-from .font_decode import decode_font, font_atlas
+from .font_decode import decode_font, font_atlas, glyph_png, preview_colors
 from .inspector import chunks, inspect_archive
 from .music import sound_rendition_chunks
 from .object_images import decode_object_state, encode_png, _decode_zplane
@@ -160,11 +160,34 @@ def export_media(directory, name, payload, role):
     return result
 
 
+def font_media(font, row, individual_glyphs):
+    atlas, character_map = font_atlas(font)
+    prefix = f"font-{row['id']:03}"
+    yield f"{prefix}-atlas.png", atlas, "atlas"
+    character_map.update(resource_id=row["id"], source_offset=row["source_offset"],
+                         source_sha256=row["sha256"], atlas_role="atlas", atlas_sha256=digest(atlas))
+    suffix = "characters"
+    if individual_glyphs:
+        suffix += "-with-glyphs"
+        _, colors = preview_colors(font["bits_per_pixel"])
+        for glyph, entry in zip(font["glyphs"], character_map["glyphs"]):
+            image = glyph_png(glyph, colors)
+            if image is None:
+                entry["glyph_image"] = {"status": "zero_area"}
+                continue
+            role = f"glyph_{glyph['code']:03}"
+            entry["glyph_image"] = {"role": role, "sha256": digest(image)}
+            yield f"{prefix}-{role.replace('_', '-')}.png", image, role
+    yield f"{prefix}-{suffix}.json", (json.dumps(character_map, indent=2) + "\n").encode("utf-8"), "character_map"
+
+
 def sweep(archive, room_images=None, checkpoint_dir=None, *, resume_room_images=False,
           object_images=None, resume_object_images=False, room_masks=False,
-          font_images=None, resume_font_images=False):
+          font_images=None, resume_font_images=False, individual_glyphs=False):
     if room_masks and room_images is None:
         raise ValueError("Room depth-mask export requires a room image directory")
+    if individual_glyphs and font_images is None:
+        raise ValueError("Individual glyph export requires a font image directory")
     report, data = inspect_archive(archive)
     if data is None or report["status"] != "success":
         raise ValueError("Archive inspection failed: " + json.dumps(report["diagnostics"]))
@@ -296,19 +319,11 @@ def sweep(archive, room_images=None, checkpoint_dir=None, *, resume_room_images=
                     for g in gs])
                 if font_images is not None:
                     try:
-                        atlas, character_map = font_atlas(f)
-                        character_map.update(resource_id=e["id"], source_offset=off, source_sha256=row["sha256"],
-                                             atlas_role="atlas", atlas_sha256=digest(atlas))
-                        payload = (json.dumps(character_map, indent=2) + "\n").encode("utf-8")
+                        row["exports"] = [export_media(font_images, name, payload, role)
+                                          for name, payload, role in font_media(f, row, individual_glyphs)]
                     except ValueError as exc:
                         row["font_export"] = {}
                         failure(row["font_export"], exc)
-                    else:
-                        prefix = f"font-{e['id']:03}"
-                        row["exports"] = [
-                            export_media(font_images, f"{prefix}-atlas.png", atlas, "atlas"),
-                            export_media(font_images, f"{prefix}-characters.json", payload, "character_map"),
-                        ]
             else:
                 row.update(status="opened", sequences=checkpoint_costume(raw, checkpoint_dir))
         except Exception as exc:
@@ -387,6 +402,7 @@ def main(argv=None):
     parser.add_argument("--resume-object-images", action="store_true", help="Reuse matching object PNGs")
     parser.add_argument("--font-images", type=Path, help="Export font atlases and character maps")
     parser.add_argument("--resume-font-images", action="store_true", help="Reuse matching font assets")
+    parser.add_argument("--font-glyph-images", action="store_true", help="Include individual glyph PNGs")
     parser.add_argument("--media-manifest", type=Path, help="Write a portable manifest of verified media files")
     parser.add_argument("--checkpoint-dir", type=Path, help="Reuse verified costume audit checkpoints")
     args = parser.parse_args(argv)
@@ -398,6 +414,8 @@ def main(argv=None):
         parser.error("--resume-object-images requires --object-images")
     if args.resume_font_images and args.font_images is None:
         parser.error("--resume-font-images requires --font-images")
+    if args.font_glyph_images and args.font_images is None:
+        parser.error("--font-glyph-images requires --font-images")
     if args.room_depth_masks and args.room_images is None:
         parser.error("--room-depth-masks requires --room-images")
     image_directories = (args.room_images, args.object_images, args.font_images)
@@ -413,7 +431,8 @@ def main(argv=None):
     result = sweep(args.archive, args.room_images, args.checkpoint_dir,
                    resume_room_images=args.resume_room_images, object_images=args.object_images,
                    resume_object_images=args.resume_object_images, room_masks=args.room_depth_masks,
-                   font_images=args.font_images, resume_font_images=args.resume_font_images)
+                   font_images=args.font_images, resume_font_images=args.resume_font_images,
+                   individual_glyphs=args.font_glyph_images)
     with args.output.open("x", encoding="utf-8") as stream:
         json.dump(result, stream, indent=2)
         stream.write("\n")

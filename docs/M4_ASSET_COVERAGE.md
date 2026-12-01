@@ -733,3 +733,19 @@ The synthetic pipeline verified pixels for a binary room mask and
 a two-bit atlas. A complete synthetic package produced 12 verified
 links to seven unique files, with byte-identical media manifests
 on resume. Individual glyph PNGs remain a separate export task.
+
+### Individual glyph PNGs
+
+Pass `--font-glyph-images` with `--font-images` to include one
+native-size transparent PNG for each nonzero-area glyph. Individual
+images and the atlas share the reversible color-slot preview
+palette. Each character map entry identifies its glyph PNG by
+catalogue role and checksum, and retains original metrics. Zero-area
+glyphs retain metrics and carry an explicit zero_area status.
+
+The option writes a separate characters-with-glyphs map, so
+resuming an atlas-only export preserves the existing map. The
+synthetic test compared a glyph pixel for pixel with its atlas
+rectangle, verified the portable reference, and checked that a
+zero-area glyph emits no image. A separate three-glyph synthetic
+package validated five links across its atlas, map and glyph files.

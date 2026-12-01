@@ -1,6 +1,7 @@
 import unittest
 
-from scummbucket.classic_costume import ClassicCostume, apply_depth, compose
+from scummbucket.classic_costume import ClassicCostume, TruncatedCelError, apply_depth, compose
+from scummbucket.classic_scale import paint_scaled
 from scummbucket.costume_playback import direct_poses
 
 
@@ -52,6 +53,33 @@ def sample_32(runs=bytes([0x0b, 0xfb])):
 
 
 class CostumeTests(unittest.TestCase):
+    def test_empty_cel_draws_nothing_and_keeps_limb_movement(self):
+        raw = bytearray(sample().data[:124])
+        ClassicCostume.header.pack_into(raw, 112, 0, 0, -72, -86, 1, -1)
+        raw[97] = 1
+        raw[106:108] = (len(raw) - 2).to_bytes(2, "little")
+        raw.extend(ClassicCostume.header.pack(1, 1, 0, 0, 0, 0) + b"\x11")
+        raw[4:8] = len(raw).to_bytes(4, "big")
+        costume = ClassicCostume(bytes(raw))
+        pose = [0, 1] + [65535] * 14
+        pixels, placements = compose(costume, bytes(16), 4, 1, 1, 90, pose)
+        self.assertEqual([p["limb"] for p in placements], [1])
+        self.assertEqual(placements[0]["origin"], [2, 2])
+        self.assertEqual(pixels[10], 42)
+        scaled = bytearray(16)
+        paint_scaled(costume, scaled, 4, 1, 1, 90, pose, 255)
+        self.assertEqual(bytes(scaled), pixels)
+
+    def test_truncated_cel_reports_missing_pixels_at_resource_boundary(self):
+        raw = bytearray(sample(b"\x12\x21").data)
+        ClassicCostume.header.pack_into(raw, 112, 2, 2, 0, 0, 0, 0)
+        with self.assertRaises(TruncatedCelError) as failure:
+            ClassicCostume(bytes(raw)).limb(0, 0)
+        self.assertEqual(failure.exception.details, {
+            "cel_offset": 112, "payload_offset": 124, "resource_limit": 126,
+            "decoded_pixels": 3, "required_pixels": 4,
+        })
+
     def test_columns_palette_transparency_mirroring_and_limb_motion(self):
         costume = sample()
         state = [0, 0] + [65535] * 14

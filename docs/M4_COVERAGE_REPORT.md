@@ -9,7 +9,7 @@ and details of each comparison.
 |---|---|---|
 | Directory inventory | 646 linked records | 646 linked records. Repeat audits produced identical reports for the same inputs. |
 | Rooms | 110 image layers and 108 masks decoded | All 110 layers accounted for, including five partially transparent and five fully transparent layers. The audit records 127 palette cycles across 21 rooms. |
-| Costumes | 162 opened, 2,636 drawable direct entries, 636 direct failures | The separate stateful cold-start audit found 3,191 drawable entries from 3,474 populated slots, 257 with no drawable cels, 11 tick limits and 15 failures. |
+| Costumes | 162 opened, 2,636 drawable direct entries, 636 direct failures | The separate stateful cold-start audit found 3,194 drawable entries from 3,474 populated slots, 257 with no drawable cels, 11 tick limits and 12 failures. The direct path now reports 2,639 drawable entries. |
 | Objects | 1,145 records, 1,047 image states and 929 object masks | All verified by the native coverage run. 550 records have no separate images. The script audit verified all 2,285 declared object verb entry points. |
 | Fonts | 8 decoded, 736 glyph references | Bitmap text renders with explicit RGB slot colors. Synthetic pixel checks cover signed bearings, advance, transparent slots and missing colors. |
 | Scripts | 167 global scripts resolved to bytes | Disassembly-backed audit of 167 global and 832 room script chunks, plus 1,145 object verb chunks. Six static initialization instructions supplied both costume and initialization-animation constants. |
@@ -54,8 +54,9 @@ evidence rather than full-library coverage.
 
 ## Open acceptance items
 
-- Costumes 50 and 61 report invalid cel dimensions. Costume 129 reports
-  truncated cels. Eleven sequences reach the stateful audit's tick limit.
+- Costume 129 points to one truncated cel through 12 directions. Its 2 × 2
+  header requires four pixels, and the bounded payload decodes three.
+  Eleven sequences reach the stateful audit's tick limit.
   Source offsets and failing limb/cursor details are in the private report.
 - Original actor initialization and transitions remain unverified for
   representative partial costumes, including Largo. Static initialization

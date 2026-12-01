@@ -143,7 +143,7 @@ def inspect_costume(archive, resource_id):
             if not active:
                 raise ValueError("Animation has no active cels")
             decoded = [costume.limb(limb, position) for limb, position in sorted(active)]
-            if not any(cel is not None for cel in decoded):
+            if not any(cel is not None and cel[1].slots for cel in decoded):
                 raise ValueError("Animation contains only hidden cels")
             row.update(status="supported", ticks=len(poses), playback=mode, loop_start_tick=loop_start)
         except ValueError as exc:

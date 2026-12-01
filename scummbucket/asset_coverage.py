@@ -8,7 +8,7 @@ from pathlib import Path
 import struct
 from tempfile import NamedTemporaryFile
 
-from .classic_costume import ClassicCostume
+from .classic_costume import ClassicCostume, TruncatedCelError
 from .costume_playback import CostumePlayback, direct_poses
 from .font_decode import decode_font
 from .inspector import chunks, inspect_archive
@@ -23,6 +23,8 @@ def digest(data):
 
 def failure(row, exc):
     row.update(status="failed", reason=str(exc), error_type=type(exc).__name__)
+    if isinstance(exc, TruncatedCelError):
+        row.update(exc.details)
 
 
 def costume_entries(raw):
@@ -44,7 +46,7 @@ def costume_entries(raw):
                 st.update(status="empty_pose")
                 continue
             cels = [costume.limb(l,p) for l,p in sorted(active)]
-            if not any(c is not None for c in cels):
+            if not any(c is not None and c[1].slots for c in cels):
                 st.update(status="hidden_only")
                 continue
             st.update(status="direct_pose_supported", ticks=len(poses), playback=mode,
@@ -72,10 +74,12 @@ def cold_start_coverage(costume, animation, facing):
                 if cursor != 65535 and (limb, cursor) not in checked:
                     checked.add((limb, cursor))
                     try:
-                        drawable += costume.limb(limb, cursor) is not None
+                        decoded = costume.limb(limb, cursor)
+                        drawable += decoded is not None and bool(decoded[1].slots)
                     except ValueError as exc:
-                        return {"status": "failed", "limb": limb, "cursor": cursor,
-                                "tick": tick, "reason": str(exc)}
+                        row = {"limb": limb, "cursor": cursor, "tick": tick}
+                        failure(row, exc)
+                        return row
             player.tick()
         return {"status": "tick_limit", "sampled_ticks": 2048, "drawable_cursors": drawable}
     except ValueError as exc:
@@ -86,7 +90,7 @@ def checkpoint_costume(raw, checkpoint_dir):
     if checkpoint_dir is None:
         return costume_entries(raw)
     key = digest(raw)
-    path = checkpoint_dir / f"costume-v1-{key}.json"
+    path = checkpoint_dir / f"costume-v2-{key}.json"
     if path.exists():
         checkpoint = json.loads(path.read_text(encoding="utf-8"))
         entries = checkpoint["entries"]

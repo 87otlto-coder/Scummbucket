@@ -603,3 +603,27 @@ the four frames. The missing-mask control caused six differences.
 The package played and exported after the source archive was moved.
 This validates the combined recipe path with original synthetic
 data and leaves the original-game held-out scene open.
+
+### Cel boundary diagnosis
+
+The remaining dimension failures in Costumes 50 and 61 were complete
+zero-area cel headers. The decoder now consumes no pixel runs for
+such a cel, preserves its relative movement for the following limbs,
+and omits zero-area placements from sprite bounds. Synthetic checks
+cover both ordinary and scaled rendering. The Room 23 comparison
+still matches all reference pixels.
+
+The fresh stateful audit improved from 3,191 to 3,194 drawable
+directional entries. Only Costume 129 still fails stateful cel
+decoding. Its twelve failed directions share the same cel at
+resource offset 155. The 12-byte header specifies 2 × 2 pixels.
+The payload occupies offsets 167–168 and the costume ends at offset
+169. The two runs decode three pixels. A bounded read has no
+remaining byte to decode a fourth pixel. No synthetic pixel is
+substituted. Original execution of the affected resource remains
+unverified.
+
+The native audit gives truncated cels a structured diagnostic with
+the cel and payload offsets, resource limit, decoded pixel count,
+and required pixel count. The costume checkpoint namespace was
+updated so existing cached decoder results cannot mask the change.

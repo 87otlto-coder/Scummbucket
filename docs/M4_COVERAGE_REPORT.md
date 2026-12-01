@@ -86,3 +86,25 @@ evidence rather than full-library coverage.
   comparisons provide observed actor and room state.
   The two requested original-game demonstrations remain outside this report.
 - Owner review and acceptance are pending.
+
+## Existing sequenced audio capture audit
+
+A read-only audit checked 17 local capture manifests that explicitly
+identified AdLib, Roland MT-32 or PC Speaker. It checked archive provenance,
+renderer hash, a unique native rendition, logged playback boundaries and,
+for WAV captures, PCM geometry, hash and non-silence.
+
+| Native rendition | Sound IDs with eligible WAVs | Trace only | Native renditions still without an eligible WAV |
+| --- | --- | --- | ---: |
+| AdLib (ADL) | 11, 108, 154 | 55 | 191 |
+| Roland MT-32 (ROL) | 11, 108, 154 | None found | 139 |
+| PC Speaker (SPK) | 11, 112, 154 | None found | 62 |
+
+Thirteen WAV captures passed, representing nine distinct renditions.
+The AdLib and Roland captures of sound 108 include an observed loop
+traversal. The other qualifying WAVs have fixed capture budgets with no
+verified natural stop. AdLib sound 55 has a verified natural stop and
+mixer telemetry from a trace-only capture. Three older manifests lack a
+rendition tag. Each corresponding sound and hardware pair has another
+capture that passed. These figures describe the audited local captures.
+No capture files were copied into the repository.

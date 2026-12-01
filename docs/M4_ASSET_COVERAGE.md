@@ -538,3 +538,22 @@ AdLib demonstration found 104,888 trailing zero frames at 48 kHz
 but no stop event. That capture does not establish a natural ending
 or a post-stop tail duration. Runtime end-of-track instrumentation
 and a held-out capture remain open.
+
+### Held-out natural ending
+
+The native renderer now logs an end_of_track stop at the start
+frame of the mixer block in which the sequencer handles MIDI
+end-of-track. This records the cause at the point the player
+clears the sequence. Trace-only mode uses a versioned render job,
+records the final nonzero frame in memory, and writes no audio file.
+Older backends reject that job format before capture.
+
+A fixed hash seed selected Sound 55 AdLib from 51 eligible linear
+end candidates without previous demonstration IDs. The private
+trace-only run confirmed the ADL tag and recorded an end-of-track
+stop in the block starting at frame 39,424 (0.8213 s at 48 kHz;
+block width 128 frames). The static linear endpoint was 0.8260 s.
+The final nonzero PCM frame was 27,870, before the stop block, and
+the capture was silent after the stop. These measurements verify one
+held-out native sequencer ending. The case has no measurable
+post-stop tail, so a cue with a sustained tail remains to be tested.

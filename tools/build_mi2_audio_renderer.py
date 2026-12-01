@@ -35,11 +35,21 @@ uint mi2AudioSound = 0;
 def prepare_player(text):
     text = replace(text, 'namespace Scumm {',
                    'namespace Scumm {\nextern bool mi2AudioRendering;\nextern uint32 mi2AudioFrame;')
-    return replace(text, 'bool Player::jump(uint track, uint beat, uint tick) {', """bool Player::jump(uint track, uint beat, uint tick) {
+    text = replace(text, 'bool Player::jump(uint track, uint beat, uint tick) {', """bool Player::jump(uint track, uint beat, uint tick) {
     if (mi2AudioRendering && _parser)
         warning("MI2A jump frame=%u sound=%u from_track=%u to_track=%u source_tick=%u destination_tick=%u",
                 mi2AudioFrame, _id, _track_index, track, _parser->getTick(), (beat - 1) * TICKS_PER_BEAT + tick);
 """)
+    return replace(text, """void Player::metaEvent(byte type, const byte *msg, uint16 len) {
+	if (type == 0x2F)
+		clear();
+}""", """void Player::metaEvent(byte type, const byte *msg, uint16 len) {
+    if (type == 0x2F) {
+        if (mi2AudioRendering && !_scanning)
+            warning("MI2A stop frame=%u sound=%u reason=end_of_track", mi2AudioFrame, _id);
+        clear();
+    }
+}""")
 
 
 def prepare_sound(text):

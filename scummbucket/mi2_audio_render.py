@@ -25,10 +25,12 @@ MT32_ROMS = ("MT32_CONTROL.ROM", "MT32_PCM.ROM")
 
 
 def render(game, renderer, output, *, seconds, sound=0, room=0, save=None,
-           runtime_bin=None, hardware=None, rom_dir=None):
+           runtime_bin=None, hardware=None, rom_dir=None, trace_only=False):
     """Render one archive sound or the music state of a saved room."""
     if bool(sound) == bool(room) or (room and not save):
         raise ValueError("Select a sound ID or provide a room ID with a save")
+    if trace_only and (not sound or save):
+        raise ValueError("Trace-only mode requires a sound ID without a save")
     if not 0 <= sound <= 255 or not 0 <= room <= 255 or not 1 <= seconds <= 600:
         raise ValueError("IDs must be 1–255 and duration must be 1–600 seconds")
     game, renderer, output = (Path(path).resolve() for path in (game, renderer, output))
@@ -75,8 +77,10 @@ def render(game, renderer, output, *, seconds, sound=0, room=0, save=None,
         shutil.copyfile(save, saves / "monkey2.s01")
     frames = round(seconds * RATE)
     slots = archive["index"]["DSOU"]["slots"]
-    job = (struct.pack("<HHHHI", room, sound, slots, driver_code, frames) if hardware else
+    job = (struct.pack("<HHHHI", room, sound, slots, driver_code, frames) if hardware or trace_only else
            struct.pack("<HHHI", room, sound, slots, frames))
+    if trace_only:
+        job += struct.pack("<H", 1)
     (output / "mi2-audio.render").write_bytes(job)
     config = output / "scummvm.ini"
     config.write_text(
@@ -115,9 +119,30 @@ def render(game, renderer, output, *, seconds, sound=0, room=0, save=None,
         raise ValueError("Backend rendered a different job")
     rendition = re.search(r"MI2A rendition sound=(\d+) tag=([0-9a-fA-F]{8})", trace)
     observed_tag = bytes.fromhex(rendition[2]).decode("ascii", errors="replace") if rendition else None
-    if hardware and sound and (not rendition or int(rendition[1]) != sound or observed_tag != expected_tag):
+    if (hardware or trace_only) and sound and (
+            not rendition or int(rendition[1]) != sound or observed_tag != expected_tag):
         raise ValueError(f"Expected native {expected_tag.strip()} rendition for sound {sound}, "
                          f"observed {observed_tag!r}. Inspect {log}")
+    if trace_only:
+        from .audio_runtime_audit import observed_boundaries
+
+        signal = re.findall(r"MI2A signal_end frame_exclusive=(\d+) block_frames=(\d+)\b", trace)
+        if len(signal) != 1 or (output / "audio.s16le").exists():
+            raise ValueError("Renderer did not provide exclusive trace-only telemetry")
+        signal_end, block = map(int, signal[0])
+        if not 0 < signal_end <= frames or block != 128:
+            raise ValueError("Trace-only signal bounds or mixer block size are invalid")
+        boundaries = observed_boundaries(trace, sound, frames)
+        stop = boundaries["observed_stop"]
+        result = {"mode": "trace-only", "sound": sound, "hardware": driver,
+                  "rendition_tag": observed_tag, "sample_rate": RATE, "capture_frames": frames,
+                  "mixer_block_frames": block, "last_nonzero_pcm_frame": signal_end - 1,
+                  "trailing_zero_pcm_frames": frames - signal_end,
+                  "signal_span_frames_from_stop_block": max(0, signal_end - stop["frame"]) if stop else None,
+                  "archive_sources": archive["sources"], "renderer_sha256": sha256(renderer.read_bytes()).hexdigest(),
+                  **boundaries}
+        (output / "manifest.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+        return result
     pcm = (output / "audio.s16le").read_bytes()
     if len(pcm) != frames * 4:
         raise ValueError("Mixer output length differs from the completion trace")
@@ -209,15 +234,17 @@ def main():
     parser.add_argument("--hardware", choices=DRIVERS)
     parser.add_argument("--rom-dir", type=Path)
     parser.add_argument("--all-hardware", action="store_true")
+    parser.add_argument("--trace-only", action="store_true", help="Record timing and signal bounds without audio files")
     args = parser.parse_args()
     try:
         params = vars(args)
         if params.pop("all_hardware"):
-            if not args.sound or args.save or args.hardware:
-                raise ValueError("--all-hardware requires --sound without --save or --hardware")
+            if not args.sound or args.save or args.hardware or args.trace_only:
+                raise ValueError("--all-hardware requires --sound without --save, --hardware or --trace-only")
             params.pop("room")
             params.pop("save")
             params.pop("hardware")
+            params.pop("trace_only")
             result = render_hardware(**params)
         else:
             result = render(**params)

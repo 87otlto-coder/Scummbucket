@@ -481,3 +481,19 @@ linear MIDI times, and the archive offsets of relevant iMUSE events.
 Linear times omit runtime branch decisions, script control, and
 synthesizer tails. The audit does not establish audible endings
 or the first complete runtime loop.
+
+### Controlled timer stress acceptance check
+
+The timing audit now reports a histogram of effective timer deltas
+and checks model counter values against paired post-update observations.
+`--require-timer-delta 60` fails unless every captured update used 60.
+The private 6-unit capture remains a 256/256 RGB and counter match
+but correctly fails the 60-unit requirement. A synthetic regression
+checks single-rotation behavior even when 60 crosses several
+nominal thresholds in one call.
+
+The separate local capture probe can temporarily feed 60 to both
+timer inputs around the captured cyclePalette call and restore them
+before other effects run. This is an instrumented engine stress
+test. Natural scheduler behavior at a 60-unit cadence requires
+separate evidence.

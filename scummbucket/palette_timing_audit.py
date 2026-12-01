@@ -2,6 +2,7 @@
 
 import argparse
 from bisect import bisect_right
+from collections import Counter
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -81,8 +82,23 @@ def import_cycle_state(raw, trace, room):
     actual = [(c[0], *snapshots[0][1][c[0] - 1][2:]) for c in expected]
     if actual != expected:
         raise ValueError("Initial effective cycle definitions differ from authored room cycles")
+    modeled, _ = timeline_cycles(room, baseline_counters)
+    palette = bytearray(initial)
+    counter_mismatches = []
+    for sequence, sample in enumerate(trace["samples"], 1):
+        delta = max(sample["var_timer"], sample["var_timer_next"])
+        advance_palette(palette, modeled, delta=delta)
+        observed = snapshots[2 * sequence - 1][1]
+        differing = [
+            {"id": cycle["id"], "expected": cycle["counter"],
+             "observed": observed[cycle["id"] - 1][1]}
+            for cycle in modeled if cycle["counter"] != observed[cycle["id"] - 1][1]
+        ]
+        if differing:
+            counter_mismatches.append({"sequence": sequence, "cycles": differing})
     return baseline_counters, {"inter_update_palette_changes": palette_changes,
-                               "inter_update_cycle_state_changes": state_changes}
+                               "inter_update_cycle_state_changes": state_changes,
+                               "counter_mismatches": counter_mismatches}
 
 
 def compare_timing(initial, room, trace, source_sha):
@@ -110,6 +126,7 @@ def compare_timing(initial, room, trace, source_sha):
         results.append({"sequence": sample["sequence"], "elapsed_ms": time,
                         "differing_palette_indices": differences})
     mismatches = [row for row in results if row["differing_palette_indices"]]
+    deltas = Counter(update["counter_delta"] for update in updates)
     return {"status": "failed" if mismatches else "matched_from_captured_palette",
             "archive_palette_difference_indices": [
                 i for i in range(256) if initial[3*i:3*i+3] != captured[3*i:3*i+3]],
@@ -118,6 +135,7 @@ def compare_timing(initial, room, trace, source_sha):
             "initial_cycle_counters_observed": counters is not None,
             "scene_time_offset_ms": 1,
             "samples_checked": len(results), "samples_matched": len(results) - len(mismatches),
+            "counter_delta_counts": {str(delta): count for delta, count in sorted(deltas.items())},
             "first_mismatch": mismatches[0] if mismatches else None,
             "first_divergence_details": (
                 divergence_details(room, captured, samples, counters, mismatches[0]) if mismatches else None),
@@ -131,6 +149,8 @@ def main():
     parser.add_argument("--trace", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--state-sidecar", type=Path)
+    parser.add_argument("--require-timer-delta", type=int,
+                        help="Require this effective timer delta at every captured update")
     args = parser.parse_args()
     try:
         if not 1 <= args.trace.stat().st_size <= MAX_TRACE_SIZE:
@@ -157,12 +177,27 @@ def main():
         report = compare_timing(bg["initial_palette"], room, trace, archive_sha)
         if sidecar is not None:
             report["state_sidecar"] = sidecar
+            if sidecar["counter_mismatches"]:
+                report["status"] = "failed"
+        if args.require_timer_delta is not None:
+            required = args.require_timer_delta
+            if not 0 <= required <= 65535:
+                raise ValueError("Required timer delta must be in 0..65535")
+            matched = report["counter_delta_counts"].get(str(required), 0) == report["samples_checked"]
+            report["timer_delta_requirement"] = {"delta": required, "matched": matched}
+            if not matched:
+                report["status"] = "failed"
         report.update(room_id=room["room_id"], archive_sha256=archive_sha, trace_sha256=sha256(raw).hexdigest())
         _write_new_verified(args.output, (json.dumps(report, indent=2) + "\n").encode())
     except (OSError, ValueError, TraceInvalid, PaletteProbeError) as exc:
         parser.exit(1, f"Palette timing audit error: {exc}\n")
     print(f"Matched {report['samples_matched']} of {report['samples_checked']} captured palette samples")
-    return 2 if report["first_mismatch"] else 0
+    if sidecar is not None:
+        print(f"Counter mismatches: {len(sidecar['counter_mismatches'])} sampled updates")
+    if args.require_timer_delta is not None and not report["timer_delta_requirement"]["matched"]:
+        print(f"Required delta {args.require_timer_delta} was not present at every sampled update; "
+              f"observed {report['counter_delta_counts']}")
+    return 2 if report["status"] == "failed" else 0
 
 
 if __name__ == "__main__":

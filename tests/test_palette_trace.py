@@ -132,8 +132,26 @@ class PaletteTraceTest(unittest.TestCase):
         self.assertEqual(counters, {"1": 3})
         self.assertEqual(changes["inter_update_palette_changes"], [{"sequence": 2, "indices": [0]}])
         self.assertEqual(changes["inter_update_cycle_state_changes"], [{"sequence": 2, "cycle_ids": [1]}])
+        self.assertEqual(changes["counter_mismatches"][0],
+                         {"sequence": 1, "cycles": [{"id": 1, "expected": 3, "observed": 0}]})
         with self.assertRaisesRegex(ValueError, "out of order"):
             import_cycle_state(raw.replace(b"1\tbefore", b"1\tafter"), trace, room)
+
+    def test_sixty_unit_update_rotates_at_most_once(self):
+        trace = self.trace
+        swapped = bytearray(self.palette)
+        swapped[15:21] = self.palette[18:21] + self.palette[15:18]
+        trace["initial_cycle_counters"] = {"1": 3}
+        trace["samples"] = [
+            {"sequence": 1, "elapsed_ms": 0, "var_timer": 60, "var_timer_next": 6,
+             "palette_rgb_hex": swapped.hex()},
+            {"sequence": 2, "elapsed_ms": 100, "var_timer": 6, "var_timer_next": 60,
+             "palette_rgb_hex": self.palette.hex()},
+        ]
+        result = compare_timing(self.palette, {"room_id": 1, "palette_cycles": self.records},
+                                trace, self.original_sha)
+        self.assertEqual(result["counter_delta_counts"], {"60": 2})
+        self.assertEqual(result["samples_matched"], 2)
 
     def test_all_matching_palettes_success_but_not_authenticated(self):
         outcome = compare_palette_samples(

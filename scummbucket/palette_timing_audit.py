@@ -7,9 +7,36 @@ import json
 from pathlib import Path
 
 from .extraction import _write_new_verified
-from .palette_probe import PaletteProbeError, decode_room_background_indexed
+from .palette_probe import PaletteProbeError, advance_palette, decode_room_background_indexed
 from .palette_trace import MAX_TRACE_SIZE, TraceInvalid, _validate_trace
-from .scene_compile import palette_timeline, read_archive
+from .scene_compile import palette_timeline, read_archive, timeline_cycles
+
+
+def divergence_details(room, initial, samples, counters, mismatch):
+    cycles, _ = timeline_cycles(room, counters)
+    palette = bytearray(initial)
+    for sample in samples[:mismatch["sequence"]]:
+        before = bytes(palette)
+        counters_before = {cycle["id"]: cycle["counter"] for cycle in cycles}
+        delta = max(sample["var_timer"], sample["var_timer_next"])
+        rotations = advance_palette(palette, cycles, delta=delta)
+    changed = mismatch["differing_palette_indices"]
+    observed = sample["observed_palette"]
+    return {
+        "var_timer": sample["var_timer"], "var_timer_next": sample["var_timer_next"],
+        "counter_delta": delta, "predicted_rotations": rotations,
+        "indices": [
+            {"index": i, "before_rgb": list(before[3*i:3*i+3]),
+             "expected_rgb": list(palette[3*i:3*i+3]), "observed_rgb": list(observed[3*i:3*i+3])}
+            for i in changed],
+        "cycles_intersecting_divergence": [
+            {"id": cycle["id"], "range": [cycle["start_color"], cycle["end_color"]],
+             "direction": cycle["direction_from_flag_bit_1"], "delay": cycle["delay_counter_units"],
+             "predicted_counter_before": counters_before[cycle["id"]],
+             "predicted_counter_after": cycle["counter"],
+             "rotation_would_require_counter_at_least": max(0, cycle["delay_counter_units"] - delta)}
+            for cycle in cycles if any(cycle["start_color"] <= i <= cycle["end_color"] for i in changed)],
+    }
 
 
 def compare_timing(initial, room, trace, source_sha):
@@ -23,7 +50,11 @@ def compare_timing(initial, room, trace, source_sha):
     # all wall-clock intervals while placing the first observed update at 1 ms.
     updates = [{"at_ms": time + 1, "counter_delta": max(s["var_timer"], s["var_timer_next"])}
                for time, s in zip(elapsed, samples)]
-    times, frames, diagnostics = palette_timeline(room, captured, {"updates": updates}, elapsed[-1] + 2)
+    counters = trace.get("initial_cycle_counters")
+    if "initial_cycle_counters" in trace and counters is None:
+        raise ValueError("Initial cycle counters cannot be null")
+    times, frames, diagnostics = palette_timeline(
+        room, captured, {"updates": updates}, elapsed[-1] + 2, initial_counters=counters)
     results = []
     for time, sample in zip(elapsed, samples):
         index = bisect_right(times, time + 1) - 1
@@ -36,9 +67,14 @@ def compare_timing(initial, room, trace, source_sha):
     return {"status": "failed" if mismatches else "matched_from_captured_palette",
             "archive_palette_difference_indices": [
                 i for i in range(256) if initial[3*i:3*i+3] != captured[3*i:3*i+3]],
-            "baseline": "captured_palette_zero_cycle_counters", "scene_time_offset_ms": 1,
+            "baseline": ("captured_palette_and_cycle_counters" if counters is not None
+                         else "captured_palette_zero_cycle_counters"),
+            "initial_cycle_counters_observed": counters is not None,
+            "scene_time_offset_ms": 1,
             "samples_checked": len(results), "samples_matched": len(results) - len(mismatches),
             "first_mismatch": mismatches[0] if mismatches else None,
+            "first_divergence_details": (
+                divergence_details(room, captured, samples, counters, mismatches[0]) if mismatches else None),
             "samples": results, "cycle_diagnostics": diagnostics,
             "trace_authenticated": False, "composited_pixels_verified": False}
 

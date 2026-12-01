@@ -44,12 +44,25 @@ def palette_updates(timing, duration):
         yield time, update
 
 
-def palette_timeline(room, initial, timing, duration):
-    duration = integer(duration, "duration_ms", 1)
-    updates = list(palette_updates(timing, duration))
+def timeline_cycles(room, initial_counters=None):
     cycles, diagnostics = prepare_cycles(room["palette_cycles"])
     if any(row["severity"] == "error" for row in diagnostics):
         raise ValueError("Room palette cycle has invalid timing")
+    if initial_counters is not None:
+        if not isinstance(initial_counters, dict) or set(initial_counters) != {str(c["id"]) for c in cycles}:
+            raise ValueError("Initial cycle counters must cover exactly the authored cycle IDs")
+        for cycle in cycles:
+            counter = integer(initial_counters[str(cycle["id"])], "initial cycle counter")
+            if counter > 65535:
+                raise ValueError("Initial cycle counter must be at most 65535")
+            cycle["counter"] = counter
+    return cycles, diagnostics
+
+
+def palette_timeline(room, initial, timing, duration, *, initial_counters=None):
+    duration = integer(duration, "duration_ms", 1)
+    updates = list(palette_updates(timing, duration))
+    cycles, diagnostics = timeline_cycles(room, initial_counters)
     if not cycles and "tick_ms" in timing:
         raise ValueError("Room has no palette cycle records")
     palette = bytearray(initial)

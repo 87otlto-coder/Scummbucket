@@ -358,3 +358,40 @@ on indices 176, 177, 188 and 189. The cause remains unresolved.
 The comparison verifies the palette schedule at logged times.
 Composited pixel fidelity and the pre-capture runtime state were
 outside this check.
+
+### First divergence and initial counter contract
+
+Both Room 23 captures recorded 256 timer pairs of 6/6. The capture
+labelled stress therefore did not measure the intended 60-unit run.
+Both describe the same hook order: capture the initial palette before
+the first logged cyclePalette call, then sample after each call and
+before palManipulate. The normal capture has a 40,746 ms wall-clock
+gap. The stress-labelled run has a maximum gap of 105 ms. Neither
+trace logs pre-capture cycle counters or intervening script writes.
+
+The first mismatch swaps both entries in cycles 1 and 7. The authored
+ranges are 176–177 and 188–189, both with delay 71 and forward flags.
+At delta 6 the zero-phase model moves counters from 0 to 6 and
+predicts no rotation. If the observed swaps were cycle rotations,
+each counter was at least 65 before the call (65–70 for a normalized
+counter). Two-color ranges swap identically in both directions. The
+swaps do not identify the initial counters or establish whether a
+script wrote the colors. The extra baseline difference at 180–181
+is consistent with earlier palette activity. The existing phase-fit
+research uses early reference samples for calibration, so it is
+evidence of compatibility and cannot independently initialize replay.
+
+The timing audit optionally accepts an `initial_cycle_counters`
+object keyed by every authored cycle ID. Values are observed counters
+immediately before the first recorded cyclePalette call. Existing
+traces without the field use an explicitly labelled zero-counter
+assumption. Capture effective delays and flags alongside counters
+when investigating runtime mutations. Keep pre- and post-update RGB,
+room-entry/reset markers and script writes in future instrumentation
+when testing competing explanations.
+
+The first-divergence JSON includes expected and observed RGB per
+affected index, predicted rotations, before/after counters, both
+timer values and the derived delta. A private regression preserves
+the normal trace's 256/256 result. Final composited pixel validation
+is a separate acceptance check.

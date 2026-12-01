@@ -5,6 +5,7 @@ import contextlib
 import hashlib
 import io
 import json
+import os
 import tempfile
 from pathlib import Path
 import unittest
@@ -18,8 +19,22 @@ from scummbucket.palette_trace import (
     TraceInvalid, compare_palette_samples, verify_palette_trace,
 )
 from scummbucket.palette_timing_audit import compare_timing
+from scummbucket.scene_compile import read_archive
 from test_inspector import index, make_zip
 from test_palette_probe import fixture
+
+
+class PrivatePaletteTimingRegression(unittest.TestCase):
+    @unittest.skipUnless(os.environ.get("SCUMMBUCKET_M4_NORMAL_TRACE")
+                         and os.environ.get("SCUMMBUCKET_M4_GAME"), "Private palette fixtures unavailable")
+    def test_room23_normal_trace_matches_all_256_updates(self):
+        trace = json.loads(Path(os.environ["SCUMMBUCKET_M4_NORMAL_TRACE"]).read_bytes())
+        archive, data = read_archive(os.environ["SCUMMBUCKET_M4_GAME"])
+        room = next(room for room in archive["scene_inventory"]["rooms"] if room["room_id"] == 23)
+        bg = decode_room_background_indexed(data, room_offset=room["room_offset"], room_length=room["room_size"])
+        result = compare_timing(bg["initial_palette"], room, trace, archive["sources"][1]["sha256"])
+        self.assertEqual((result["samples_checked"], result["samples_matched"]), (256, 256))
+        self.assertEqual(result["archive_palette_difference_indices"], [1, 2, 3, 6])
 
 
 class PaletteTraceTest(unittest.TestCase):
@@ -81,6 +96,22 @@ class PaletteTraceTest(unittest.TestCase):
         report = compare_timing(self.palette, room, self.trace, self.original_sha)
         self.assertEqual(report["first_mismatch"],
                          {"sequence": 2, "elapsed_ms": 9, "differing_palette_indices": [0]})
+
+    def test_observed_initial_counter_controls_first_rotation(self):
+        trace = self.trace
+        trace["samples"] = trace["samples"][:1]
+        sample = trace["samples"][0]
+        sample.update(elapsed_ms=0, var_timer=1, var_timer_next=0)
+        room = {"room_id": 1, "palette_cycles": self.records}
+        unknown = compare_timing(self.palette, room, trace, self.original_sha)
+        details = unknown["first_divergence_details"]
+        self.assertEqual(details["predicted_rotations"], [])
+        self.assertEqual(details["cycles_intersecting_divergence"][0]["rotation_would_require_counter_at_least"], 3)
+        self.assertEqual(details["indices"][0]["index"], 5)
+        trace["initial_cycle_counters"] = {"1": 3}
+        observed = compare_timing(self.palette, room, trace, self.original_sha)
+        self.assertEqual(observed["samples_matched"], 1)
+        self.assertTrue(observed["initial_cycle_counters_observed"])
 
     def test_all_matching_palettes_success_but_not_authenticated(self):
         outcome = compare_palette_samples(

@@ -340,3 +340,21 @@ events. The synthetic preview samples 16 frames in two seconds.
 Explicit updates allow a recipe to encode observed timing once that
 timing is available. This pass does not recover it from original
 scripts or runtime traces.
+
+### Room 23 captured palette timing
+
+The palette timing audit feeds observed timer deltas and elapsed
+timestamps into the scene compiler's palette scheduling code. Run
+`python -B -m scummbucket.palette_timing_audit $game --trace $trace --output $report`.
+The report records archive/capture palette differences and the
+first divergent update. A divergent trace produces a report and
+returns exit code 2.
+
+Both private captures differ from the archive CLUT before their first
+logged update. With the captured initial RGB palette and counters
+initialized to zero, the normal trace matched all 256 update samples.
+The stress trace matched zero of 256 and diverged at the first update
+on indices 176, 177, 188 and 189. The cause remains unresolved.
+The comparison verifies the palette schedule at logged times.
+Composited pixel fidelity and the pre-capture runtime state were
+outside this check.

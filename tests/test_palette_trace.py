@@ -17,6 +17,7 @@ from scummbucket.palette_probe import (
 from scummbucket.palette_trace import (
     TraceInvalid, compare_palette_samples, verify_palette_trace,
 )
+from scummbucket.palette_timing_audit import compare_timing
 from test_inspector import index, make_zip
 from test_palette_probe import fixture
 
@@ -67,6 +68,19 @@ class PaletteTraceTest(unittest.TestCase):
 
     def save_trace(self):
         self.trace_path.write_text(json.dumps(self.trace, indent=2), encoding="utf-8")
+
+    def test_timed_compiler_audit_detects_first_color_divergence(self):
+        for sample, time in zip(self.trace["samples"], [0, 9, 31, 104]):
+            sample["elapsed_ms"] = time
+        room = {"room_id": 1, "palette_cycles": self.records}
+        different_archive_palette = b"\xff" + self.palette[1:]
+        report = compare_timing(different_archive_palette, room, self.trace, self.original_sha)
+        self.assertEqual(report["samples_matched"], 4)
+        self.assertEqual(report["archive_palette_difference_indices"], [0])
+        self.trace["samples"][1]["palette_rgb_hex"] = different_archive_palette.hex()
+        report = compare_timing(self.palette, room, self.trace, self.original_sha)
+        self.assertEqual(report["first_mismatch"],
+                         {"sequence": 2, "elapsed_ms": 9, "differing_palette_indices": [0]})
 
     def test_all_matching_palettes_success_but_not_authenticated(self):
         outcome = compare_palette_samples(

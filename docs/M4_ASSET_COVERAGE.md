@@ -854,3 +854,13 @@ links counted here are PNGs for rooms, objects and fonts, scene ZIPs for
 costumes, and WAVs for sounds. Scripts are tracked as metadata. A verified
 link establishes file integrity for that resource. Completeness across all
 states, animation tracks and audio renditions requires further checks.
+
+Costume records list each archive animation and facing pair, its archive
+and cold-start statuses, and the scene roles that reference that pair.
+An empty scene-role list identifies a selection absent from the supplied
+scenes. A scene can represent a selection for only part of its playback.
+
+Sound records list each native rendition by tag and source SHA-256.
+The inventory matches audio evidence to that rendition and checks its
+WAV role and hash against the linked files. Each rendition is reported
+as `verified_wav`, `evidence_only` or `missing`.

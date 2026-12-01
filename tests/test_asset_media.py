@@ -112,8 +112,19 @@ class MediaBatchTests(unittest.TestCase):
             self.assertEqual(inventory["counts"]["sound"], {"verified_media": 1})
             self.assertEqual([row["key"] for row in inventory["resources"]],
                              sorted(asset["key"] for asset in packed["assets"]))
+            rows = {row["key"]: row for row in inventory["resources"]}
+            tracks = rows["costume:1"]["tracks"]
+            self.assertEqual({(row["animation"], row["facing"]) for row in tracks if row["scene_roles"]},
+                             {(0, 270), (1, 270)})
+            self.assertTrue(any(not row["scene_roles"] for row in tracks))
+            rendition, = rows["sound:1"]["renditions"]
+            self.assertEqual((rendition["tag"], rendition["status"]), ("SBL ", "verified_wav"))
+            self.assertEqual(len(rendition["wav_roles"]), 1)
             sound["media"] = [evidence_link]
-            self.assertEqual(media_inventory(packed, package)["counts"]["sound"], {"evidence_only": 1})
+            evidence_only = media_inventory(packed, package)
+            self.assertEqual(evidence_only["counts"]["sound"], {"evidence_only": 1})
+            sound_row = next(row for row in evidence_only["resources"] if row["key"] == "sound:1")
+            self.assertEqual(sound_row["renditions"][0]["status"], "evidence_only")
             (package / evidence_link["path"]).write_bytes(b"{}")
             with self.assertRaisesRegex(ValueError, "Media hash differs"):
                 media_inventory(packed, package)

@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import re
 from tempfile import NamedTemporaryFile
+from zipfile import BadZipFile, ZipFile
 
 from .asset_catalogue import validate_catalogue
 
@@ -171,33 +172,98 @@ def validate_media(catalogue, directory):
     return {"references": references, "unique_files": len(files)}
 
 
+def scene_selections(path, catalogue):
+    from .scene_media import scene_catalogue_keys
+
+    try:
+        with ZipFile(path) as archive:
+            if archive.namelist().count("scene.json") != 1:
+                raise ValueError("Expected one scene manifest per portable package")
+            spec = json.loads(archive.read("scene.json"))
+        scene_catalogue_keys(spec, catalogue)
+        selections = defaultdict(set)
+        for sequence in spec["sequences"].values():
+            source = sequence["provenance"]
+            if "costume_id" in source:
+                key = f"costume:{source['costume_id']}"
+                selections[key].add((source["animation"], source["facing"]))
+        return selections
+    except (BadZipFile, KeyError, TypeError) as exc:
+        raise ValueError(f"Invalid portable scene package: {exc}") from exc
+
+
+def costume_track_inventory(asset, links, packages):
+    selections = defaultdict(list)
+    for ref in links:
+        for track in packages.get(ref["path"], {}).get(asset["key"], ()):
+            selections[track].append(ref["role"])
+    return [{"animation": row["animation"], "facing": row["facing"],
+             "archive_status": row["status"], "cold_start_status": row.get("stateful", {}).get("status"),
+             "scene_roles": selections[row["animation"], row["facing"]]}
+            for row in asset["metadata"].get("sequences", [])]
+
+
+def sound_rendition_inventory(asset, links, directory):
+    renditions = [dict(row, evidence_roles=[], wav_roles=[])
+                  for row in asset["metadata"].get("renditions", [])]
+    wavs = {ref["role"]: ref["sha256"] for ref in links if Path(ref["path"]).suffix.lower() == ".wav"}
+    for ref in links:
+        if not ref["role"].startswith("audio_evidence_") or Path(ref["path"]).suffix.lower() != ".json":
+            continue
+        evidence = json.loads(confined_path(directory, ref["path"]).read_bytes())
+        signature = evidence["rendition_tag"], evidence["catalogue_rendition_sha256"]
+        matches = [row for row in renditions if (row["tag"], row["sha256"]) == signature]
+        if (evidence.get("schema") != "scummbucket-audio-evidence/1"
+                or asset["key"] != f"sound:{evidence['sound']}" or len(matches) != 1):
+            raise ValueError(f"Audio evidence provenance differs for {asset['key']}")
+        row = matches[0]
+        row["evidence_roles"].append(ref["role"])
+        audio = evidence.get("audio")
+        if audio and wavs.get(audio["role"]) == audio["sha256"]:
+            row["wav_roles"].append(audio["role"])
+    for row in renditions:
+        row["wav_roles"] = sorted(set(row["wav_roles"]))
+        row["status"] = ("verified_wav" if row["wav_roles"] else
+                         "evidence_only" if row["evidence_roles"] else "missing")
+    return renditions
+
+
 def media_inventory(catalogue, directory):
     validation = validate_media(catalogue, directory)
+    directory = Path(directory).resolve()
+    packages = {}
     counts = defaultdict(lambda: defaultdict(int))
     resources = []
     for asset in catalogue["assets"]:
         kind = asset["kind"]
         links = sorted(asset.get("media", []), key=lambda ref: ref["role"])
         formats = {(ref["role"], Path(ref["path"]).suffix.lower()) for ref in links}
+        resource = {"key": asset["key"], "kind": kind, "links": links}
+        has_media = any(suffix == ".png" for _, suffix in formats)
+        has_evidence = False
         if kind == "costume":
-            has_media = any(role.startswith("scene_") and suffix == ".zip" for role, suffix in formats)
+            for ref in links:
+                path = ref["path"]
+                if ref["role"].startswith("scene_") and Path(path).suffix.lower() == ".zip" and path not in packages:
+                    packages[path] = scene_selections(confined_path(directory, path), catalogue)
+            resource["tracks"] = costume_track_inventory(asset, links, packages)
+            has_media = any(track["scene_roles"] for track in resource["tracks"])
         elif kind == "sound":
-            has_media = any(role.startswith("audio_") and suffix == ".wav" for role, suffix in formats)
-        else:
-            has_media = any(suffix == ".png" for _, suffix in formats)
+            resource["renditions"] = sound_rendition_inventory(asset, links, directory)
+            has_media = any(row["status"] == "verified_wav" for row in resource["renditions"])
+            has_evidence = any(row["evidence_roles"] for row in resource["renditions"])
 
         if kind == "script":
             status = "metadata_only"
         elif has_media:
             status = "verified_media"
-        elif kind == "sound" and any(role.startswith("audio_evidence_") and suffix == ".json"
-                                     for role, suffix in formats):
+        elif has_evidence:
             status = "evidence_only"
         else:
             status = "other_links" if links else "missing"
         counts[kind][status] += 1
-        resources.append({"key": asset["key"], "kind": kind, "status": status,
-                          "links": links})
+        resource["status"] = status
+        resources.append(resource)
 
     return {"schema": "scummbucket-media-inventory/1", "validation": validation,
             "counts": {kind: dict(counts[kind]) for kind in sorted(counts)},

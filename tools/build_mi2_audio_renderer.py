@@ -85,6 +85,28 @@ def prepare_imuse(text):
 def prepare_sound(text):
     text = replace(text, 'namespace Scumm {',
                    'namespace Scumm {\nextern uint32 mi2AudioTag;\nextern uint mi2AudioSound;')
+    text = replace(text, """	_fileHandle->readUint32LE();
+	max_total_size = _fileHandle->readUint32BE() - 8;""", """	const uint32 outerTag = _fileHandle->readUint32BE();
+	const uint32 outerSize = _fileHandle->readUint32BE();
+	max_total_size = outerSize - 8;""")
+    text = replace(text, """case MKTAG('S','O','U',' '):
+		best_pri = -1;""", """case MKTAG('S','O','U',' '):
+        if (idx == mi2AudioSound && mi2AudioTag == MKTAG('A', 'D', 'L', ' ') &&
+                outerTag == MKTAG('S', 'O', 'U', 'N') && !total_size && outerSize >= 24) {
+            const int64 childStart = _fileHandle->pos();
+            const int64 available = _fileHandle->size() - childStart;
+            const uint32 childSize = max_total_size - 8;
+            if (available >= childSize) {
+                const uint32 childTag = _fileHandle->readUint32BE();
+                const uint32 childPayload = _fileHandle->readUint32BE();
+                _fileHandle->seek(childStart, SEEK_SET);
+                if (childTag == mi2AudioTag && childPayload == childSize - 8) {
+                    total_size = childSize;
+                    warning("MI2A wrapper_recovered sound=%u", uint(idx));
+                }
+            }
+        }
+		best_pri = -1;""")
     return replace(text, '\t\t\tif (pri > best_pri) {', """\t\t\tif (mi2AudioTag && idx == mi2AudioSound)
                 pri = tag == mi2AudioTag ? 100 : -1;
             if (pri > best_pri) {""")

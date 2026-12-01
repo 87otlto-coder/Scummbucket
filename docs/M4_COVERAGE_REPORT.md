@@ -206,3 +206,12 @@ precedes driver selection and parser startup.
 As a control, the new build reproduced sound 55's stop at frame
 39,424 and last nonzero PCM frame at 27,870 in a trace-only run.
 Sound 1 still needs a bounded loader recovery and runtime verification.
+
+The trace renderer now recovers a zero-length `SOU ` wrapper when the
+requested AdLib chunk occupies exactly the rest of the enclosing
+`SOUN` resource and the bytes fit within the file. Normal rendition
+selection then handles the recovered chunk. Sound 1 reached a natural
+ending at frame 18,432 and its last nonzero PCM frame was 4,090,
+yielding a one-second WAV capture budget. Sound 55 reproduced the
+previous trace without taking the fallback. The refreshed checklist
+has 100 derived WAV budgets and no remaining initial trace probes.

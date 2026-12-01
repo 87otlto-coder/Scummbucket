@@ -497,3 +497,11 @@ timer inputs around the captured cyclePalette call and restore them
 before other effects run. This is an instrumented engine stress
 test. Natural scheduler behavior at a 60-unit cadence requires
 separate evidence.
+
+The controlled Windows engine run completed all 256 updates with a
+logged effective delta of 60. The compiler matched all 256 RGB
+palettes, and the counter comparison found zero mismatches. The
+sidecar recorded no RGB or cycle state changes between updates.
+The hook restored both original timer variables before palette
+manipulation, preserving the natural cadence outside the measured
+calls. Captures and the modified ScummVM build remain local.

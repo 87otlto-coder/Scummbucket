@@ -1,6 +1,8 @@
 import struct
+from types import SimpleNamespace
 import unittest
 
+from scummbucket.asset_coverage import cold_start_coverage
 from scummbucket.font_decode import decode_font, render_glyph_run
 from scummbucket.music import sound_rendition_chunks
 from scummbucket.palette_probe import decode_room_background_indexed, PaletteProbeError
@@ -12,6 +14,28 @@ def chunk(tag, payload):
 
 
 class M4CoverageTests(unittest.TestCase):
+    def test_long_joint_cycle_is_proven_by_independent_limb_periods(self):
+        class Fixture:
+            table_start = 10
+            commands = 80
+
+            def __init__(self):
+                self.data = bytearray(182)
+                self.data[44] = 50
+                self.data[50:61] = struct.pack("<HHBHBHB", 0xE000, 0, 46, 47, 52, 100, 0x81)
+
+            def pointer(self, position):
+                return self.data[position]
+
+            def limb(self, number, position):
+                return position, SimpleNamespace(slots=b"\x01")
+
+        result = cold_start_coverage(Fixture(), 0, 270)
+        self.assertEqual(result["status"], "long_cycle_decoded")
+        self.assertEqual(result["joint_cursor_period_ticks"], 2491)
+        self.assertEqual(result["joint_cursor_settle_ticks"], 1)
+        self.assertEqual(result["drawable_cursors"], 102)
+
     def test_bitmap_text_honors_signed_bearings_and_explicit_slot_colors(self):
         try:
             import PIL

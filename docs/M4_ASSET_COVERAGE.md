@@ -627,3 +627,19 @@ The native audit gives truncated cels a structured diagnostic with
 the cel and payload offsets, resource limit, decoded pixel count,
 and required pixel count. The costume checkpoint namespace was
 updated so existing cached decoder results cannot mask the change.
+
+### Long joint cursor periods
+
+The audit now resolves a sequence that exceeds the joint sampling
+budget by decoding each limb up to its own repeated cursor. It
+records each limb's transient length and period. The joint cursor
+period is the least common multiple of the limb periods after
+all transients have settled. This treats cursor state separately
+from cumulative animation and sound counters.
+
+All 11 former tick-limit cases had decodable limb cels. Their
+combined cursor periods ranged from 2,508 to 572,880 ticks, with
+no transient in these 11 cases. The synthetic regression checks
+two coprime limb cycles and a one-shot limb with a transient.
+Coverage differentiates these cases from sampled joint playback.
+Full-period scene playback and export remain outside this check.

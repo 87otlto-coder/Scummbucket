@@ -4,6 +4,7 @@ import argparse
 from collections import Counter
 from hashlib import sha256
 import json
+from math import lcm
 from pathlib import Path
 import struct
 from tempfile import NamedTemporaryFile
@@ -81,16 +82,52 @@ def cold_start_coverage(costume, animation, facing):
                         failure(row, exc)
                         return row
             player.tick()
-        return {"status": "tick_limit", "sampled_ticks": 2048, "drawable_cursors": drawable}
+        player = CostumePlayback(costume)
+        player.select(animation, facing)
+        return measure_long_cycle(player)
     except ValueError as exc:
         return {"status": "failed", "reason": str(exc)}
+
+
+def measure_long_cycle(player):
+    """Prove cursor coverage for independent limbs without enumerating joint poses."""
+    periods = []
+    for limb, initial in enumerate(player.limbs):
+        if initial is None:
+            continue
+        isolated = CostumePlayback(player.costume)
+        isolated.limbs[limb] = initial
+        isolated.hidden = player.hidden.copy()
+        seen = {}
+        drawable = 0
+        while isolated.limbs[limb].cursor not in seen:
+            cursor = isolated.limbs[limb].cursor
+            tick = len(seen)
+            seen[cursor] = tick
+            try:
+                if isolated.pose()[limb] != 65535:
+                    decoded = isolated.costume.limb(limb, cursor)
+                    drawable += decoded is not None and bool(decoded[1].slots)
+                isolated.tick()
+            except ValueError as exc:
+                row = {"limb": limb, "cursor": cursor, "limb_tick": tick}
+                failure(row, exc)
+                return row
+        settles = seen[isolated.limbs[limb].cursor]
+        periods.append({"limb": limb, "settle_ticks": settles, "period_ticks": len(seen) - settles,
+                        "drawable_cursors": drawable})
+    return {"status": "long_cycle_decoded", "sampled_ticks": 2048,
+            "drawable_cursors": sum(row["drawable_cursors"] for row in periods),
+            "joint_cursor_settle_ticks": max((row["settle_ticks"] for row in periods), default=0),
+            "joint_cursor_period_ticks": lcm(*(row["period_ticks"] for row in periods)),
+            "limb_periods": periods}
 
 
 def checkpoint_costume(raw, checkpoint_dir):
     if checkpoint_dir is None:
         return costume_entries(raw)
     key = digest(raw)
-    path = checkpoint_dir / f"costume-v2-{key}.json"
+    path = checkpoint_dir / f"costume-v3-{key}.json"
     if path.exists():
         checkpoint = json.loads(path.read_text(encoding="utf-8"))
         entries = checkpoint["entries"]
@@ -99,8 +136,8 @@ def checkpoint_costume(raw, checkpoint_dir):
             raise ValueError(f"Invalid costume checkpoint: {path}")
         return entries
     entries = costume_entries(raw)
-    # Failed or bounded entries are retried on a later run.
-    if any(row["status"] == "failed" or row.get("stateful", {}).get("status") in ("failed", "tick_limit")
+    # Failed entries are retried on a later run.
+    if any(row["status"] == "failed" or row.get("stateful", {}).get("status") == "failed"
            for row in entries):
         return entries
     checkpoint = {"source_sha256": key, "entries": entries,

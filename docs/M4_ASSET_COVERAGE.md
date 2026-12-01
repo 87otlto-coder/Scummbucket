@@ -575,3 +575,20 @@ seed selected one candidate independently of pixel appearance. Its
 digest matched the previous audit. The state is fully opaque. This
 verifies a stored graphical state and an authored pickup operand.
 Runtime inventory display and selection of its graphics remain open.
+
+### Actor selection and transition replay
+
+`scene verify-actor-trace --timeline` accepts consecutive selections
+and advance events from a ScummVM log. It starts with fresh limb
+state and compares raw cursor values, including the one-shot flag.
+It does not use observed cursors to seed state. The Room 12 capture
+matched all 68 samples across two selections. It supplies the
+selections and advancement times, so automatic game initialization
+and transition discovery remain open. The synthetic case exercises
+retained limbs and rejects a changed cursor.
+
+A separate read-only cross-room replay matched all 341 multi-actor
+reference frames. It used observed draw state and masks. Reversing
+actor order produced 1,128 differing pixels. This comparison
+checks composition given captured context, while the timeline
+comparison checks cursor state across recorded selections.

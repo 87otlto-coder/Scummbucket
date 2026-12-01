@@ -3,13 +3,11 @@
 import re
 
 from .compiled_scene import integer
-from .costume_playback import direct_poses
+from .costume_playback import CostumePlayback, direct_poses
 from .scene_compile import linked_costumes, read_archive, read_costume
 
 
-def parse_actor_log(log, *, room, actor, animation):
-    """Select the first matching start/advance segment matching the request."""
-    trace = None
+def actor_log_rows(log):
     for line in log.splitlines():
         match = re.search(r"SB-COST (start|advance) ([\d ]+)\s*!?$", line)
         if not match:
@@ -17,10 +15,17 @@ def parse_actor_log(log, *, room, actor, animation):
         values = [int(n) for n in match[2].split()]
         if len(values) != 22:
             raise ValueError("Malformed SB-COST trace row")
+        yield match[1], values
+
+
+def parse_actor_log(log, *, room, actor, animation):
+    """Select the first matching start/advance segment matching the request."""
+    trace = None
+    for kind, values in actor_log_rows(log):
         source_room, source_actor, costume, frame, facing, time, *positions = values
         if (source_room, source_actor) != (room, actor):
             continue
-        if match[1] == "start":
+        if kind == "start":
             if trace is not None:
                 break
             if frame == animation:
@@ -34,6 +39,53 @@ def parse_actor_log(log, *, room, actor, animation):
     if trace is None or len(trace["samples"]) < 2:
         raise ValueError("No matching actor start followed by an advance")
     return trace
+
+
+def compare_actor_timeline(archive, log, *, room, actor):
+    """Replay observed selections and ticks from fresh state without seeding cursors."""
+    report, data = read_archive(archive)
+    costumes = linked_costumes(report)
+    playback = None
+    resource_id = previous_selection = None
+    last_time = -1
+    mismatches = []
+    samples = starts = inherited = 0
+    for kind, row in actor_log_rows(log):
+        source_room, source_actor, resource, animation, facing, time, *positions = row
+        if (source_room, source_actor) != (room, actor):
+            continue
+        if time < last_time:
+            raise ValueError("Actor timeline times must be nondecreasing")
+        last_time = time
+        if resource != resource_id:
+            if kind != "start" or resource not in costumes:
+                raise ValueError("Actor timeline must start with a linked costume selection")
+            resource_id = resource
+            playback = CostumePlayback(read_costume(data, costumes[resource]))
+        selection = animation, facing
+        if kind == "start":
+            before = tuple(playback.limbs)
+            playback.select(*selection)
+            previous_selection = selection
+            starts += 1
+            inherited += sum(old is not None and old is new for old, new in zip(before, playback.limbs))
+        else:
+            if selection != previous_selection:
+                raise ValueError("Actor timeline advances without a matching selection")
+            playback.tick()
+        for limb, (state, value) in enumerate(zip(playback.limbs, positions)):
+            if not 0 <= value <= 65535:
+                raise ValueError("Actor cursor is outside uint16")
+            expected = state.cursor | (0x8000 if state.hold_last else 0) if state is not None else 65535
+            if expected != value:
+                mismatches.append({"sample": samples, "time_ms": time, "limb": limb,
+                                   "expected": expected, "observed": value})
+        samples += 1
+    if starts < 2 or samples <= starts:
+        raise ValueError("Actor timeline requires consecutive selections and at least one advance")
+    return {"room": room, "actor": actor, "samples": samples, "selections": starts,
+            "retained_limb_states_at_selection": inherited, "mismatches": mismatches,
+            "scope": "cursor and one-shot flag comparison using externally observed selections and advances"}
 
 
 def compare_actor_trace(archive, trace):

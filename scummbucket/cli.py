@@ -40,6 +40,7 @@ def main(argv=None) -> int:
     trace_input.add_argument("--scummvm-log", type=Path)
     for selector in ("room", "actor", "animation"):
         actor_trace.add_argument(f"--{selector}", type=int)
+    actor_trace.add_argument("--timeline", action="store_true", help="Replay consecutive selections from a ScummVM log")
     compile_scene_args = actions.add_parser("compile", help="Compile supported archive room assets")
     compile_scene_args.add_argument("input", type=Path)
     compile_scene_args.add_argument("--recipe", type=Path, required=True)
@@ -189,7 +190,15 @@ def main(argv=None) -> int:
                 print(json.dumps(comparison, indent=2))
                 return 2 if comparison["mismatches"] else 0
             if args.scene_action == "verify-actor-trace":
-                from .actor_trace import compare_actor_trace, parse_actor_log
+                from .actor_trace import compare_actor_timeline, compare_actor_trace, parse_actor_log
+
+                if args.timeline:
+                    if args.scummvm_log is None or None in (args.room, args.actor) or args.animation is not None:
+                        raise ValueError("--timeline requires --scummvm-log, --room and --actor without --animation")
+                    log = args.scummvm_log.read_text(encoding="utf-8", errors="replace")
+                    comparison = compare_actor_timeline(args.input, log, room=args.room, actor=args.actor)
+                    print(json.dumps(comparison, indent=2))
+                    return 2 if comparison["mismatches"] else 0
 
                 if args.scummvm_log:
                     if None in (args.room, args.actor, args.animation):

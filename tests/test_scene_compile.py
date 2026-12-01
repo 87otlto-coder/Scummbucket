@@ -5,7 +5,7 @@ import struct
 import tempfile
 import unittest
 
-from scummbucket.actor_trace import compare_actor_trace, parse_actor_log
+from scummbucket.actor_trace import compare_actor_timeline, compare_actor_trace, parse_actor_log
 from scummbucket.cli import main
 from scummbucket.compiled_scene import load_scene
 from scummbucket.scene_compile import actor_palette, compile_scene, inspect_costume
@@ -38,6 +38,20 @@ class SceneCompileTests(unittest.TestCase):
             make_zip(archive, a=index().replace(chunk("DCOS", struct.pack("<HBI", 1, 0, 0)), dcos),
                      b=chunk("LECF", chunk("LOFF", b"\x01\x01" + struct.pack("<I", 30)) +
                              chunk("LFLF", room + costume)))
+            tail = " ".join(["65535"] * 14)
+            log = "\n".join([
+                f"SB-COST start 1 2 1 0 270 0 0 0 {tail}!",
+                f"SB-COST start 1 2 1 1 270 25 0 0 {tail}!",
+                f"SB-COST advance 1 2 1 1 270 50 0 0 {tail}!",
+            ])
+            comparison = compare_actor_timeline(archive, log, room=1, actor=2)
+            self.assertEqual(comparison["mismatches"], [])
+            self.assertEqual(comparison["retained_limb_states_at_selection"], 2)
+            changed = log.replace(f"50 0 0 {tail}", f"50 0 1 {tail}")
+            self.assertEqual(compare_actor_timeline(archive, changed, room=1, actor=2)["mismatches"], [
+                {"sample": 2, "time_ms": 50, "limb": 1, "expected": 0, "observed": 1},
+            ])
+
             common = dict(facing=270, tick_ms=50, position=[4, 5])
             recipe = dict(room=1, duration_ms=150, camera=[1, 0], size=[7, 8], actors=[
                 dict(id="actor", costume=1, stateful=True, states=[

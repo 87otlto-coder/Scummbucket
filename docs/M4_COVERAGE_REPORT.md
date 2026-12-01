@@ -34,6 +34,12 @@ supplied captured palettes, placements and one actor's limb cursors.
 Separate original-engine observations matched 256/256 palettes and post-update
 cycle counters at both the 6-unit baseline and the controlled 60-unit delta.
 
+A stateful actor trace replay matched 68 cursor samples across two consecutive
+Room 12 animation selections using the recorded selections and advance events.
+A separate cross-room comparison matched all 341 multi-actor reference frames
+with captured draw state, masks, and backgrounds. Reversing draw order caused
+1,128 differing pixels. The two comparisons exercise separate paths.
+
 The held-out audio test verified native AdLib end-of-track with a trace-only
 capture. The signal reached digital silence before the stop block. Runtime
 sequence endings, loop measurements, and tail behavior remain representative
@@ -53,7 +59,8 @@ evidence rather than full-library coverage.
 - Script-driven room behavior and dynamic palette changes remain partial.
   The controlled engine stress run does not establish natural 60-unit
   scheduler behavior.
-- Runtime inventory presentation, final actor silhouettes, and an
-  independent held-out composed scene still need acceptance evidence.
+- Runtime inventory presentation and archive-to-recipe acceptance on
+  an independent held-out composed scene still need evidence. The
+  existing reference comparisons provide observed actor and room state.
   The two requested original-game demonstrations remain outside this report.
 - Owner review and acceptance are pending.

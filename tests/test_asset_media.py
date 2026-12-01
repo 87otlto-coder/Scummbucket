@@ -99,10 +99,20 @@ class MediaBatchTests(unittest.TestCase):
             self.assertEqual(evidence["pcm_sha256"], sha256(pcm).hexdigest())
             batch_output = root / "batch"
             args = ["batch", str(archive), "--output-dir", str(batch_output),
-                    "--media-manifest", str(manifests[1]), "--media-manifest", str(manifests[2])]
+                    "--media-manifest", str(manifests[1]), "--soundblaster", "1", str(wav)]
+            wav.write_bytes(pcm_wave(bytes([128, 240, 1, 169]), 11025))
             with redirect_stdout(StringIO()) as captured:
-                self.assertEqual(main(args), 0, captured.getvalue())
+                self.assertEqual(main(args), 2)
+            failed = json.loads(captured.getvalue())
+            self.assertEqual(failed["categories"]["sound"], {"verified": 0, "failed": 1})
+            self.assertEqual(failed["failures"][0]["key"], "sound:1")
+            self.assertIn("sample bytes differ", failed["failures"][0]["reason"])
+            self.assertFalse((batch_output / "portable/catalogue.json").exists())
+            wav.write_bytes(pcm_wave(pcm, 11025))
+            with redirect_stdout(StringIO()) as captured:
+                self.assertEqual(main([*args, "--resume"]), 0, captured.getvalue())
             batch = json.loads(captured.getvalue())
+            self.assertEqual(batch["categories"]["sound"], {"verified": 1, "failed": 0})
             self.assertEqual(batch["validation"], {"references": 14, "unique_files": 8})
             with redirect_stdout(StringIO()) as captured:
                 self.assertEqual(main([*args, "--resume"]), 0)

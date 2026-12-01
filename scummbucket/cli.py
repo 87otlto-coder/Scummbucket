@@ -27,6 +27,8 @@ def main(argv=None) -> int:
     batch.add_argument("--category", action="append", choices=("room", "object", "font"))
     batch.add_argument("--media-manifest", action="append", type=Path, default=[])
     batch.add_argument("--script-audit", type=Path)
+    batch.add_argument("--soundblaster", nargs=2, action="append", default=[], metavar=("SOUND_ID", "WAV"),
+                       help="Verify a supplied WAV against its native Sound Blaster rendition")
     batch.add_argument("--resume", action="store_true")
     scene = sub.add_parser("scene", help="Validate or render a compiled scene package")
     actions = scene.add_subparsers(dest="scene_action", required=True)
@@ -192,7 +194,7 @@ def main(argv=None) -> int:
         try:
             result = run_batch(args.archive, args.output_dir, categories=args.category or CATEGORIES,
                                media_manifests=args.media_manifest, script_audit=args.script_audit,
-                               resume=args.resume)
+                               sampled=args.soundblaster, resume=args.resume)
         except (KeyError, OSError, TypeError, ValueError) as exc:
             print(f"Batch failed: {exc}", file=sys.stderr)
             return 2

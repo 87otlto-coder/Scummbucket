@@ -39,7 +39,8 @@ def audit_soundblaster(data, entry, wav_path):
             "signal_evidence": "archive_sample_bytes", "natural_end_verified": False}
 
 
-def export_audio_manifest(catalogue, captures, output, *, evidence_only=False, archive=None, sampled=()):
+def export_audio_manifest(catalogue, captures, output, *, evidence_only=False, archive=None, sampled=(),
+                          inspection=None):
     validate_catalogue(catalogue)
     sounds = {asset["key"]: asset["metadata"] for asset in catalogue["assets"] if asset["kind"] == "sound"}
     output = Path(output).resolve()
@@ -90,9 +91,9 @@ def export_audio_manifest(catalogue, captures, output, *, evidence_only=False, a
         evidence.update(renderer_sha256=renderer, console_sha256=digest_file(directory / "console.log"))
         record(evidence, wav, wav_hash)
     if sampled:
-        if archive is None:
+        if archive is None and inspection is None:
             raise ValueError("Sound Blaster verification requires an archive")
-        report, data = read_archive(archive)
+        report, data = inspection if inspection is not None else read_archive(archive)
         if report["sources"] != catalogue["sources"]:
             raise ValueError("Sound Blaster archive and catalogue provenance differ")
         entries = {entry["id"]: entry for entry in report["directory_links"]["entries"]
@@ -100,7 +101,10 @@ def export_audio_manifest(catalogue, captures, output, *, evidence_only=False, a
         for sound, wav in sampled:
             wav = Path(wav).resolve()
             wav_hash = None if evidence_only else digest_file(wav)
-            evidence = audit_soundblaster(data, entries[int(sound)], wav)
+            sound_id = int(sound)
+            if sound_id not in entries:
+                raise ValueError(f"No linked sound resource {sound_id}")
+            evidence = audit_soundblaster(data, entries[sound_id], wav)
             record(evidence, None if evidence_only else wav, wav_hash)
     media = {"schema": "scummbucket-media-input/1", "sources": catalogue["sources"],
              "media": [links[key] for key in sorted(links)]}

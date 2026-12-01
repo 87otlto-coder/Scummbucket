@@ -4,10 +4,12 @@ from hashlib import sha256
 from io import BytesIO
 import json
 from pathlib import Path
+import wave
 
 from .asset_catalogue import build_catalogue
 from .asset_coverage import make_media_manifest, requested_exports, sweep
 from .asset_media import confined_path, media_inventory, pack_media_manifests, publish_file
+from .audio_media import export_audio_manifest
 from .inspector import inspect_archive
 
 
@@ -26,10 +28,14 @@ def snapshot(directory, name, value):
     return path
 
 
-def run_batch(archive, output, *, categories=CATEGORIES, media_manifests=(), script_audit=None, resume=False):
+def run_batch(archive, output, *, categories=CATEGORIES, media_manifests=(), script_audit=None, sampled=(), resume=False):
     selected = sorted(set(categories))
     if not selected or not set(selected).issubset(CATEGORIES):
         raise ValueError("Select at least one supported export category")
+    samples = sorted((int(sound), Path(wav)) for sound, wav in sampled)
+    sound_ids = [sound for sound, _ in samples]
+    if any(sound < 1 for sound in sound_ids) or len(sound_ids) != len(set(sound_ids)):
+        raise ValueError("Supply each positive Sound Blaster sound ID only once")
     archive, output = Path(archive), Path(output).resolve()
     inspection = inspect_archive(archive)
     inventory, data = inspection
@@ -46,6 +52,8 @@ def run_batch(archive, output, *, categories=CATEGORIES, media_manifests=(), scr
     plan = {"schema": "scummbucket-asset-batch/1", "sources": inventory["sources"],
             "categories": selected, "external_manifest_sha256": sorted(manifest_hashes),
             "script_audit_sha256": sha256(script_payload).hexdigest() if script_payload is not None else None}
+    if sound_ids:
+        plan["sampled_sound_ids"] = sound_ids
     plan_path = confined_path(output, "batch-plan.json")
     if resume:
         if not plan_path.is_file() or json.loads(plan_path.read_bytes()) != plan:
@@ -85,9 +93,26 @@ def run_batch(archive, output, *, categories=CATEGORIES, media_manifests=(), scr
     result = {"status": "incomplete", "categories": counts, "failures": problems,
               "coverage_report": audit_path.relative_to(output).as_posix(),
               "graphics_manifest": graphics_path.name}
+    try:
+        catalogue = build_catalogue(report, script_audit=json.loads(script_payload) if script_payload is not None else None)
+    except (KeyError, OSError, TypeError, ValueError) as exc:
+        problems.append({"category": "catalogue", "reason": str(exc)})
+    else:
+        if samples:
+            counts["sound"] = {"verified": 0, "failed": 0}
+        for sound, wav in samples:
+            try:
+                directory = confined_path(output, f"sound/{sound}")
+                manifest = export_audio_manifest(catalogue, [], directory, sampled=[(sound, wav)],
+                                                 inspection=inspection)
+                extra.append((json.loads((directory / manifest["media_manifest"]).read_bytes()), directory))
+            except (EOFError, KeyError, OSError, TypeError, ValueError, wave.Error) as exc:
+                counts["sound"]["failed"] += 1
+                problems.append({"category": "sound", "key": f"sound:{sound}", "reason": str(exc)})
+            else:
+                counts["sound"]["verified"] += 1
     if not problems:
         try:
-            catalogue = build_catalogue(report, script_audit=json.loads(script_payload) if script_payload is not None else None)
             package = confined_path(output, "portable")
             packed = pack_media_manifests(catalogue, [(graphics, output), *extra], package)
             if packed["status"] == "failed":

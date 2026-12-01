@@ -884,3 +884,21 @@ including long cursor timelines. Bulk recipe generation and per-selection
 playback validation remain open. The Sound Blaster path can verify WAV
 samples directly against native PCM. Sequenced renditions need
 hardware-specific capture and verification before they count as WAV coverage.
+
+To include a supplied Sound Blaster WAV, repeat `--soundblaster SOUND_ID WAV`
+for each sound you want checked.
+
+```powershell
+python -B -m scummbucket batch $archive --output-dir $batch --soundblaster 11 $wav
+```
+
+The batch verifies WAV format, sample count and every PCM byte against the
+archive before publishing the sound links. Failed checks are reported by
+sound ID. To retry a failed WAV, correct the input and rerun with
+`--resume` and the same set of sound IDs. Use a new output directory to
+change the selected IDs or replace a verified output.
+
+A read-only check of existing local files verified WAVs against all
+eight sampled DOS VGA renditions, for sounds 11, 13, 25, 26, 63, 70, 71 and
+72. The combined batch and its resume path were exercised with synthetic
+media.

@@ -435,3 +435,25 @@ initial-state explanation for the old divergence. The historical
 counters themselves were never recorded. No later reference palette
 samples were used to initialize either replay. A genuine 60-unit
 stress capture and final composited pixel checks remain open.
+
+### Indexed compositor and representative audio validation
+
+Run `python -B -m tools.verify_compiled_room23 $fixture` to compare
+the indexed compositor at the timestamps in the private Room 23
+walk capture. Both the indexed actor and the indexed background
+receive the captured room palette at each timestamp. The check
+compared 8,017,920 background indices and 8,017,920 composited RGBA
+pixels across 87 masked and 87 control frames. All matched. Removing
+the depth mask yielded 2,036 differing pixels. The fixture verifies
+a single actor with captured placement, cursors, and palette values.
+It does not test a newly inferred actor timeline or a true 60-unit
+runtime capture.
+
+Read-only checks on an existing four-variant sound bundle verified
+archive tags, renderer selection logs and PCM hashes for AdLib,
+Roland MT-32 and PC Speaker. Each had 144,000 stereo 48 kHz frames
+with signal and no clipping. The Sound Blaster WAV independently
+matched 924 unsigned mono samples decoded from its archive chunk,
+at 11,025 Hz. The synthesized takes are three-second samples.
+They establish representative pipeline integrity and do not
+establish playback completeness or all-rendition fidelity.

@@ -689,3 +689,28 @@ repacked with all files reused. A corruption control failed without
 overwriting the destination. Native room PNG resume also produced
 identical successful reports and diagnosed a corrupted PNG.
 Other native batch export categories still need integration.
+
+### Native graphics manifests
+
+`asset_coverage` can write a media manifest directly from the
+verified room layers, object-state PNGs and object depth masks
+that it exports. Place the output directories under the manifest's
+parent so their paths stay portable.
+
+```powershell
+python -B -m scummbucket.asset_coverage $game --output $report --room-images $layers --object-images $objects --media-manifest $mediaManifest
+python -B -m scummbucket.asset_catalogue build $report --output $catalogue
+python -B -m scummbucket.asset_media pack $catalogue $mediaManifest --output $package
+```
+
+Use new report and manifest paths with `--resume-room-images` or
+`--resume-object-images` to retry. A corrupt destination remains
+intact. The audit preserves its decode result and reports the
+separate export failure. The new manifest lists verified files
+and records how many requested exports failed.
+
+The native synthetic fixture generated nine verified links and
+the packager deduplicated them to four files. The manifest remained
+byte-identical on resume. A conflicting object file caused an
+explicit partial result while the eight unaffected links remained
+available.

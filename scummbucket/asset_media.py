@@ -121,6 +121,8 @@ def pack_media(catalogue, manifest, manifest_dir, output):
             row.update(status="failed", reason=str(exc))
     result = {"status": "failed" if any(row["status"] == "failed" for row in results) else "success",
               "media": results}
+    if "failed_exports" in manifest:
+        result["source_failed_exports"] = manifest["failed_exports"]
     if result["status"] == "success":
         assets = [dict(asset, media=links[asset["key"]]) if asset["key"] in links else asset
                   for asset in catalogue["assets"]]

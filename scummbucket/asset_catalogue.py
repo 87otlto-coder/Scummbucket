@@ -80,6 +80,9 @@ def build_catalogue(report, *, previous=None, kinds=KINDS, script_audit=None):
             references = room_references(kind, row)
             # Coverage PNG paths are relative to a separate export directory.
             metadata = {k: v for k, v in row.items() if k not in ("png", "png_sha256")}
+            if kind == "object" and "states" in row:
+                metadata["states"] = [{k: v for k, v in state.items() if k != "exports"}
+                                      for state in row["states"]]
             if kind == "script" and row["id"] in script_rows:
                 evidence = script_rows.pop(row["id"])
                 if any(evidence[field] != row[field] for field in ("sha256", "source_offset", "source_length")):

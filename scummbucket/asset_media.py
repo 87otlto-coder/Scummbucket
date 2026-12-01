@@ -1,0 +1,178 @@
+"""Package verified local media into a resumable, portable asset catalogue."""
+
+import argparse
+from collections import defaultdict
+from hashlib import sha256
+from io import BytesIO
+import json
+import os
+from pathlib import Path
+import re
+from tempfile import NamedTemporaryFile
+
+from .asset_catalogue import validate_catalogue
+
+
+DIGEST = re.compile(r"[0-9a-f]{64}\Z")
+ROLE = re.compile(r"[a-z][a-z0-9_-]{0,63}\Z")
+MEDIA_SUFFIXES = {".png", ".gif", ".wav", ".mid", ".mp4", ".json"}
+
+
+def confined_path(root, reference):
+    candidate = Path(reference)
+    if candidate.is_absolute() or candidate.drive or ".." in candidate.parts:
+        raise ValueError("Media paths must be relative to their manifest")
+    path = (root / candidate).resolve()
+    if not path.is_relative_to(root):
+        raise ValueError("Media path escapes its manifest directory")
+    return path
+
+
+def digest_file(path):
+    with path.open("rb") as stream:
+        digest = sha256()
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(block)
+        return digest.hexdigest()
+
+
+def publish_file(path, source, expected):
+    """Publish a verified file atomically without replacing an existing path."""
+    if path.is_symlink():
+        raise ValueError(f"Package file is a symlink: {path.name}")
+    if path.exists():
+        if digest_file(path) != expected:
+            raise ValueError(f"Existing package file has a different hash: {path.name}")
+        return "reused"
+    with NamedTemporaryFile(dir=path.parent, delete=False) as staged:
+        temporary = Path(staged.name)
+        try:
+            digest = sha256()
+            for block in iter(lambda: source.read(1024 * 1024), b""):
+                digest.update(block)
+                staged.write(block)
+            staged.close()
+            if digest.hexdigest() != expected:
+                raise ValueError(f"Source media hash differs for {path.name}")
+            try:
+                if os.name == "nt":
+                    temporary.rename(path)
+                else:
+                    os.link(temporary, path)
+            except FileExistsError:
+                if digest_file(path) != expected:
+                    raise ValueError(f"Concurrent package file differs: {path.name}")
+                return "reused"
+            return "written"
+        finally:
+            staged.close()
+            temporary.unlink(missing_ok=True)
+
+
+def media_rows(manifest, catalogue):
+    if not isinstance(manifest, dict) or manifest.get("schema") != "scummbucket-media-input/1":
+        raise ValueError("Expected a scummbucket-media-input/1 manifest")
+    keys = {asset["key"] for asset in catalogue["assets"]}
+    seen = set()
+    for item in manifest["media"]:
+        key, role, digest = item["key"], item["role"], item["sha256"]
+        if key not in keys or not ROLE.fullmatch(role) or not DIGEST.fullmatch(digest):
+            raise ValueError("Media entry has an unknown key, invalid role or invalid SHA-256")
+        if (key, role) in seen:
+            raise ValueError(f"Duplicate media role {role} for {key}")
+        seen.add((key, role))
+    return sorted(manifest["media"], key=lambda item: (item["key"], item["role"]))
+
+
+def pack_media(catalogue, manifest, manifest_dir, output):
+    """Stage media and publish the catalogue only when all links are verified."""
+    validate_catalogue(catalogue)
+    entries = media_rows(manifest, catalogue)
+    if any(asset.get("media") for asset in catalogue["assets"]):
+        raise ValueError("Build a media package from a catalogue without existing media links")
+    output = Path(output).resolve()
+    manifest_dir = Path(manifest_dir).resolve()
+    media_dir = confined_path(output, "media")
+    media_dir.mkdir(parents=True, exist_ok=True)
+    links = defaultdict(list)
+    results = []
+    for item in entries:
+        key, role, expected = item["key"], item["role"], item["sha256"]
+        row = {"key": key, "role": role}
+        results.append(row)
+        try:
+            source = confined_path(manifest_dir, item["path"])
+            suffix = source.suffix.lower()
+            if suffix not in MEDIA_SUFFIXES:
+                raise ValueError(f"Unsupported media extension {suffix}")
+            filename = f"{expected}{suffix}"
+            relative = f"media/{filename}"
+            destination = confined_path(output, relative)
+            if destination == source:
+                raise ValueError("Source media must be outside its destination path")
+            with source.open("rb") as stream:
+                # Even on resume, confirm the input manifest still describes
+                # the current file. Cached bytes alone cannot prove this.
+                if destination.exists() and digest_file(source) != expected:
+                    raise ValueError("Source media hash differs")
+                row["status"] = publish_file(destination, stream, expected)
+            links[key].append({"role": role, "path": relative, "sha256": expected})
+        except (OSError, ValueError) as exc:
+            row.update(status="failed", reason=str(exc))
+    result = {"status": "failed" if any(row["status"] == "failed" for row in results) else "success",
+              "media": results}
+    if result["status"] == "success":
+        assets = [dict(asset, media=links[asset["key"]]) if asset["key"] in links else asset
+                  for asset in catalogue["assets"]]
+        packed = dict(catalogue, assets=assets)
+        payload = (json.dumps(packed, indent=2, sort_keys=True) + "\n").encode()
+        result["catalogue"] = publish_file(confined_path(output, "catalogue.json"), BytesIO(payload),
+                                            sha256(payload).hexdigest())
+    return result
+
+
+def validate_media(catalogue, directory):
+    validate_catalogue(catalogue)
+    directory = Path(directory).resolve()
+    files = {}
+    references = 0
+    for asset in catalogue["assets"]:
+        roles = set()
+        for ref in asset.get("media", []):
+            role, expected = ref["role"], ref["sha256"]
+            if not ROLE.fullmatch(role) or role in roles or not DIGEST.fullmatch(expected):
+                raise ValueError(f"Invalid media reference for {asset['key']}")
+            roles.add(role)
+            source = confined_path(directory, ref["path"])
+            if source not in files:
+                files[source] = digest_file(source)
+            if files[source] != expected:
+                raise ValueError(f"Media hash differs for {asset['key']} / {role}")
+            references += 1
+    return {"references": references, "unique_files": len(files)}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    actions = parser.add_subparsers(dest="action", required=True)
+    for action in ("pack", "validate"):
+        command = actions.add_parser(action)
+        command.add_argument("catalogue", type=Path)
+        if action == "pack":
+            command.add_argument("manifest", type=Path)
+            command.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args()
+    try:
+        catalogue = json.loads(args.catalogue.read_bytes())
+        if args.action == "pack":
+            result = pack_media(catalogue, json.loads(args.manifest.read_bytes()), args.manifest.parent, args.output)
+        else:
+            result = validate_media(catalogue, args.catalogue.parent)
+    except (OSError, KeyError, TypeError, ValueError) as exc:
+        parser.exit(2, f"Media package failed: {exc}\n")
+    print(json.dumps(result, indent=2))
+    return 2 if result.get("status") == "failed" else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

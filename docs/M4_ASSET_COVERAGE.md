@@ -663,3 +663,29 @@ validation. The private Room 23 comparison still matched all
 reference pixels, and the native audit report matched the previous
 checkpoint byte for byte. Full-period original-game exports remain
 unverified.
+
+### Resumable room exports and portable media links
+
+Pass `--room-images $layers --resume-room-images` to the native
+coverage command to reuse matching room PNGs or finish a partial
+directory. Use a new report path. A differing file is preserved and
+the report records its export failure separately from image decoding.
+
+Build a media package from a metadata catalogue and a manifest with
+schema `scummbucket-media-input/1`. Each row in `media` contains a
+stable `key`, a `role`, the source `path` relative to the manifest,
+and its lowercase `sha256`.
+
+```powershell
+python -B -m scummbucket.asset_media pack $catalogue $mediaManifest --output $package
+python -B -m scummbucket.asset_media validate (Join-Path $package 'catalogue.json')
+```
+
+The packager uses content hashes in relative filenames. Failed
+entries are reported by key and role. A retry reuses verified files,
+and the catalogue publishes only when every requested link checks.
+A synthetic package validated three references to two files and
+repacked with all files reused. A corruption control failed without
+overwriting the destination. Native room PNG resume also produced
+identical successful reports and diagnosed a corrupted PNG.
+Other native batch export categories still need integration.

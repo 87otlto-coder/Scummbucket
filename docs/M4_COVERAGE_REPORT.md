@@ -14,7 +14,7 @@ and details of each comparison.
 | Fonts | 8 decoded, 736 glyph references | Bitmap text renders with explicit RGB slot colors. Synthetic pixel checks cover signed bearings, advance, transparent slots and missing colors. |
 | Scripts | 167 global scripts resolved to bytes | Disassembly-backed audit of 167 global and 832 room script chunks, plus 1,145 object verb chunks. Six static initialization instructions supplied both costume and initialization-animation constants. |
 | Audio | 199 sound resources resolved to bytes | 409 renditions structurally audited, including 299 with event-driven control flow, 102 linear endpoint candidates and eight exact sampled lengths. One held-out AdLib ending and two hardware-specific loop traversals were observed. |
-| Catalogue | Coverage report only | 1,791 portable records with stable IDs, storage links and script evidence. Category refreshes validate provenance. Costume audit checkpoints support resuming successful checks. |
+| Catalogue | Coverage report only | 1,791 portable records with stable IDs, storage links and script evidence. Category refreshes validate provenance. Media packaging and room PNG batches can resume with hash checks. |
 
 ## Held-out checks and runtime validation
 
@@ -64,9 +64,9 @@ evidence rather than full-library coverage.
 - Original actor initialization and transitions remain unverified for
   representative partial costumes, including Largo. Static initialization
   evidence does not establish game execution order.
-- Full batch asset export remains open, including portable media references,
+- Full batch asset export remains open, including automated manifests,
   font atlases, inventory presentation, audio render coverage, and individual
-  failure resolution. The catalogue currently focuses on metadata.
+  failure resolution. The portable media packager was verified on synthetic media.
 - Script-driven room behavior and dynamic palette changes remain partial.
   The controlled engine stress run does not establish natural 60-unit
   scheduler behavior.

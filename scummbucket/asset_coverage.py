@@ -3,6 +3,7 @@
 import argparse
 from collections import Counter
 from hashlib import sha256
+from io import BytesIO
 import json
 from math import lcm
 from pathlib import Path
@@ -10,6 +11,7 @@ import struct
 from tempfile import NamedTemporaryFile
 
 from .classic_costume import ClassicCostume, TruncatedCelError
+from .asset_media import publish_file
 from .costume_playback import CostumePlayback, direct_poses
 from .font_decode import decode_font
 from .inspector import chunks, inspect_archive
@@ -146,7 +148,7 @@ def checkpoint_costume(raw, checkpoint_dir):
     return entries
 
 
-def sweep(archive, room_images=None, checkpoint_dir=None):
+def sweep(archive, room_images=None, checkpoint_dir=None, *, resume_room_images=False):
     report, data = inspect_archive(archive)
     if data is None or report["status"] != "success":
         raise ValueError("Archive inspection failed: " + json.dumps(report["diagnostics"]))
@@ -155,7 +157,7 @@ def sweep(archive, room_images=None, checkpoint_dir=None):
            "objects": [], "costumes": [], "fonts": [], "scripts": [], "sounds": []}
     if room_images is not None:
         room_images = Path(room_images)
-        room_images.mkdir(parents=True, exist_ok=False)
+        room_images.mkdir(parents=True, exist_ok=resume_room_images)
     if checkpoint_dir is not None:
         checkpoint_dir = Path(checkpoint_dir)
         checkpoint_dir.mkdir(parents=True, exist_ok=True)
@@ -193,9 +195,14 @@ def sweep(archive, room_images=None, checkpoint_dir=None):
                                 zip(bg["indexed_pixels"], bg["alpha"]))
                 png = encode_png(w,h,rgba,rgba=True)
                 name = f"room-{rid:03}.png"
-                with (room_images/name).open("xb") as stream:
-                    stream.write(png)
-                row.update(png=name, png_sha256=digest(png))
+                png_hash = digest(png)
+                try:
+                    publish_file(room_images / name, BytesIO(png), png_hash)
+                except (OSError, ValueError) as exc:
+                    row["png_export"] = {"path": name}
+                    failure(row["png_export"], exc)
+                else:
+                    row.update(png=name, png_sha256=png_hash)
         except Exception as exc:
             failure(row, exc)
         children = chunks(data, off+8, off+size, str(archive))
@@ -290,16 +297,24 @@ def main():
     parser.add_argument("archive", type=Path)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--room-images", type=Path)
+    parser.add_argument("--resume-room-images", action="store_true",
+                        help="Reuse existing room PNGs only when their checksums match")
     parser.add_argument("--checkpoint-dir", type=Path, help="Reuse verified costume audit checkpoints")
     args = parser.parse_args()
     if args.output.exists():
         parser.error("Report exists; refusing overwrite")
-    result = sweep(args.archive, args.room_images, args.checkpoint_dir)
+    if args.resume_room_images and args.room_images is None:
+        parser.error("--resume-room-images requires --room-images")
+    result = sweep(args.archive, args.room_images, args.checkpoint_dir,
+                   resume_room_images=args.resume_room_images)
     with args.output.open("x", encoding="utf-8") as stream:
         json.dump(result, stream, indent=2)
         stream.write("\n")
     print(json.dumps(result["summary"], indent=2))
+    if args.room_images and any("png" not in room for room in result["rooms"]):
+        return 2
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

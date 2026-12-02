@@ -1120,3 +1120,18 @@ frames differed by 24 pixels each in the same 15 × 15 rectangle.
 With the cursor suppressed, all 132 RGB frames matched exactly.
 Indexed viewport and text-composite comparisons matched all frames
 in both runs.
+
+### Native inventory ownership and icon selection
+
+A metadata-only Room 7 probe ran local script 203 from an existing
+save. All eight pickups, objects 49–56, changed owner from 0 to
+player actor 1. After each pickup, the inventory script replaced a
+placeholder in the next verb slot, from 200 through 207. The first
+pickup replaced placeholder 956 with icon object 990 from room 94.
+The bitmap draw completed at 40 × 24 pixels. The other seven
+pickups also selected and drew separate room 94 icon objects.
+
+The probe executes the native inventory update and records the
+selected art resource and draw geometry. The initial script
+invocation was forced. Icon pixel fidelity and the original
+gameplay trigger remain separate acceptance checks.

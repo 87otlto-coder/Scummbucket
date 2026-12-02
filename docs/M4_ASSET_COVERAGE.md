@@ -933,3 +933,19 @@ synthetic control does: the persistent prediction matches all samples,
 while the cold prediction loses a retained limb at the selection and
 subsequent advance. A native trace with a previously active omitted
 limb is still needed.
+
+### Native retained-limb control
+
+A headless Room 5 probe loaded the existing Room 7 save, forced room
+entry, and triggered local script 201 as needed. For actor 12, costume
+32, facing 180, the trace recorded four selections and 306 samples.
+Persistent replay matched every cursor and one-shot flag. Resetting
+at each selection produced 590 mismatches, all on limbs 0 and 1.
+Both limbs were active after animation 1 and remained active through
+animations 4 and 5, which did not initialize them from empty state.
+The first cold mismatch was at sample 11, where the cold predictor
+returned 65,535 and the runtime cursor was 0.
+
+This verifies retained limb state on the forced native script path.
+The selected 32-second capture reached animation 5. It leaves later
+selections and the original gameplay trigger unverified.

@@ -1039,3 +1039,12 @@ multiple actors at a fixed camera position. A synthetic regression
 exercises scrolling and clipped restore validation. The earlier
 228-frame capture has no restore records, and a native scrolled
 replay with omitted actor draws remains open.
+
+A follow-up headless run forced two walks in Room 7 and recorded
+271 viewports, including 58 camera changes and four frames that
+omitted an actor drawn on the preceding frame. Stateful replay matched
+every indexed pixel using 1,006 recorded restores. The same trace
+with the verifier's `--fresh-viewport` control matched only 114
+frames and differed at 42,441 pixels. Walk commands were injected
+for this probe. It separately verifies scrolling and retained
+draws with the new trace format.

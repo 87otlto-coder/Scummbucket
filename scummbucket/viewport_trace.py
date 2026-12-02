@@ -17,11 +17,12 @@ PIXELS = WIDTH * HEIGHT
 MASK_SIZE = PIXELS // 8
 
 
-def verify(archive, capture, room):
+def verify(archive, capture, room, *, fresh_viewport=False):
     inventory, data = read_archive(archive)
     links = linked_costumes(inventory)
     costumes = {}
     viewport = None
+    prior_draws = set()
     counts = Counter(frames=0, exact_frames=0, mismatched_pixels=0, restores=0)
     differences = []
     paths = sorted(capture.glob("engine-*.bin"), key=lambda path: int(path.stem.split("-")[1]))
@@ -35,13 +36,16 @@ def verify(archive, capture, room):
             raise ValueError(f"Unexpected indexed capture payload size in {path.name}")
         if int(next(line for line in lines if line.startswith(b"scene ")).split()[1]) != room:
             viewport = None
+            prior_draws.clear()
             continue
         camera = int(next(line for line in lines if line.startswith(b"camera ")).split()[3])
         background = payload[3072:3072 + PIXELS]
         reference = payload[3072 + PIXELS:3072 + 2 * PIXELS]
         masks = payload[3072 + 2 * PIXELS:3072 + 2 * PIXELS + depth_planes * MASK_SIZE]
 
-        if viewport is None:
+        if viewport is not None and camera != viewport.camera_x:
+            counts["camera_changes"] += 1
+        if viewport is None or fresh_viewport:
             viewport = IndexedViewport(WIDTH, HEIGHT, camera, background)
         elif camera != viewport.camera_x:
             shift = camera - viewport.camera_x
@@ -49,6 +53,7 @@ def verify(archive, capture, room):
             width = min(abs(shift), WIDTH)
             viewport.restore(WIDTH - width if shift > 0 else 0, 0, width, HEIGHT, -1, background)
 
+        drawn = set()
         for line in lines:
             if line.startswith(b"restore "):
                 at_camera, x, y, width, height, fill = map(int, line.split()[1:])
@@ -57,7 +62,8 @@ def verify(archive, capture, room):
                 viewport.restore(x, y, width, height, fill, background)
                 counts["restores"] += 1
             elif line.startswith(b"draw_actor "):
-                _, x, y, depth, sx, sy, facing, resource, _, stopped, *fields = map(int, line.split()[1:])
+                actor, x, y, depth, sx, sy, facing, resource, _, stopped, *fields = map(int, line.split()[1:])
+                drawn.add(actor)
                 if sx != sy or len(fields) != 48 or not 0 <= depth < depth_planes:
                     raise ValueError(f"Unsupported actor draw in {path.name}")
                 if resource not in costumes:
@@ -73,6 +79,8 @@ def verify(archive, capture, room):
                 if depth:
                     viewport.pixels[:] = apply_depth(viewport.pixels, before,
                                                      masks[depth * MASK_SIZE:(depth + 1) * MASK_SIZE])
+        counts["frames_omitting_a_prior_draw"] += bool(prior_draws - drawn)
+        prior_draws = drawn
         mismatch = sum(a != b for a, b in zip(viewport.pixels, reference))
         counts.update(frames=1, exact_frames=not mismatch, mismatched_pixels=mismatch)
         if mismatch:
@@ -87,9 +95,10 @@ def main():
     parser.add_argument("archive", type=Path)
     parser.add_argument("capture", type=Path)
     parser.add_argument("--room", required=True, type=int)
+    parser.add_argument("--fresh-viewport", action="store_true", help="Reset to the back buffer before each frame")
     args = parser.parse_args()
     try:
-        report = verify(args.archive, args.capture, args.room)
+        report = verify(args.archive, args.capture, args.room, fresh_viewport=args.fresh_viewport)
     except (OSError, KeyError, ValueError, StopIteration) as exc:
         parser.exit(2, f"Viewport replay failed: {exc}\n")
     print(json.dumps(report, indent=2))

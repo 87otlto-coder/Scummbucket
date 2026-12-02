@@ -1111,3 +1111,12 @@ sequence ID, with a measured lag of 1–50 ms. Of 131 pairs, 115 matched
 exactly. The other 16 each differed at 24 pixels in the same screen
 rectangle from (97, 49) through (111, 63). The rectangle is consistent
 with the software cursor. The cursor draw needs separate evidence.
+
+The SDL probe can be built with the optional `--cursor-control`
+source patch. A `no-cursor.enabled` file in the capture directory
+suppresses the software cursor draw for that run. The same binary
+was used for both captures. With the cursor enabled, 17 of 132
+frames differed by 24 pixels each in the same 15 × 15 rectangle.
+With the cursor suppressed, all 132 RGB frames matched exactly.
+Indexed viewport and text-composite comparisons matched all frames
+in both runs.

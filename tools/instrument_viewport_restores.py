@@ -46,12 +46,28 @@ def instrument_text_plane(source):
                 out.write(_textSurface.getBasePtr(0, y), 320);""")
 
 
+def instrument_cursor_control(source):
+    anchor = "\t\tdrawMouse();"
+    if source.count(anchor) != 1:
+        raise ValueError("Expected one SDL software cursor draw")
+    return source.replace(anchor, """        static const bool hideCaptureCursor =
+            Common::FSNode(Common::Path("no-cursor.enabled")).exists();
+        if (!hideCaptureCursor)
+            drawMouse();""")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
     parser.add_argument("output", type=Path)
-    parser.add_argument("--text-plane", action="store_true", help="Patch the capture writer in scumm.cpp")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--text-plane", action="store_true", help="Patch the capture writer in scumm.cpp")
+    modes.add_argument("--cursor-control", action="store_true", help="Patch the SDL cursor draw for A/B captures")
     args = parser.parse_args()
     with args.output.open("x", encoding="utf-8") as stream:
-        patch = instrument_text_plane if args.text_plane else instrument
+        patch = instrument
+        if args.text_plane:
+            patch = instrument_text_plane
+        elif args.cursor_control:
+            patch = instrument_cursor_control
         stream.write(patch(args.source.read_text(encoding="utf-8")))

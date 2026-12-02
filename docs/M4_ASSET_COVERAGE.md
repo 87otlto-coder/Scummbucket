@@ -1145,3 +1145,17 @@ screen position (160, 152). The draw changed 836 pixels from the
 prior rectangle. This icon is opaque. Using the source room or
 runtime room transparency index produced the same result, so this
 sample does not distinguish transparency behavior.
+
+### Inventory icon transparency control
+
+All 140 decoded Room 94 IM01 images use opaque strip codecs. To
+distinguish the transparency rules, a local diagnostic build
+substituted a Room 9 image with transparent-capable strips into
+the first Room 7 inventory slot. The native verb renderer handled
+the draw. The substitution was only used for the probe.
+
+The source room uses transparency index 13 and the display room
+uses index 191. Predicting with source index 13 kept 128 pixels
+from the preceding draw and produced 128 mismatches. Predicting
+with display index 191 matched all 768 indexed pixels. For this
+cross-room verb draw, transparency follows the display room.

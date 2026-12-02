@@ -1094,3 +1094,20 @@ All 131 composited viewports matched the backend exactly. The check
 uses captured text pixels and covers the room viewport through the
 indexed backend copy. Font rasterization and RGB presentation are
 separate checks.
+
+### RGB565 presentation
+
+The one-to-one 320 × 200 software-renderer readback uses an RGB565
+texture. The verifier maps the indexed backend through the captured
+palette, packs RGB565, and uploads that texture to an independent SDL
+software renderer for RGB24 readback.
+
+```powershell
+python -B tools/verify_sdl_rgb.py $capture --sdl-dll $sdlDll
+```
+
+The capture pairs each indexed snapshot with one SDL readback by
+sequence ID, with a measured lag of 1–50 ms. Of 131 pairs, 115 matched
+exactly. The other 16 each differed at 24 pixels in the same screen
+rectangle from (97, 49) through (111, 63). The rectangle is consistent
+with the software cursor. The cursor draw needs separate evidence.

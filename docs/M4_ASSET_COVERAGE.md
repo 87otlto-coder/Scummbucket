@@ -949,3 +949,22 @@ returned 65,535 and the runtime cursor was 0.
 This verifies retained limb state on the forced native script path.
 The selected 32-second capture reached animation 5. It leaves later
 selections and the original gameplay trigger unverified.
+
+### Largo's Woodtick costume
+
+A headless probe forced Room 7 entry from a local save and invoked
+local script 203 when needed. Actor 6 used costume 16 throughout
+319 samples and 14 selections. Resetting state at each selection
+produced 322 cursor mismatches. The most common was limb 1 becoming
+inactive in the cold prediction during animations 4 and 5 while
+runtime retained drawable cursor 0. Limb 2 also retained drawable
+one-shot state after animation 7. The cursor checks explain how a
+cold-start panorama can omit parts of the costume.
+
+Persistent replay reduced the count to 18 mismatches, all on limb 3.
+The first divergence followed the change from facing 180 to 90:
+the predictor retained cursor 2, and runtime had cursor 1. The local
+ScummVM source shows that a facing change can reselect each limb's
+recorded animation independently. The capture contract currently
+records animation selections and advances. Explicit direction events,
+the original gameplay trigger and final composited pixels remain open.

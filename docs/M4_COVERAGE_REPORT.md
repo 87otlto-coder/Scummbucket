@@ -232,3 +232,20 @@ does not establish a transition. One pending rendition, AdLib sound
 178, also has an unknown control event that needs interpretation.
 The classification describes the evidence each probe can collect.
 It does not establish that every listed event is reachable.
+
+### Representative standalone loop checks
+
+| Hardware | Sound | Authored source → destination tick | Observed source → destination tick | Returns | Interval in frames at 48 kHz |
+| --- | ---: | --- | --- | ---: | --- |
+| AdLib | 16 | 2400 → 480 | 2397 → 480 | 3 | 95,744–96,256 |
+| Roland MT-32 | 163 | 3760 → 1840 | 3757 → 1840 | 6 | 84,864–85,248 |
+| PC Speaker | 40 | 9625 → 1944 | 9624 → 1944 | 2 | 536,064 |
+
+All observed returns matched the authored track and destination tick.
+The renderer logs the MIDI parser playback cursor during the jump
+callback. The parser dispatches the event before updating that cursor
+to the event tick, which explains why the logged source ticks precede
+the authored ticks by one to three. The MT-32 trace also recorded a
+forward entry jump before its repeated backward returns. All three
+probes reached their capture budgets while still playing. These
+trace-only results verify the selected default loops.

@@ -24,8 +24,14 @@ include a 320 × 144 room layer with two masks, a costume with 32 drawable
 cold-start directions, and a two-bit font with 101 glyphs. The selected object
 has no separate graphical states. A second seeded selection from graphical
 objects with explicit pickup operands found a 16 × 16 state and one mask.
-An in-memory decode reproduced the stored digest. The runtime inventory
-display remains unverified.
+An in-memory decode reproduced the stored digest. A separate native Room 7
+trace verified eight ownership transfers and eight corresponding inventory icon
+draws. Pickup 49 selected Room 94 object 990, whose IM01 decode matched all 960
+indexed draw pixels. A diagnostic cross-room substitution established that its
+transparent-capable strips use the display room's transparency index. A
+synthetic regression verifies compilation with display-room colors and
+transparency and standalone export with source-room settings. The native
+probe invoked the pickup script directly.
 
 The Room 23 timed reference comparison matched 8,017,920 indexed background
 pixels and 8,017,920 RGBA pixels across masked and unmasked captures.
@@ -34,11 +40,21 @@ supplied captured palettes, placements and one actor's limb cursors.
 Separate original-engine observations matched 256/256 palettes and post-update
 cycle counters at both the 6-unit baseline and the controlled 60-unit delta.
 
-A stateful actor trace replay matched 68 cursor samples across two consecutive
-Room 12 animation selections using the recorded selections and advance events.
-A separate cross-room comparison matched all 341 multi-actor reference frames
-with captured draw state, masks, and backgrounds. Reversing draw order caused
-1,128 differing pixels. The two comparisons exercise separate paths.
+Native replay matched 145 cursor samples across Rooms 9 and 12. The
+Room 5 probe matched all 306 samples, while its cold-start control produced
+590 mismatches. Largo's forced Room 7 trace matched all 320 cursor
+snapshots with explicit per-limb facing changes. Removing those events
+reproduced 18 differences. Cold starts lost active limbs and changed 368
+pixels in a separate post-turn draw comparison.
+
+Ordered restores and persistent viewport replay matched all 271 frames of
+a scripted Room 7 scrolling run. A corrected-camera capture with Largo
+matched all 131 indexed viewport and text-composite frames. Paired SDL
+captures then verified RGB565 presentation on all 132 frames with the
+software cursor suppressed. With the cursor enabled, the differences were
+confined to its 15 × 15 region. These are controlled runtime comparisons
+with captured inputs. The independent archive-to-recipe test below uses a
+synthetic fixture.
 
 An independent synthetic archive-to-recipe check compared four CLI-rendered
 frames against 100 hand-authored pixel expectations. It exercised two actor
@@ -47,45 +63,26 @@ change, a cropped camera and a mask. All pixels matched. Removing the mask
 produced six differences. Verification and frame export succeeded after the
 archive was moved aside.
 
-The held-out audio test verified native AdLib end-of-track with a trace-only
-capture. The signal reached digital silence before the stop block. Runtime
-sequence endings, loop measurements, and tail behavior remain representative
-evidence rather than full-library coverage.
+Audio verification includes all eight sampled Sound Blaster renditions,
+nine sequenced renditions with eligible WAVs, 100 trace-derived capture
+budgets, three representative default loops, and the contextual Room 7 to
+9 marker handoff on AdLib and Roland MT-32. A capture budget records
+runtime timing evidence and leaves WAV coverage to be verified separately.
 
-## Open acceptance items
+## Remaining acceptance gates
 
-- Costume 129 points to one truncated cel through 12 directions. Its 2 × 2
-  header requires four pixels, and the bounded payload decodes three.
-  Source offsets and failing limb/cursor details are in the private report.
-  The 11 long cycles have joint cursor periods between 2,508 and 572,880
-  ticks. Their limb cels decode. Compiled scenes now sample long stateful
-  intervals on demand, with synthetic verification. Full-period
-  original-game exports remain unverified.
-- Original actor initialization and transitions remain unverified for
-  representative partial costumes, including Largo. Static initialization
-  evidence does not establish game execution order.
-- The resumable batch command packages the supported room, object and font
-  exports alongside supplied scene and audio manifests. Room layers and depth masks, object
-  states and masks, and font atlases, character maps and optional glyph PNGs
-  now emit verified links automatically. Compiled scene packages can be
-  linked to rooms and costumes, including long on-demand animation tracks.
-  Sound catalogue records can link verified loop and end-of-track evidence
-  and optional WAV captures. Sound Blaster WAVs can be checked sample for
-  sample against their archive chunks. Multiple media manifests can feed a
-  single portable catalogue.
-  Inventory presentation, broad costume and audio media coverage, and
-  individual failure resolution still need work.
-  The batch was verified on synthetic graphics, a compiled scene and a
-  source-verified WAV. Recovery was verified for a missing manifest file.
-- Script-driven room behavior and dynamic palette changes remain partial.
-  The controlled engine stress run does not establish natural 60-unit
-  scheduler behavior.
-- Runtime inventory presentation and archive-to-recipe acceptance on
-  an original-game held-out scene still need evidence. The independent
-  archive-to-recipe fixture is synthetic. Original-game reference
-  comparisons provide observed actor and room state.
-  The two requested original-game demonstrations remain outside this report.
-- Owner review and acceptance are pending.
+| Gate | Evidence still needed |
+|---|---|
+| Costume completeness and exception handling | Costume 129 still points to one truncated 2 × 2 cel through 12 directions. Its bounded payload decodes three of four pixels. The 11 long cycles have per-limb decode evidence and synthetic playback coverage. Full-period native playback and export coverage remain open. |
+| Original gameplay and script-driven behavior | The forced Largo and inventory paths verify runtime behavior for observed selections. The natural triggers and general discovery of the necessary script state remain open. Dynamic palette and room script behavior still need broader independent coverage. |
+| Full-library media | The resumable batch validates supported graphics and supplied media on synthetic fixtures. The native metadata sweep established 3,205 drawable costume selections and 409 sound renditions. Media coverage is still incomplete across costume selections and native hardware variants. |
+| Blind acceptance | The held-out provenance sweep and synthetic scene test provide partial evidence. Complete a blind room extraction, actor animation check, inventory selection, all-variant musical cue check, font phrase rendering and independent composite scene under the original acceptance criteria. |
+| Demonstrations | The requested Bloody Lip and Woodtick native scene packages and demonstration outputs remain outstanding. Existing Room 7 cursor, viewport and RGB results are diagnostic comparisons. |
+| Release acceptance | Consolidate M1–M3 regression evidence, record the complete batch run and individually justified exceptions, and obtain owner review of the final report. |
+
+The latest Windows suite ran 256 tests with eight skips and no failures.
+Repository commits contain code, synthetic fixtures, and aggregate findings.
+Original-game inputs and runtime captures remain in the private fixture.
 
 ## Existing sequenced audio capture audit
 
@@ -189,8 +186,8 @@ Both standalone attempts reported that the renderer could not start the
 sound and then entered the debugger until the process timed out. The
 local iMUSE source has distinct rejection paths for a pending trigger,
 resource lookup, driver selection, player allocation and parser startup.
-The available trace lacks the rejection stage, so the cause and any
-dependency on game state remain unresolved.
+The initial trace lacked the rejection stage. The diagnostic build below
+identified the failure and verified recovery.
 
 ### AdLib sound 1 startup diagnosis
 
@@ -205,7 +202,6 @@ precedes driver selection and parser startup.
 
 As a control, the new build reproduced sound 55's stop at frame
 39,424 and last nonzero PCM frame at 27,870 in a trace-only run.
-Sound 1 still needs a bounded loader recovery and runtime verification.
 
 The trace renderer now recovers a zero-length `SOU ` wrapper when the
 requested AdLib chunk occupies exactly the rest of the enclosing

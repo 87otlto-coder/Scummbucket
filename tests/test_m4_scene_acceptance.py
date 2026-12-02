@@ -11,6 +11,8 @@ import unittest
 
 from scummbucket.cli import main
 from scummbucket.compiled_scene import load_scene
+from scummbucket.object_images import export_object_images
+from scummbucket.scene_compile import compile_scene
 from scummbucket.asset_catalogue import build_catalogue
 from scummbucket.asset_coverage import sweep
 from scummbucket.asset_media import pack_media, validate_media
@@ -65,6 +67,44 @@ def acceptance_archive(path, *, long_cycle=False, font_chunk=b"", sound_chunk=b"
     make_zip(path, a=directory,
              b=chunk("LECF", chunk("LOFF", b"\x01\x01" + struct.pack("<I", 30))
                      + chunk("LFLF", room + costume + font_chunk + sound_chunk)))
+
+
+@unittest.skipIf(Image is None, "Pillow is required")
+class CrossRoomObjectTests(unittest.TestCase):
+    def test_scene_uses_display_transparency_and_export_uses_source_transparency(self):
+        def room(transparent, palette, objects=b""):
+            bitmap = chunk("SMAP", struct.pack("<I", 12) + b"\x01" + bytes([6] * 64))
+            return chunk("LFLF", chunk("ROOM", chunk("RMHD", struct.pack("<HHH", 8, 8, 1)) +
+                                       chunk("CLUT", palette) + chunk("TRNS", bytes([transparent])) +
+                                       chunk("RMIM", chunk("IM00", bitmap)) + objects))
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            archive = root / "synthetic.zip"
+            palette = bytearray(768)
+            palette[15:18] = bytes(COLORS[5])
+            palette[18:21] = bytes(COLORS[6])
+            source_palette = bytearray(palette)
+            source_palette[15:18] = bytes(COLORS[7])
+            source = room(5, source_palette, synth_obim() +
+                          chunk("OBCD", chunk("CDHD", struct.pack("<H", 99) + bytes(11))))
+            display = room(6, palette)
+            directory = index().replace(chunk("DROO", struct.pack("<HBBII", 2, 0, 1, 0, 0)),
+                                        chunk("DROO", struct.pack("<HBBBIII", 3, 0, 1, 1, 0, 0, 0)))
+            loff = chunk("LOFF", struct.pack("<BBIBI", 2, 1, 35, 2, 35 + len(source)))
+            make_zip(archive, a=directory, b=chunk("LECF", loff + source + display))
+            recipe = dict(room=2, duration_ms=1, objects=[
+                dict(id="icon", object=99, source_room=1,
+                     states=[dict(at_ms=0, image="IM01", position=[0, 0])]),
+            ])
+            manifest = compile_scene(archive, recipe, root / "scene")
+            sequence, = json.loads(manifest.read_bytes())["sequences"].values()
+            self.assertEqual(sequence["provenance"]["source_room"], 1)
+            self.assertEqual(load_scene(manifest).frame_at(0).tobytes(), bytes((*COLORS[5], 255)) * 64)
+            report = export_object_images(archive, root / "export", room_id=1, object_id=99)
+            self.assertEqual(report["status"], "success", report["diagnostics"])
+            with Image.open(root / "export" / report["states"][0]["image"]) as image:
+                self.assertEqual(image.getchannel("A").tobytes(), bytes(64))
 
 
 def expected_frame(time):

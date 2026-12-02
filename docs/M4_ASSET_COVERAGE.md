@@ -1159,3 +1159,11 @@ uses index 191. Predicting with source index 13 kept 128 pixels
 from the preceding draw and produced 128 mismatches. Predicting
 with display index 191 matched all 768 indexed pixels. For this
 cross-room verb draw, transparency follows the display room.
+
+A scene object can specify `source_room` to read its image from
+another room, as for an inventory icon. The compiler uses the
+display room's palette and transparency index and records the
+source room in the sequence provenance. Standalone object export
+uses the source room's palette and transparency. A synthetic
+archive verifies both paths with different transparency indices
+and different colors for the same palette slot.

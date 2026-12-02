@@ -242,19 +242,28 @@ def compile_scene(archive, recipe, output):
             transparent = data[trans[0].offset + 8]
         for obj in objects:
             object_id = obj["object"]
-            images = [o["image"]["source_offset"] for o in room["objects"]
+            source_room_id = integer(obj.get("source_room", room_id), "Object source room", 1)
+            source_rooms = [candidate for candidate in report["scene_inventory"]["rooms"]
+                            if candidate["room_id"] == source_room_id]
+            if len(source_rooms) != 1:
+                raise ValueError(f"No unique archive room {source_room_id} for object {object_id}")
+            images = [o["image"]["source_offset"] for o in source_rooms[0]["objects"]
                       if o["object_id"] == object_id and o["image"] is not None]
             if len(images) != 1:
-                raise ValueError(f"Room {room_id} has no unique OBIM for object {object_id}")
+                raise ValueError(f"Room {source_room_id} has no unique OBIM for object {object_id}")
             states = []
             for state in obj["states"]:
                 tag = state["image"]
                 key = f"object-{object_id}-{tag}"
+                if source_room_id != room_id:
+                    key = f"room-{source_room_id}-{key}"
                 if key not in spec["sequences"]:
                     meta, png, _ = decode_object_state(
                         data, obim_offset=images[0], state_tag=tag, palette=paint_palette,
                         transparent_color=transparent, include_masks=False)
                     ref = write_sprite(f"state-{len(spec['sequences'])}", png)
+                    if source_room_id != room_id:
+                        meta["source_room"] = source_room_id
                     spec["sequences"][key] = {
                         "provenance": meta, "frames": [dict(ref, duration_ms=1)]}
                 states.append({**{k: v for k, v in state.items() if k != "image"},

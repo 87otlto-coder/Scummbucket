@@ -249,3 +249,15 @@ the authored ticks by one to three. The MT-32 trace also recorded a
 forward entry jump before its repeated backward returns. All three
 probes reached their capture budgets while still playing. These
 trace-only results verify the selected default loops.
+
+### Contextual marker handoff
+
+Existing AdLib and Roland MT-32 gameplay traces independently show the
+same room 7 to room 9 branch. Script 96 queued two triggers for sound
+101. Marker 0 fired at track 0 tick 13,360 and released a jump to
+track 1 tick 1,840. Marker 1 fired at track 1 tick 1,920 and released
+the commands that started sound 103 at track 0 tick 0. Both marker
+positions match the corresponding native renditions. An earlier
+marker 0 at tick 11,440 occurred before the queue was armed and
+did not release the branch. This verifies the contextual handoff
+for both captured drivers.

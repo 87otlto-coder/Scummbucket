@@ -976,3 +976,13 @@ direction events. Removing those three rows from the same capture
 reproduced the 18 persistent-replay mismatches. The cold-start
 control still showed 322 cursor mismatches with direction events.
 The probe used forced room entry. Composited pixel validation is open.
+
+The post-turn pixel probe centered the diagnostic camera on Largo
+without moving the player. For one visible animation 4 draw facing
+90 degrees, the native draw changed 490 pixels in the 320 × 144
+indexed viewport. In-memory replay using the captured draw inputs,
+including the prior composite and depth mask, matched all 46,080
+pixels immediately after the actor draw. A cold animation selection
+left 368 pixels different. This checks the actor's contribution to
+the indexed composite. Later draw passes and the presented frame
+remain outside this comparison.

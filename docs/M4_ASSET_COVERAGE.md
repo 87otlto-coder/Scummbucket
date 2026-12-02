@@ -1063,3 +1063,21 @@ backend surface. The backend matched on 40 of 132 frames. The first
 difference was frame 35, with 27,119 differing indices. This check
 reports backend differences separately from the engine replay verdict.
 The backend discrepancy and RGB presentation require separate checks.
+
+### Room 7 backend copy and diagnostic camera order
+
+From frame 34 to 35, the virtual viewport origin advanced from 400
+to 408 while the reported camera center stayed at 571. Over the
+shared 312 columns, the new engine viewport exactly matched the
+previous backend viewport shifted eight pixels. The engine selects
+a full viewport blit when the camera center changes. The probe had
+set the camera target after the engine updated its strip origin,
+allowing the full-blit check to miss that shift.
+
+A second probe set a strip-aligned target before the camera update
+and cleared the existing follow movement. Engine replay again
+matched all 132 frames. Backend differences fell from 983,250 to
+152,805 pixels. Every remaining difference was in rows 1–10 and
+used backend index 0 or 10. The engine composites its text layer
+during the backend copy. The residual is consistent with a text
+overlay and still needs verification against the actual text plane.

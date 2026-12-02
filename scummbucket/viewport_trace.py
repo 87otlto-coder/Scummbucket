@@ -39,7 +39,8 @@ def verify(archive, capture, room, *, fresh_viewport=False):
             viewport = None
             prior_draws.clear()
             continue
-        camera = int(next(line for line in lines if line.startswith(b"camera ")).split()[3])
+        camera_line = next(line for line in lines if line.startswith(b"camera ")).split()
+        camera_center, camera = int(camera_line[1]), int(camera_line[3])
         background = payload[3072:3072 + PIXELS]
         reference = payload[3072 + PIXELS:3072 + 2 * PIXELS]
         masks_start = 3072 + 2 * PIXELS
@@ -52,7 +53,8 @@ def verify(archive, capture, room, *, fresh_viewport=False):
         counts["backend_exact_frames"] += not backend_mismatch
         counts["backend_mismatched_pixels"] += backend_mismatch
         if backend_mismatch:
-            backend_differences.append({"frame": path.name, "pixels": backend_mismatch})
+            backend_differences.append({"frame": path.name, "pixels": backend_mismatch,
+                                        "camera_center_x": camera_center, "viewport_origin_x": camera})
 
         if viewport is not None and camera != viewport.camera_x:
             counts["camera_changes"] += 1

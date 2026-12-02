@@ -986,3 +986,23 @@ pixels immediately after the actor draw. A cold animation selection
 left 368 pixels different. This checks the actor's contribution to
 the indexed composite. Later draw passes and the presented frame
 remain outside this comparison.
+
+### Room 7 final indexed viewport
+
+An in-memory replay of the existing cross-room capture checked all 228
+Room 7 viewports after the engine draw passes. It started each frame
+from the captured back buffer and applied the observed draw order,
+palette overrides, scaling and depth masks. The replay matched 170
+frames exactly. The 58 other frames had 15,718 differing pixels across
+10,506,240 compared. The capture does not contain Largo's draw.
+
+For 51 of the differing frames, no actor draw was recorded. All 13,723
+differences in those frames matched pixels at the same world positions
+in the preceding engine viewport. This identifies retained screen
+state as an input to replay. Seven frames with one actor draw still
+need dirty-region and retained-state analysis.
+
+The final engine viewport matched the corresponding indexed viewport
+in the backend surface on all 228 frames, including the frames where
+fresh replay diverged. This check covers the 320 × 144 room viewport
+and leaves the interface, cursor, and RGB presentation outside scope.

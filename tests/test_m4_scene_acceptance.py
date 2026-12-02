@@ -184,6 +184,10 @@ class HeldOutSceneAcceptance(unittest.TestCase):
             self.assertEqual([len(row["cursors"]) for row in sequence["costume_tracks"][:2]], [47, 53])
             self.assertEqual(len(list((root / "long").glob("*.cost"))), 1)
             long, short = (load_scene(manifests[name]) for name in ("long", "short"))
+            for offset in (1, -2, 0, -1, 2):
+                with self.subTest(wrap_offset=offset):
+                    self.assertEqual(long.frame_at(period + offset).tobytes(),
+                                     long.frame_at(2 * period + offset).tobytes())
             for time in (10, 4, 8, 9, 12, 6):
                 self.assertEqual(long.frame_at(period * 40 + time).tobytes(), short.frame_at(time).tobytes())
             bundle = root / "bundle"

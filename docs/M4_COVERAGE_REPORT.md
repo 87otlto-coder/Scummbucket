@@ -73,7 +73,7 @@ runtime timing evidence and leaves WAV coverage to be verified separately.
 
 | Gate | Evidence still needed |
 |---|---|
-| Costume completeness and exception handling | Costume 129 still points to one truncated 2 × 2 cel through 12 directions. Its bounded payload decodes three of four pixels. The 11 long cycles have per-limb decode evidence and synthetic playback coverage. Full-period native playback and export coverage remain open. |
+| Costume completeness and exception handling | Costume 129 still points to one truncated 2 × 2 cel through 12 directions. Its bounded payload decodes three of four pixels. The 11 long cycles passed full-period cursor replay against the on-demand sampler. Original-engine full-period capture and export coverage remain open. |
 | Original gameplay and script-driven behavior | The forced Largo and inventory paths verify runtime behavior for observed selections. The natural triggers and general discovery of the necessary script state remain open. Dynamic palette and room script behavior still need broader independent coverage. |
 | Full-library media | The resumable batch validates supported graphics and supplied media on synthetic fixtures. The native metadata sweep established 3,205 drawable costume selections and 409 sound renditions. Media coverage is still incomplete across costume selections and native hardware variants. |
 | Blind acceptance | The held-out provenance sweep and synthetic scene test provide partial evidence. Complete a blind room extraction, actor animation check, inventory selection, all-variant musical cue check, font phrase rendering and independent composite scene under the original acceptance criteria. |

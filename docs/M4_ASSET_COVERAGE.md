@@ -1178,3 +1178,15 @@ no remaining COST payload from which to obtain the fourth pixel.
 A synthetic archive regression now checks that an adjacent resource
 cannot extend a truncated cel. The twelve directions remain
 unsupported for bounded decode.
+
+### Full-period costume cursor verification
+
+A fresh archive read stepped each of the eleven long selections
+through its first joint wrap and two additional ticks. The first
+return to the initial raw cursor tuple matched the predicted period
+for every selection. The smallest period was 2,508 ticks and the
+largest was 572,880. The on-demand evaluator also matched the raw
+and drawable cursors at each wrap boundary and at intermediate
+checkpoints. These are decoder comparisons using native archive
+inputs. A synthetic portable scene now checks final pixel equality
+on both sides of consecutive full-period wraps.

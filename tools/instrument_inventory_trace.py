@@ -48,12 +48,47 @@ def names(source):
                         sbInventoryTextVerb, num, getOwner(num));""")
 
 
+def sample_icon(source, image):
+    if not 1 <= image <= 65535:
+        raise ValueError("Sample image must be a positive object ID")
+    function = "void ScummEngine::drawVerbBitmap("
+    source = insert(source, function, "\tassert(imptr);", """
+    static bool capturedIcon = false;
+    Common::DumpFile iconCapture;
+    const int sampleX = xstrip * 8;
+    const int sampleWidth = imgw * 8;
+    const int sampleHeight = imgh * 8;
+    const Common::Path capturePath("inventory-icon.bin");
+    if (!capturedIcon && vst->imgindex == IMAGE_ID && vs->format.bytesPerPixel == 1 &&
+            sampleX >= 0 && ydiff >= 0 && sampleWidth > 0 && sampleHeight > 0 &&
+            sampleX + sampleWidth <= vs->w && ydiff + sampleHeight <= vs->h &&
+            !Common::FSNode(capturePath).exists() && iconCapture.open(capturePath)) {
+        capturedIcon = true;
+        iconCapture.writeString(Common::String::format("SBICON1 %u %d %d %d %d\\n",
+            unsigned(vst->imgindex), sampleX, y, sampleWidth, sampleHeight));
+        for (int row = 0; row < sampleHeight; ++row)
+            iconCapture.write(vs->getPixels(sampleX, ydiff + row), sampleWidth);
+    }""".replace("IMAGE_ID", str(image)))
+    return insert(source, function, "\tvs->hasTwoBuffers = twobufs;", """
+    if (iconCapture.isOpen()) {
+        for (int row = 0; row < sampleHeight; ++row)
+            iconCapture.write(vs->getPixels(sampleX, ydiff + row), sampleWidth);
+        iconCapture.close();
+    }""")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--part", choices=("pickup", "verbs", "names"), required=True)
+    parser.add_argument("--sample-icon", type=int, help="Capture one private before/after icon draw")
     args = parser.parse_args()
+    if args.sample_icon is not None and args.part != "verbs":
+        parser.error("--sample-icon requires --part verbs")
+    source = {"pickup": pickup, "verbs": verbs, "names": names}[args.part](
+        args.source.read_text(encoding="utf-8"))
+    if args.sample_icon is not None:
+        source = sample_icon(source, args.sample_icon)
     with args.output.open("x", encoding="utf-8") as stream:
-        stream.write({"pickup": pickup, "verbs": verbs, "names": names}[args.part](
-            args.source.read_text(encoding="utf-8")))
+        stream.write(source)

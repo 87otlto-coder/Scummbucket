@@ -1135,3 +1135,13 @@ The probe executes the native inventory update and records the
 selected art resource and draw geometry. The initial script
 invocation was forced. Icon pixel fidelity and the original
 gameplay trigger remain separate acceptance checks.
+
+### Inventory icon pixel validation
+
+The optional inventory probe sampled the indexed rectangle before
+and after the native draw of Room 94 object 990 in Room 7. The
+decoder's IM01 state matched all 960 pixels of the 40 × 24 draw at
+screen position (160, 152). The draw changed 836 pixels from the
+prior rectangle. This icon is opaque. Using the source room or
+runtime room transparency index produced the same result, so this
+sample does not distinguish transparency behavior.

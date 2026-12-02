@@ -1019,3 +1019,23 @@ The engine restores background strips based on graphics usage bits
 and actor redraw or reset flags. The existing captures identify pixels
 that survived those passes. They do not record the exact strip and
 row intervals the engine restored.
+
+### Ordered viewport restores
+
+The prepared native capture build now has an optional source patch
+that records strip restores and rectangular restores in draw order.
+The verifier carries its own previous viewport forward, applies
+recorded restores from the captured background, and composites actor
+draws using the captured masks and draw inputs. Reference front
+buffers are used only for scoring.
+
+```powershell
+python -B -m scummbucket.viewport_trace $archive $capture --room 7
+```
+
+A new headless Room 7 run matched all 515 viewports, with 8,755
+recorded restores and zero differing pixels. Every frame redrew
+multiple actors at a fixed camera position. A synthetic regression
+exercises scrolling and clipped restore validation. The earlier
+228-frame capture has no restore records, and a native scrolled
+replay with omitted actor draws remains open.

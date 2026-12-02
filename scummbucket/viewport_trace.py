@@ -1,0 +1,100 @@
+"""Compare a prepared indexed capture against stateful viewport replay."""
+
+import argparse
+from collections import Counter
+from copy import copy
+import json
+from pathlib import Path
+
+from scummbucket.classic_costume import apply_depth
+from scummbucket.classic_scale import paint_scaled
+from scummbucket.indexed_viewport import IndexedViewport
+from scummbucket.scene_compile import actor_palette, linked_costumes, read_archive, read_costume
+
+
+WIDTH, HEIGHT = 320, 144
+PIXELS = WIDTH * HEIGHT
+MASK_SIZE = PIXELS // 8
+
+
+def verify(archive, capture, room):
+    inventory, data = read_archive(archive)
+    links = linked_costumes(inventory)
+    costumes = {}
+    viewport = None
+    counts = Counter(frames=0, exact_frames=0, mismatched_pixels=0, restores=0)
+    differences = []
+    paths = sorted(capture.glob("engine-*.bin"), key=lambda path: int(path.stem.split("-")[1]))
+    for path in paths:
+        header, separator, payload = path.read_bytes().partition(b"DATA\n")
+        lines = header.splitlines()
+        if not separator or not lines[0].startswith(b"R23E1 "):
+            raise ValueError(f"Invalid indexed capture frame {path.name}")
+        depth_planes = int(lines[0].split()[6])
+        if len(payload) != 4 * 768 + 2 * PIXELS + depth_planes * MASK_SIZE + WIDTH * 200:
+            raise ValueError(f"Unexpected indexed capture payload size in {path.name}")
+        if int(next(line for line in lines if line.startswith(b"scene ")).split()[1]) != room:
+            viewport = None
+            continue
+        camera = int(next(line for line in lines if line.startswith(b"camera ")).split()[3])
+        background = payload[3072:3072 + PIXELS]
+        reference = payload[3072 + PIXELS:3072 + 2 * PIXELS]
+        masks = payload[3072 + 2 * PIXELS:3072 + 2 * PIXELS + depth_planes * MASK_SIZE]
+
+        if viewport is None:
+            viewport = IndexedViewport(WIDTH, HEIGHT, camera, background)
+        elif camera != viewport.camera_x:
+            shift = camera - viewport.camera_x
+            viewport.scroll_to(camera)
+            width = min(abs(shift), WIDTH)
+            viewport.restore(WIDTH - width if shift > 0 else 0, 0, width, HEIGHT, -1, background)
+
+        for line in lines:
+            if line.startswith(b"restore "):
+                at_camera, x, y, width, height, fill = map(int, line.split()[1:])
+                if at_camera != camera:
+                    raise ValueError(f"Restore precedes a camera change in {path.name}")
+                viewport.restore(x, y, width, height, fill, background)
+                counts["restores"] += 1
+            elif line.startswith(b"draw_actor "):
+                _, x, y, depth, sx, sy, facing, resource, _, stopped, *fields = map(int, line.split()[1:])
+                if sx != sy or len(fields) != 48 or not 0 <= depth < depth_planes:
+                    raise ValueError(f"Unsupported actor draw in {path.name}")
+                if resource not in costumes:
+                    costumes[resource] = read_costume(data, links[resource])
+                costume = copy(costumes[resource])
+                costume.palette = actor_palette(costume, {
+                    str(i): color for i, color in enumerate(fields[16:16 + costume.colors]) if i
+                })
+                pose = [65535 if value == 65535 or stopped & (1 << i) else value & 32767
+                        for i, value in enumerate(fields[:16])]
+                before = bytes(viewport.pixels)
+                paint_scaled(costume, viewport.pixels, WIDTH, x, y, facing, pose, sx)
+                if depth:
+                    viewport.pixels[:] = apply_depth(viewport.pixels, before,
+                                                     masks[depth * MASK_SIZE:(depth + 1) * MASK_SIZE])
+        mismatch = sum(a != b for a, b in zip(viewport.pixels, reference))
+        counts.update(frames=1, exact_frames=not mismatch, mismatched_pixels=mismatch)
+        if mismatch:
+            differences.append({"frame": path.name, "pixels": mismatch})
+    if not counts["frames"] or not counts["restores"]:
+        raise ValueError("Capture has no room frames with restore evidence")
+    return {"summary": dict(counts), "differences": differences}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("archive", type=Path)
+    parser.add_argument("capture", type=Path)
+    parser.add_argument("--room", required=True, type=int)
+    args = parser.parse_args()
+    try:
+        report = verify(args.archive, args.capture, args.room)
+    except (OSError, KeyError, ValueError, StopIteration) as exc:
+        parser.exit(2, f"Viewport replay failed: {exc}\n")
+    print(json.dumps(report, indent=2))
+    return 2 if report["differences"] else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

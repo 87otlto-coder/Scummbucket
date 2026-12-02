@@ -1081,3 +1081,16 @@ matched all 132 frames. Backend differences fell from 983,250 to
 used backend index 0 or 10. The engine composites its text layer
 during the backend copy. The residual is consistent with a text
 overlay and still needs verification against the actual text plane.
+
+### Text-plane composition
+
+The capture writer can append the indexed text plane with
+`instrument_viewport_restores.py --text-plane`. The verifier
+composites it over the replayed room viewport, treating index 253
+as transparent. In the corrected-camera Largo capture, all 131
+engine viewports matched. Compositing the captured text plane
+accounted for all 152,805 differences against the indexed backend.
+All 131 composited viewports matched the backend exactly. The check
+uses captured text pixels and covers the room viewport through the
+indexed backend copy. Font rasterization and RGB presentation are
+separate checks.

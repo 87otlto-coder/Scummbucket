@@ -33,7 +33,11 @@ def verify(archive, capture, room, *, fresh_viewport=False):
         if not separator or not lines[0].startswith(b"R23E1 "):
             raise ValueError(f"Invalid indexed capture frame {path.name}")
         top, depth_planes = map(int, lines[0].split()[5:7])
-        if len(payload) != 4 * 768 + 2 * PIXELS + depth_planes * MASK_SIZE + WIDTH * 200:
+        text_planes = [line for line in lines if line.startswith(b"text_plane ")]
+        if text_planes and text_planes != [b"text_plane 320 200 253"]:
+            raise ValueError(f"Unexpected indexed text plane in {path.name}")
+        surface_bytes = WIDTH * 200
+        if len(payload) != 4 * 768 + 2 * PIXELS + depth_planes * MASK_SIZE + surface_bytes * (1 + bool(text_planes)):
             raise ValueError(f"Unexpected indexed capture payload size in {path.name}")
         if int(next(line for line in lines if line.startswith(b"scene ")).split()[1]) != room:
             viewport = None
@@ -94,6 +98,14 @@ def verify(archive, capture, room, *, fresh_viewport=False):
                                                      masks[depth * MASK_SIZE:(depth + 1) * MASK_SIZE])
         counts["frames_omitting_a_prior_draw"] += bool(prior_draws - drawn)
         prior_draws = drawn
+        if text_planes:
+            text_offset = backend_start + surface_bytes + top * WIDTH
+            text = payload[text_offset:text_offset + PIXELS]
+            composed_mismatch = sum((base if overlay == 253 else overlay) != actual
+                                    for base, overlay, actual in zip(viewport.pixels, text, backend))
+            counts["text_plane_frames"] += 1
+            counts["text_composite_exact_frames"] += not composed_mismatch
+            counts["text_composite_mismatched_pixels"] += composed_mismatch
         mismatch = sum(a != b for a, b in zip(viewport.pixels, reference))
         counts.update(frames=1, exact_frames=not mismatch, mismatched_pixels=mismatch)
         if mismatch:

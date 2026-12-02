@@ -30,10 +30,28 @@ def instrument(source):
     return source
 
 
+def instrument_text_plane(source):
+    anchor = '            out.writeString("DATA\\n");'
+    end = '            _system->unlockScreen();'
+    if source.count(anchor) != 1 or source.count(end) != 1:
+        raise ValueError("Expected a prepared indexed capture writer")
+    source = source.replace(anchor, """            if (_textSurfaceMultiplier != 1 || _textSurface.w != 320 ||
+                    _textSurface.h < 200 || _textSurface.format.bytesPerPixel != 1)
+                error("Expected 320x200 indexed text plane");
+            out.writeString(Common::String::format("text_plane 320 200 %u\\n",
+                unsigned(CHARSET_MASK_TRANSPARENCY)));
+""" + anchor)
+    return source.replace(end, end + """
+            for (int y = 0; y < 200; ++y)
+                out.write(_textSurface.getBasePtr(0, y), 320);""")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--text-plane", action="store_true", help="Patch the capture writer in scumm.cpp")
     args = parser.parse_args()
     with args.output.open("x", encoding="utf-8") as stream:
-        stream.write(instrument(args.source.read_text(encoding="utf-8")))
+        patch = instrument_text_plane if args.text_plane else instrument
+        stream.write(patch(args.source.read_text(encoding="utf-8")))

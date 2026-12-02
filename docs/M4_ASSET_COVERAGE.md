@@ -1006,3 +1006,16 @@ The final engine viewport matched the corresponding indexed viewport
 in the backend surface on all 228 frames, including the frames where
 fresh replay diverged. This check covers the 320 × 144 room viewport
 and leaves the interface, cursor, and RGB presentation outside scope.
+
+For frames 41–47, the trace records only actor 11 redrawing. Each
+fresh redraw differed at 285 pixels. All 285 pixels on every frame
+match actor 1's draw from frame 40 at the same room coordinates,
+including their palette indices. The difference region moves eight
+screen pixels as the camera scrolls eight pixels in the opposite
+direction. The last frame keeps the same region when scrolling stops.
+This accounts for all 1,995 differences in the seven frames.
+
+The engine restores background strips based on graphics usage bits
+and actor redraw or reset flags. The existing captures identify pixels
+that survived those passes. They do not record the exact strip and
+row intervals the engine restored.

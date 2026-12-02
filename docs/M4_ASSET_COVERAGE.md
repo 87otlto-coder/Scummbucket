@@ -916,3 +916,20 @@ captures, trace-only captures and failures. Identical links from copied
 captures appear once in the portable catalogue. Fix failed inputs and
 rerun with `--resume` using the same capture directories. Use a fresh
 output directory to change the capture list or replace a verified capture.
+
+### Cold-start control for actor timelines
+
+Timeline verification now scores two predictions against the same
+cursor observations. One carries the previous selections forward.
+The other starts each selection with clear limb state. Both use the
+recorded selections and advances, and both start without using the
+observed cursors as inputs.
+
+The Room 12 actor 8 trace matched both predictions on all 68 samples.
+Its partial animation omits limb 2, which the previous selection had
+already cleared. The Room 9 actor 10 trace also matched both on all
+77 samples. Neither native trace distinguishes the models. The
+synthetic control does: the persistent prediction matches all samples,
+while the cold prediction loses a retained limb at the selection and
+subsequent advance. A native trace with a previously active omitted
+limb is still needed.

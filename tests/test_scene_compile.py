@@ -47,6 +47,10 @@ class SceneCompileTests(unittest.TestCase):
             comparison = compare_actor_timeline(archive, log, room=1, actor=2)
             self.assertEqual(comparison["mismatches"], [])
             self.assertEqual(comparison["retained_limb_states_at_selection"], 2)
+            self.assertEqual([row for row in comparison["cold_start_mismatches"] if row["limb"] == 1], [
+                {"sample": 1, "time_ms": 25, "limb": 1, "expected": 65535, "observed": 0},
+                {"sample": 2, "time_ms": 50, "limb": 1, "expected": 65535, "observed": 0},
+            ])
             changed = log.replace(f"50 0 0 {tail}", f"50 0 1 {tail}")
             self.assertEqual(compare_actor_timeline(archive, changed, room=1, actor=2)["mismatches"], [
                 {"sample": 2, "time_ms": 50, "limb": 1, "expected": 0, "observed": 1},

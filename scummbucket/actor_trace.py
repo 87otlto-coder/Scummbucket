@@ -45,10 +45,11 @@ def compare_actor_timeline(archive, log, *, room, actor):
     """Replay observed selections and ticks from fresh state without seeding cursors."""
     report, data = read_archive(archive)
     costumes = linked_costumes(report)
-    playback = None
+    playback = cold = None
     resource_id = previous_selection = None
     last_time = -1
     mismatches = []
+    cold_mismatches = []
     samples = starts = inherited = 0
     for kind, row in actor_log_rows(log):
         source_room, source_actor, resource, animation, facing, time, *positions = row
@@ -66,6 +67,8 @@ def compare_actor_timeline(archive, log, *, room, actor):
         if kind == "start":
             before = tuple(playback.limbs)
             playback.select(*selection)
+            cold = CostumePlayback(playback.costume)
+            cold.select(*selection)
             previous_selection = selection
             starts += 1
             inherited += sum(old is not None and old is new for old, new in zip(before, playback.limbs))
@@ -73,18 +76,21 @@ def compare_actor_timeline(archive, log, *, room, actor):
             if selection != previous_selection:
                 raise ValueError("Actor timeline advances without a matching selection")
             playback.tick()
-        for limb, (state, value) in enumerate(zip(playback.limbs, positions)):
-            if not 0 <= value <= 65535:
-                raise ValueError("Actor cursor is outside uint16")
-            expected = state.cursor | (0x8000 if state.hold_last else 0) if state is not None else 65535
-            if expected != value:
-                mismatches.append({"sample": samples, "time_ms": time, "limb": limb,
-                                   "expected": expected, "observed": value})
+            cold.tick()
+        if any(not 0 <= value <= 65535 for value in positions):
+            raise ValueError("Actor cursor is outside uint16")
+        for predictor, differences in ((playback, mismatches), (cold, cold_mismatches)):
+            for limb, (state, value) in enumerate(zip(predictor.limbs, positions)):
+                expected = state.cursor | (0x8000 if state.hold_last else 0) if state is not None else 65535
+                if expected != value:
+                    differences.append({"sample": samples, "time_ms": time, "limb": limb,
+                                        "expected": expected, "observed": value})
         samples += 1
     if starts < 2 or samples <= starts:
         raise ValueError("Actor timeline requires consecutive selections and at least one advance")
     return {"room": room, "actor": actor, "samples": samples, "selections": starts,
             "retained_limb_states_at_selection": inherited, "mismatches": mismatches,
+            "cold_start_mismatches": cold_mismatches,
             "scope": "cursor and one-shot flag comparison using externally observed selections and advances"}
 
 

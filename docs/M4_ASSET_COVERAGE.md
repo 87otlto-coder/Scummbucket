@@ -1190,3 +1190,23 @@ and drawable cursors at each wrap boundary and at intermediate
 checkpoints. These are decoder comparisons using native archive
 inputs. A synthetic portable scene now checks final pixel equality
 on both sides of consecutive full-period wraps.
+
+### Blind room candidate
+
+The room check ranked catalogue candidates by SHA-256 of the seed
+`m4-blind-room-2026-12-02` and the room key, joined by a slash.
+Eligibility required a background depth plane, object image records
+and palette-cycle declarations. Rooms 4, 5, 7, 9, 12, 14, 20, 23,
+85 and 94 were excluded because they were already used in targeted
+checks or diagnostics. Room 81 ranked first of 13 candidates.
+
+A fresh in-memory decode verified the 320 × 144 background, one
+background depth plane, three object image states and their three
+masks. The hashes matched the earlier catalogue. Seven palette
+cycles produced 276 rotations across 96 explicit updates. A
+separate deque-based reference matched all palette entries and
+cycle counters after each update. Freezing the palette changed up
+to 522 background pixels relative to the rotating prediction.
+The check establishes reproducible archive decoding and palette
+arithmetic. An independent original-engine capture is still needed
+to complete native room acceptance.

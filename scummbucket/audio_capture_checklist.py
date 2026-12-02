@@ -46,6 +46,22 @@ def initial_trace_window(rendition):
     return {"basis": "static_endpoint_probe", "seconds": seconds, "endpoint_microseconds": endpoint}
 
 
+def control_flow_capture(rendition):
+    events = rendition.get("control_events", [])
+    hooks = {event["hook_id"] for event in events if event["type"] == "jump_hook"}
+    markers = {marker for event in events if event["type"] == "marker" for marker in event["marker_ids"]}
+    conditional_hooks = sorted(hooks - {0})
+    unknown = sum(event["type"] == "unknown" for event in events)
+    default_probe = bool(0 in hooks or any(event["type"] == "loop" for event in events))
+    return {
+        "standalone_default_probe": default_probe,
+        "conditional_jump_hooks": conditional_hooks,
+        "marker_ids": sorted(markers),
+        "unknown_events": unknown,
+        "context_capture_needed": bool(conditional_hooks or markers or unknown),
+    }
+
+
 def capture_checklist(report, captures):
     hardware = {tag: driver for driver, (_, tag) in DRIVERS.items()}
     rows = {}
@@ -85,6 +101,7 @@ def capture_checklist(report, captures):
 
     pending = []
     trace_queue = []
+    control_counts = Counter()
     for key, row in rows.items():
         if key in qualified:
             continue
@@ -96,6 +113,13 @@ def capture_checklist(report, captures):
             priority = 4
         pending.append(dict(row, priority=priority, trace_only=key in trace_only,
                             observed_natural_end=key in trace_ends, capture_budget=budgets.get(key)))
+        if status in ("authored_control_flow", "runtime_dependency_possible"):
+            control = control_flow_capture(rendition)
+            pending[-1]["control_flow_capture"] = control
+            control_counts["standalone_default_probe"] += control["standalone_default_probe"]
+            control_counts["context_capture_needed"] += control["context_capture_needed"]
+            control_counts["standalone_without_context_flags"] += (
+                control["standalone_default_probe"] and not control["context_capture_needed"])
         if key not in trace_only and priority in (1, 2):
             window = initial_trace_window(rendition)
             if window:
@@ -108,7 +132,8 @@ def capture_checklist(report, captures):
             "eligible_wav_renditions": len(qualified),
             "pending_by_hardware": dict(Counter(row["hardware"] for row in pending)),
             "pending_by_priority": dict(Counter(row["priority"] for row in pending)),
-            "pending": pending, "trace_queue": trace_queue, "capture_failures": failures}
+            "pending": pending, "trace_queue": trace_queue, "control_flow_counts": dict(control_counts),
+            "capture_failures": failures}
 
 
 def main():

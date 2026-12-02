@@ -7,6 +7,7 @@ from unittest.mock import patch
 import wave
 
 from scummbucket.audio_boundaries import midi_boundaries
+from scummbucket.audio_capture_checklist import control_flow_capture
 from scummbucket.asset_catalogue import build_catalogue
 from scummbucket.asset_media import pack_media, validate_media
 from scummbucket.audio_media import export_audio_manifest
@@ -108,6 +109,19 @@ class AudioBoundaryTests(unittest.TestCase):
                 self.assertEqual(run_probes(root, renderer, output, queue), first)
                 render.assert_called_once()
                 self.assertTrue(render.call_args.kwargs["trace_only"])
+
+    def test_control_flow_plan_keeps_default_and_context_checks_separate(self):
+        events = [{"type": "jump_hook", "hook_id": 0}]
+        self.assertFalse(control_flow_capture({"control_events": events})["context_capture_needed"])
+        events.extend([{"type": "jump_hook", "hook_id": 3},
+                       {"type": "marker", "marker_ids": [0, 2]},
+                       {"type": "unknown"}])
+        plan = control_flow_capture({"control_events": events})
+        self.assertTrue(plan["standalone_default_probe"])
+        self.assertTrue(plan["context_capture_needed"])
+        self.assertEqual(plan["conditional_jump_hooks"], [3])
+        self.assertEqual(plan["marker_ids"], [0, 2])
+        self.assertEqual(plan["unknown_events"], 1)
 
     def test_endpoints_are_candidates_and_jumps_take_precedence(self):
         end = {"type": "end_of_track", "track": 0, "tick": 480, "linear_microseconds": 500000}

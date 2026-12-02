@@ -215,3 +215,20 @@ ending at frame 18,432 and its last nonzero PCM frame was 4,090,
 yielding a one-second WAV capture budget. Sound 55 reproduced the
 previous trace without taking the fallback. The refreshed checklist
 has 100 derived WAV budgets and no remaining initial trace probes.
+
+### Runtime capture planning for authored control flow
+
+All 292 pending control-flow renditions contain an unconditional jump
+or authored loop that can be investigated with a standalone trace.
+For 162 renditions the boundary audit found no conditional jumps,
+marker IDs or unknown control events. The other 130 need a saved-state
+or gameplay trace to verify contextual behavior alongside their default
+path: 60 AdLib, 61 Roland MT-32 and nine PC Speaker.
+
+The checklist lists the conditional jump hook IDs and marker IDs per
+rendition. An unarmed nonzero jump hook is skipped. A marker only
+releases commands if it matches the iMUSE queue, so a marker alone
+does not establish a transition. One pending rendition, AdLib sound
+178, also has an unknown control event that needs interpretation.
+The classification describes the evidence each probe can collect.
+It does not establish that every listed event is reachable.

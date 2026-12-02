@@ -968,3 +968,11 @@ ScummVM source shows that a facing change can reselect each limb's
 recorded animation independently. The capture contract currently
 records animation selections and advances. Explicit direction events,
 the original gameplay trigger and final composited pixels remain open.
+
+A follow-up probe records explicit direction events. The predictor
+keeps each limb's last authored animation and reselects that limb at
+the new facing. It matched all 320 cursor snapshots, including three
+direction events. Removing those three rows from the same capture
+reproduced the 18 persistent-replay mismatches. The cold-start
+control still showed 322 cursor mismatches with direction events.
+The probe used forced room entry. Composited pixel validation is open.

@@ -30,6 +30,7 @@ class SceneCompileTests(unittest.TestCase):
             room = chunk("ROOM", fixture()[38:])
             costume = bytearray(sample().data)
             for slot, record in ((0, bytes([0, 192, 0, 0, 0, 0, 0, 0])),
+                                 (1, bytes([0, 192, 2, 0, 0, 0, 0, 0])),
                                  (4, bytes([0, 128, 3, 0, 0]))):
                 struct.pack_into("<H", costume, 60 + slot * 2, len(costume) - 2)
                 costume.extend(record)
@@ -51,6 +52,14 @@ class SceneCompileTests(unittest.TestCase):
                 {"sample": 1, "time_ms": 25, "limb": 1, "expected": 65535, "observed": 0},
                 {"sample": 2, "time_ms": 50, "limb": 1, "expected": 65535, "observed": 0},
             ])
+            turning_log = log.replace(
+                f"SB-COST start 1 2 1 1 270 25",
+                f"SB-COST direction 1 2 1 0 90 10 2 0 {tail}!\n"
+                f"SB-COST direction 1 2 1 0 270 15 0 0 {tail}!\n"
+                "SB-COST start 1 2 1 1 270 25")
+            turning = compare_actor_timeline(archive, turning_log, room=1, actor=2)
+            self.assertEqual(turning["direction_changes"], 2)
+            self.assertEqual(turning["mismatches"], [])
             changed = log.replace(f"50 0 0 {tail}", f"50 0 1 {tail}")
             self.assertEqual(compare_actor_timeline(archive, changed, room=1, actor=2)["mismatches"], [
                 {"sample": 2, "time_ms": 50, "limb": 1, "expected": 0, "observed": 1},

@@ -28,6 +28,7 @@ def instrument(source, room, actor):
 
     insert("startAnimActor", "\t\t_frame = f;", "start")
     insert("animateCostume", "\n\t\t}\n", "advance")
+    insert("setDirection", "\t_needRedraw = true;", "direction")
     return source
 
 

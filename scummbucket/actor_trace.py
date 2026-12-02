@@ -9,7 +9,7 @@ from .scene_compile import linked_costumes, read_archive, read_costume
 
 def actor_log_rows(log):
     for line in log.splitlines():
-        match = re.search(r"SB-COST (start|advance) ([\d ]+)\s*!?$", line)
+        match = re.search(r"SB-COST (start|advance|direction) ([\d ]+)\s*!?$", line)
         if not match:
             continue
         values = [int(n) for n in match[2].split()]
@@ -32,6 +32,8 @@ def parse_actor_log(log, *, room, actor, animation):
                 trace = {"costume": costume, "animation": frame, "facing": facing, "samples": []}
         if trace is None:
             continue
+        if kind == "direction":
+            break
         if (costume, frame, facing) != (trace["costume"], trace["animation"], trace["facing"]):
             break
         samples = trace["samples"]
@@ -50,10 +52,12 @@ def compare_actor_timeline(archive, log, *, room, actor):
     last_time = -1
     mismatches = []
     cold_mismatches = []
-    samples = starts = inherited = 0
+    samples = starts = advances = turns = inherited = 0
     for kind, row in actor_log_rows(log):
         source_room, source_actor, resource, animation, facing, time, *positions = row
         if (source_room, source_actor) != (room, actor):
+            continue
+        if playback is None and kind == "direction":
             continue
         if time < last_time:
             raise ValueError("Actor timeline times must be nondecreasing")
@@ -72,11 +76,19 @@ def compare_actor_timeline(archive, log, *, room, actor):
             previous_selection = selection
             starts += 1
             inherited += sum(old is not None and old is new for old, new in zip(before, playback.limbs))
+        elif kind == "direction":
+            if animation != previous_selection[0]:
+                raise ValueError("Actor direction event changes the animation")
+            playback.turn(facing)
+            cold.turn(facing)
+            previous_selection = selection
+            turns += 1
         else:
             if selection != previous_selection:
                 raise ValueError("Actor timeline advances without a matching selection")
             playback.tick()
             cold.tick()
+            advances += 1
         if any(not 0 <= value <= 65535 for value in positions):
             raise ValueError("Actor cursor is outside uint16")
         for predictor, differences in ((playback, mismatches), (cold, cold_mismatches)):
@@ -86,12 +98,12 @@ def compare_actor_timeline(archive, log, *, room, actor):
                     differences.append({"sample": samples, "time_ms": time, "limb": limb,
                                         "expected": expected, "observed": value})
         samples += 1
-    if starts < 2 or samples <= starts:
+    if starts < 2 or not advances:
         raise ValueError("Actor timeline requires consecutive selections and at least one advance")
-    return {"room": room, "actor": actor, "samples": samples, "selections": starts,
+    return {"room": room, "actor": actor, "samples": samples, "selections": starts, "direction_changes": turns,
             "retained_limb_states_at_selection": inherited, "mismatches": mismatches,
             "cold_start_mismatches": cold_mismatches,
-            "scope": "cursor and one-shot flag comparison using externally observed selections and advances"}
+            "scope": "cursor and one-shot flag comparison using externally observed selections, directions and advances"}
 
 
 def compare_actor_trace(archive, trace):

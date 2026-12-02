@@ -8,11 +8,13 @@ from .classic_scale import paint_scaled
 from .object_images import MAX_PIXELS, encode_png
 
 
+DIRECTION_SLOTS = {270: 0, 90: 1, 180: 2, 0: 3}
+
+
 def _limb_records(costume, animation, facing, *, allow_empty=False):
-    directions = {270: 0, 90: 1, 180: 2, 0: 3}
-    if type(animation) is not int or animation < 0 or facing not in directions:
+    if type(animation) is not int or animation < 0 or facing not in DIRECTION_SLOTS:
         raise ValueError("Invalid COST animation or direction")
-    index = 4 * animation + directions[facing]
+    index = 4 * animation + DIRECTION_SLOTS[facing]
     if index > costume.data[8]:
         raise ValueError(f"COST animation {animation} is absent at facing {facing}")
     entry = costume.table_start + 34 + 2 * index
@@ -52,6 +54,7 @@ class CostumePlayback:
     def __init__(self, costume):
         self.costume = costume
         self.limbs = [None] * 16
+        self.limb_selections = [None] * 16
         self.hidden = set()
         self.animation_counter = 0
         self.sound_counter = 0
@@ -63,10 +66,27 @@ class CostumePlayback:
         return self.costume.data[offset]
 
     def select(self, animation, facing):
+        self._select_limbs(animation, facing, range(16))
+
+    def turn(self, facing):
+        if facing not in DIRECTION_SLOTS:
+            raise ValueError("Invalid COST animation direction")
+        for limb, selection in enumerate(self.limb_selections):
+            if selection is None or selection[1] == facing:
+                continue
+            animation = selection[0]
+            if 4 * animation + DIRECTION_SLOTS[facing] <= self.costume.data[8]:
+                self._select_limbs(animation, facing, (limb,))
+
+    def _select_limbs(self, animation, facing, selected):
+        selections = self.limb_selections.copy()
         limbs = self.limbs.copy()
         hidden = self.hidden.copy()
         for limb, start, length in _limb_records(self.costume, animation, facing, allow_empty=True):
+            if limb not in selected:
+                continue
             if start == 65535:
+                selections[limb] = (animation, facing)
                 limbs[limb] = None
                 continue
             command = self._command(start)
@@ -77,8 +97,9 @@ class CostumePlayback:
             else:
                 end = start + (length & 127)
                 self._command(end)
+                selections[limb] = (animation, facing)
                 limbs[limb] = _LimbState(start, end, start, bool(length & 128))
-        self.limbs, self.hidden = limbs, hidden
+        self.limbs, self.hidden, self.limb_selections = limbs, hidden, selections
 
     def tick(self):
         limbs = self.limbs.copy()

@@ -1167,3 +1167,14 @@ source room in the sequence provenance. Standalone object export
 uses the source room's palette and transparency. A synthetic
 archive verifies both paths with different transparency indices
 and different colors for the same palette slot.
+
+### Costume 129 resource boundary recheck
+
+A fresh archive audit reproduced the truncation for animations 1, 2
+and 3 at all four facings. Every failure reaches limb 0, cursor 0,
+at the same offset in the 169-byte costume. The next archive bytes
+belong to the independently indexed charset 8 resource. There is
+no remaining COST payload from which to obtain the fourth pixel.
+A synthetic archive regression now checks that an adjacent resource
+cannot extend a truncated cel. The twelve directions remain
+unsupported for bounded decode.

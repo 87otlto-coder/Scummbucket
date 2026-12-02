@@ -3,6 +3,7 @@ import unittest
 from scummbucket.classic_costume import ClassicCostume, TruncatedCelError, apply_depth, compose
 from scummbucket.classic_scale import paint_scaled
 from scummbucket.costume_playback import direct_poses
+from scummbucket.scene_compile import read_costume
 
 
 def sample(runs=b"\x11\x02\x20\x03"):
@@ -79,6 +80,17 @@ class CostumeTests(unittest.TestCase):
             "cel_offset": 112, "payload_offset": 124, "resource_limit": 126,
             "decoded_pixels": 3, "required_pixels": 4,
         })
+
+    def test_archive_costume_cannot_borrow_pixels_from_next_resource(self):
+        raw = bytearray(sample(b"\x12\x21").data)
+        ClassicCostume.header.pack_into(raw, 112, 2, 2, 0, 0, 0, 0)
+        prefix = b"archive"
+        archive = prefix + raw + b"CHAR" + bytes(8)
+        costume = read_costume(archive, {"source_offset": len(prefix), "byte_length": len(raw)})
+        with self.assertRaises(TruncatedCelError) as failure:
+            costume.limb(0, 0)
+        self.assertEqual(failure.exception.details["decoded_pixels"], 3)
+        self.assertEqual(failure.exception.details["resource_limit"], len(raw))
 
     def test_columns_palette_transparency_mirroring_and_limb_motion(self):
         costume = sample()

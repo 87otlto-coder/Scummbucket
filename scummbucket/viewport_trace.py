@@ -25,13 +25,14 @@ def verify(archive, capture, room, *, fresh_viewport=False):
     prior_draws = set()
     counts = Counter(frames=0, exact_frames=0, mismatched_pixels=0, restores=0)
     differences = []
+    backend_differences = []
     paths = sorted(capture.glob("engine-*.bin"), key=lambda path: int(path.stem.split("-")[1]))
     for path in paths:
         header, separator, payload = path.read_bytes().partition(b"DATA\n")
         lines = header.splitlines()
         if not separator or not lines[0].startswith(b"R23E1 "):
             raise ValueError(f"Invalid indexed capture frame {path.name}")
-        depth_planes = int(lines[0].split()[6])
+        top, depth_planes = map(int, lines[0].split()[5:7])
         if len(payload) != 4 * 768 + 2 * PIXELS + depth_planes * MASK_SIZE + WIDTH * 200:
             raise ValueError(f"Unexpected indexed capture payload size in {path.name}")
         if int(next(line for line in lines if line.startswith(b"scene ")).split()[1]) != room:
@@ -41,7 +42,17 @@ def verify(archive, capture, room, *, fresh_viewport=False):
         camera = int(next(line for line in lines if line.startswith(b"camera ")).split()[3])
         background = payload[3072:3072 + PIXELS]
         reference = payload[3072 + PIXELS:3072 + 2 * PIXELS]
-        masks = payload[3072 + 2 * PIXELS:3072 + 2 * PIXELS + depth_planes * MASK_SIZE]
+        masks_start = 3072 + 2 * PIXELS
+        backend_start = masks_start + depth_planes * MASK_SIZE
+        masks = payload[masks_start:backend_start]
+        if not 0 <= top <= 200 - HEIGHT:
+            raise ValueError(f"Viewport is outside the backend surface in {path.name}")
+        backend = payload[backend_start + top * WIDTH:backend_start + top * WIDTH + PIXELS]
+        backend_mismatch = sum(a != b for a, b in zip(reference, backend))
+        counts["backend_exact_frames"] += not backend_mismatch
+        counts["backend_mismatched_pixels"] += backend_mismatch
+        if backend_mismatch:
+            backend_differences.append({"frame": path.name, "pixels": backend_mismatch})
 
         if viewport is not None and camera != viewport.camera_x:
             counts["camera_changes"] += 1
@@ -87,7 +98,7 @@ def verify(archive, capture, room, *, fresh_viewport=False):
             differences.append({"frame": path.name, "pixels": mismatch})
     if not counts["frames"] or not counts["restores"]:
         raise ValueError("Capture has no room frames with restore evidence")
-    return {"summary": dict(counts), "differences": differences}
+    return {"summary": dict(counts), "differences": differences, "backend_differences": backend_differences}
 
 
 def main():

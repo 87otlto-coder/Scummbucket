@@ -1048,3 +1048,18 @@ with the verifier's `--fresh-viewport` control matched only 114
 frames and differed at 42,441 pixels. Walk commands were injected
 for this probe. It separately verifies scrolling and retained
 draws with the new trace format.
+
+### Full Room 7 viewport with Largo
+
+A headless probe loaded the Room 7 save, invoked local script 203
+after the room had initialized, and followed Largo with the diagnostic
+camera. Stateful replay matched all 132 final indexed engine
+viewports. Largo was drawn within the viewport on 116 frames,
+including 103 after the last recorded turn. The separate actor
+timeline matched all 133 cursor samples across three turns.
+
+The verifier now also compares the engine viewport to the indexed
+backend surface. The backend matched on 40 of 132 frames. The first
+difference was frame 35, with 27,119 differing indices. This check
+reports backend differences separately from the engine replay verdict.
+The backend discrepancy and RGB presentation require separate checks.

@@ -1210,3 +1210,19 @@ to 522 background pixels relative to the rotating prediction.
 The check establishes reproducible archive decoding and palette
 arithmetic. An independent original-engine capture is still needed
 to complete native room acceptance.
+
+### Native Room 81 reference
+
+A headless ScummVM probe entered the seeded Room 81 from a local
+save and captured 97 engine updates. The runtime back buffer
+includes room object 780. Compositing its observed state at its
+archive-authored position matched all 4,469,760 indexed pixels.
+
+Starting each palette step from the captured pre-update palette
+and counters, the predictor matched every post-cycle RGB channel
+and counter across all 97 updates, including 81 rotations. The
+first captured palette already differed from the archive palette
+in 65 channels. Subsequent pre-cycle palettes matched the prior
+prediction. The comparison verifies the cycle update and the
+observed object composition. Room-entry palette initialization
+and independent prediction of object state remain open.

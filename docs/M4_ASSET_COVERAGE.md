@@ -1240,3 +1240,12 @@ Loading the archive palette with the observed outgoing state and
 applying the four writes reproduced all 768 channels of the first
 pre-cycle palette in both captures. The script conditions that
 trigger the four writes remain to be verified.
+
+A run with opcode tracing located all four writes in global script 6.
+Its entry branch tests `VAR_VIDEOMODE == 19`. On that branch, the
+RGB operands come from variables 469–480, in groups of three,
+for palette slots 2, 3, 1 and 6. The alternate branch writes
+literal colors to the same slots. The native opcode offsets matched
+the archive disassembly after accounting for the script header and
+the already fetched opcode. The observed values depend on the
+incoming script state. Their earlier assignments remain open.

@@ -43,7 +43,7 @@ class SceneCompileTests(unittest.TestCase):
             log = "\n".join([
                 f"SB-COST start 1 2 1 0 270 0 0 0 {tail}!",
                 f"SB-COST start 1 2 1 1 270 25 0 0 {tail}!",
-                f"SB-COST advance 1 2 1 1 270 50 0 0 {tail}!",
+                f"SB-COST advance 1 2 1 1 270 50 0 0 {tail}!Stopping music 32",
             ])
             comparison = compare_actor_timeline(archive, log, room=1, actor=2)
             self.assertEqual(comparison["mismatches"], [])

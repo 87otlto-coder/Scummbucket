@@ -9,13 +9,11 @@ from .scene_compile import linked_costumes, read_archive, read_costume
 
 def actor_log_rows(log):
     for line in log.splitlines():
-        match = re.search(r"SB-COST (start|advance|direction) ([\d ]+)\s*!?$", line)
-        if not match:
-            continue
-        values = [int(n) for n in match[2].split()]
-        if len(values) != 22:
-            raise ValueError("Malformed SB-COST trace row")
-        yield match[1], values
+        for match in re.finditer(r"SB-COST (start|advance|direction) ([0-9 ]+)\s*(?:!|$)", line):
+            values = [int(n) for n in match[2].split()]
+            if len(values) != 22:
+                raise ValueError("Malformed SB-COST trace row")
+            yield match[1], values
 
 
 def parse_actor_log(log, *, room, actor, animation):

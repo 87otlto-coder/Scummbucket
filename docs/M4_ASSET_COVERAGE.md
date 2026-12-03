@@ -1257,3 +1257,18 @@ observed in global script 6 on Room 81 entry. The capture resumed
 from a save and did not run script 36 again before those writes.
 The engine serializes global variables and restores them on load,
 which accounts for the values being available on this path.
+
+### Blind actor cursor check
+
+The seeded actor check ranked eligible local scripts with static
+actor, costume and initialization-animation operands. It selected
+Room 59 script 201, actor 11, costume 49 and animation 11. The
+costume audit found 16 drawable directional slots and 32 empty slots.
+
+A forced-entry headless native probe matched all 95 limb-cursor
+samples at facing 180. The initial verifier run lost one advance
+record because a music message followed its terminator on the same
+line. The parser now accepts the terminated record and a synthetic
+regression covers that case. This check verifies the selected native
+animation's cursor playback. Transparent animation export and
+the original gameplay trigger remain open.

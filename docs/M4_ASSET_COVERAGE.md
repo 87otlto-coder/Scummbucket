@@ -1285,3 +1285,16 @@ state decoded in memory at the same size, with 960 opaque pixels.
 This verifies the selected inventory resource and draw geometry.
 The original gameplay trigger and pixel comparison for this icon
 remain open.
+
+### Blind musical cue hardware selection
+
+The seeded check ranked 18 cues with ADL, ROL and SPK renditions
+and no prior local hardware-tagged capture. Sound 202 ranked
+first. The native AdLib, Roland MT-32 and PC Speaker probes each
+selected its corresponding archive rendition. All three observed
+the authored forward jump on track 0 from the event at tick 120
+to tick 1,920. The logged playback cursor was at tick 118 or 119
+at dispatch, consistent with the parser updating its cursor after
+the callback. All three advanced through a 12-second trace budget.
+These probes verify rendition selection and the initial jump.
+Full loops, conditional routes and WAV coverage remain open.

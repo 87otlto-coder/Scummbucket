@@ -1249,3 +1249,11 @@ literal colors to the same slots. The native opcode offsets matched
 the archive disassembly after accounting for the script header and
 the already fetched opcode. The observed values depend on the
 incoming script state. Their earlier assignments remain open.
+
+Boot script 1 calls global script 36 at body offset 0x0888.
+Script 36 initializes variables 469–480 with constants. The
+twelve values decoded from its instructions match the RGB operands
+observed in global script 6 on Room 81 entry. The capture resumed
+from a save and did not run script 36 again before those writes.
+The engine serializes global variables and restores them on load,
+which accounts for the values being available on this path.

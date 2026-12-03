@@ -1315,3 +1315,28 @@ Both paths agreed on the 8-pixel font height, 53-pixel total advance,
 This covers the selected one-bit font's glyphs, slot transparency and
 placement for the phrase. Script-driven text placement and runtime
 palette mapping are outside this check.
+
+### Blind Room 28 composite check
+
+The selection ranked 42 previously untested 320 × 144 opaque rooms with
+at least one decoded object state by SHA-256 of
+`m4-blind-composite-2026-12-03/room:<id>`. Room 28 ranked first after
+excluding rooms already used in targeted checks, including Room 48
+from the inventory check.
+
+A forced entry from a local save drew object 266 in state 1 and actor 10
+in costume 56, animation 7, at full scale on depth plane zero. The
+archive background and object matched all 144 native back-buffer row
+checksums. The first viewport differed from the back buffer on 29
+rows. Compositing the archive costume with the captured actor position,
+facing, limb cursors and color overrides changed 608 pixels and resolved
+the first divergence.
+
+All 32 main-viewport frames matched the native final indexed checksum
+over 46,080 samples per frame. Applying the captured palette for each
+frame also matched all 32 RGB checksums, including 17 distinct RGB
+results. The first native palette differed from the archive palette in
+35 channels. The text plane was empty throughout this sample. This
+check verifies compositing with observed runtime inputs. Independent
+prediction of room entry, the palette timeline and draw state remains
+open for this scene.

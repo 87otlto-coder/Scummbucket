@@ -1272,3 +1272,16 @@ line. The parser now accepts the terminated record and a synthetic
 regression covers that case. This check verifies the selected native
 animation's cursor playback. Transparent animation export and
 the original gameplay trigger remain open.
+
+### Blind inventory art selection
+
+The seeded check ranked catalogue items with verified pickup
+instructions in room scripts and selected Room 48 object 514.
+A forced Room 39 entry invoked local script 210. The native trace
+recorded the pickup transferring ownership from 15 to player 1.
+Inventory slot 200 then replaced placeholder 956 with Room 94
+object 921 and drew it at 40 × 24 pixels. The corresponding IM01
+state decoded in memory at the same size, with 960 opaque pixels.
+This verifies the selected inventory resource and draw geometry.
+The original gameplay trigger and pixel comparison for this icon
+remain open.

@@ -1298,3 +1298,20 @@ at dispatch, consistent with the parser updating its cursor after
 the callback. All three advanced through a 12-second trace budget.
 These probes verify rendition selection and the initial jump.
 Full loops, conditional routes and WAV coverage remain open.
+
+### Blind font glyph rendering
+
+The check ranked linked DCHR entries containing the ten-character
+phrase `Room light` by SHA-256 of
+`m4-blind-font-2026-12-03/font:<id>`. Font 4 was excluded because it
+was sampled earlier. Font 3 ranked first among the seven eligible
+entries. The archive prediction and ScummVM's classic glyph renderer
+used identity color slots on a zero-filled 128 × 40 indexed surface.
+The probe read bearings from the native charset resource and used
+the engine's character widths to advance the pen.
+
+Both paths agreed on the 8-pixel font height, 53-pixel total advance,
+108 nonzero pixels, and whole-surface FNV-1a checksum `93f62f51`.
+This covers the selected one-bit font's glyphs, slot transparency and
+placement for the phrase. Script-driven text placement and runtime
+palette mapping are outside this check.

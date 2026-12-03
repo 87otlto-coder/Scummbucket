@@ -1226,3 +1226,17 @@ in 65 channels. Subsequent pre-cycle palettes matched the prior
 prediction. The comparison verifies the cycle update and the
 observed object composition. Room-entry palette initialization
 and independent prediction of object state remain open.
+
+### Room 81 entry palette
+
+A second forced-entry probe recorded the outgoing palette, the
+palette immediately after the native room load, and subsequent
+palette writes. The v5 loader preserved 18 outgoing slots whose
+Room 81 entries had all three channels at least 252. Those slots
+account for 54 of the 65 channel differences. Four writes to
+indices 2, 3, 1 and 6 account for the other 11.
+
+Loading the archive palette with the observed outgoing state and
+applying the four writes reproduced all 768 channels of the first
+pre-cycle palette in both captures. The script conditions that
+trigger the four writes remain to be verified.

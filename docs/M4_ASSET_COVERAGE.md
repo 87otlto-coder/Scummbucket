@@ -1340,3 +1340,23 @@ results. The first native palette differed from the archive palette in
 check verifies compositing with observed runtime inputs. Independent
 prediction of room entry, the palette timeline and draw state remains
 open for this scene.
+
+### Room 28 entry palette reconstruction
+
+The predictor merged the Room 28 CLUT with eight high-white slots
+inherited from the outgoing room's palette. That accounted for 24 of
+the 35 channel differences at entry. Native instrumentation traced
+the remaining 11 channels to four writes to slots 2, 3, 1 and 6.
+The same video-mode-19 branch of global script 6 observed in Room 81
+made the writes. The RGB operands match the constants assigned by
+boot script 36 to variables 469–480. The predictor decoded those
+operands from the archive and applied them to the merged palette.
+
+The nine counters started at zero, and both timer variables were
+6 on all 32 updates. With archive cycle definitions, this entry
+state and the measured timers, the predictor matched all pre-cycle
+and post-cycle palettes and counters, including 36 rotations. It
+also matched all 32 final RGB viewport checksums in both native
+runs using the previously verified indexed composition. The outgoing
+palette and actor draw state came from the runtime. Every reference
+palette from Room 28 served only as a comparison.

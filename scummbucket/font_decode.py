@@ -8,7 +8,17 @@ def decode_font(chunk):
     """Return header metadata and native glyph color slots (zero transparent)."""
     if len(chunk) < 33 or chunk[:4] != b'CHAR' or int.from_bytes(chunk[4:8], 'big') != len(chunk):
         raise ValueError('Expected complete CHAR chunk')
-    base = 29
+    return decode_glyph_table(chunk, 29)
+
+
+def decode_v4_font(data):
+    """Decode one complete VGA floppy charset file."""
+    if len(data) < 25 or int.from_bytes(data[:4], "little") + 15 != len(data):
+        raise ValueError("Expected complete v4 LFL charset")
+    return decode_glyph_table(data, 21)
+
+
+def decode_glyph_table(chunk, base):
     bpp, height, count = unpack_from('<BBH', chunk, base)
     end = base + 4 + count * 4
     if bpp not in (1, 2, 4, 8) or not 1 <= count <= 256 or not height or end > len(chunk):
@@ -35,7 +45,7 @@ def decode_font(chunk):
         glyphs.append(dict(code=code, width=w, height=h, offset_x=dx, offset_y=dy,
                            advance=w + dx, source_offset=pos, slots=pixels))
     return dict(bits_per_pixel=bpp, font_height=height, declared_slots=count,
-                raw_color_map=list(chunk[13:29]), glyphs=glyphs)
+                raw_color_map=list(chunk[base - 16:base]), glyphs=glyphs)
 
 
 def render_glyph_run(font, codes, colors):

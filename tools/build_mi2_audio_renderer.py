@@ -121,7 +121,8 @@ def prepare_mixer(text):
 
 def prepare_display(text):
     return replace(text, 'void SurfaceSdlGraphicsManager::internUpdateScreen() {', '''void SurfaceSdlGraphicsManager::internUpdateScreen() {
-    static const bool render = Common::FSNode(Common::Path("mi2-audio.render")).exists();
+    static const bool render = Common::FSNode(Common::Path("mi2-audio.render")).exists() ||
+        Common::FSNode(Common::Path("mi1-audio.render")).exists();
     if (render)
         return;
 ''')

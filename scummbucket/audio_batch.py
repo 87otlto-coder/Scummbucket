@@ -30,7 +30,7 @@ def replace_json(path, payload):
 
 
 def run(game, renderer, catalogue, checklist, output, *, existing=(), runtime_bin=None,
-        rom_dir=None, default_seconds=None, limit=None, workers=1):
+        rom_dir=None, default_seconds=None, limit=None, workers=1, source_archive=None):
     validate_catalogue(catalogue)
     if checklist["schema"] != "scummbucket-audio-capture-checklist/1" or checklist["sources"] != catalogue["sources"]:
         raise ValueError("Capture checklist and catalogue provenance differ")
@@ -76,7 +76,7 @@ def run(game, renderer, catalogue, checklist, output, *, existing=(), runtime_bi
             if evidence is None:
                 result["capture"] = str(directory)
                 render(game, renderer, directory, sound=sound, hardware=hardware, seconds=seconds,
-                       runtime_bin=runtime_bin, rom_dir=rom_dir, keep_raw=False)
+                       runtime_bin=runtime_bin, rom_dir=rom_dir, keep_raw=False, source_archive=source_archive)
                 evidence, _, _ = verified_capture(directory, catalogue["sources"])
                 status = "rendered"
             else:
@@ -149,6 +149,7 @@ def main():
     parser.add_argument("--existing", type=Path, action="append", default=[])
     parser.add_argument("--runtime-bin", type=Path)
     parser.add_argument("--rom-dir", type=Path)
+    parser.add_argument("--source-archive", type=Path, help="Original MI1 ZIP for capture provenance")
     parser.add_argument("--default-seconds", type=int, choices=range(1, 601), metavar="1..600")
     parser.add_argument("--limit", type=int, help="Maximum new captures this invocation")
     parser.add_argument("--workers", type=int, choices=range(1, 9), default=1, metavar="1..8")
@@ -159,7 +160,8 @@ def main():
         report = run(args.game, args.renderer, json.loads(args.catalogue.read_bytes()),
                      json.loads(args.checklist.read_bytes()), args.output.resolve(), existing=args.existing,
                      runtime_bin=args.runtime_bin, rom_dir=args.rom_dir,
-                     default_seconds=args.default_seconds, limit=args.limit, workers=args.workers)
+                     default_seconds=args.default_seconds, limit=args.limit, workers=args.workers,
+                     source_archive=args.source_archive)
     except CAPTURE_ERRORS as exc:
         parser.exit(2, f"Audio batch failed: {exc}\n")
     print(json.dumps(Counter(row["status"] for row in report["renditions"]), indent=2))

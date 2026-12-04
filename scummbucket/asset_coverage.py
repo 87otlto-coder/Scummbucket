@@ -34,7 +34,7 @@ def failure(row, exc):
 def costume_entries(raw):
     costume = ClassicCostume(raw)
     rows = []
-    for i in range(costume.data[8]+1):
+    for i in range(costume.max_animation_slot+1):
         a, facing = i//4, (270,90,180,0)[i%4]
         st = {"animation":a, "facing":facing}
         rows.append(st)

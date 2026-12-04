@@ -197,11 +197,19 @@ def costume_track_inventory(asset, links, packages):
     for ref in links:
         for track in packages.get(ref["path"], {}).get(asset["key"], ()):
             selections[track].append(ref["role"])
+    rows = asset["metadata"].get("sequences")
+    if rows is None:
+        # Standalone previews establish playable selections even in catalogues
+        # with no archive-side directional audit.
+        return [{"animation": animation, "facing": facing, "archive_status": "not_catalogued",
+                 "cold_start_status": "drawable", "drawable_cursors": None, "scene_roles": roles}
+                for (animation, facing), roles in sorted(selections.items())
+                if any(role.startswith("scene_costume_") for role in roles)]
     return [{"animation": row["animation"], "facing": row["facing"],
              "archive_status": row["status"], "cold_start_status": row.get("stateful", {}).get("status"),
              "drawable_cursors": row.get("stateful", {}).get("drawable_cursors"),
              "scene_roles": selections[row["animation"], row["facing"]]}
-            for row in asset["metadata"].get("sequences", [])]
+            for row in rows]
 
 
 def sound_rendition_inventory(asset, links, directory):
@@ -307,11 +315,20 @@ def main():
         if action == "pack":
             command.add_argument("manifest", type=Path, nargs="+")
             command.add_argument("--output", type=Path, required=True)
+            command.add_argument("--include-existing", action="store_true",
+                                 help="Carry existing verified catalogue media into the new package")
     args = parser.parse_args()
     try:
         catalogue = json.loads(args.catalogue.read_bytes())
         if args.action == "pack":
             manifests = [(json.loads(path.read_bytes()), path.parent) for path in args.manifest]
+            if args.include_existing:
+                inherited = [dict(ref, key=asset["key"]) for asset in catalogue["assets"]
+                             for ref in asset.get("media", [])]
+                manifests.insert(0, ({"schema": "scummbucket-media-input/1", "sources": catalogue["sources"],
+                                      "media": inherited}, args.catalogue.parent))
+                catalogue["assets"] = [{key: value for key, value in asset.items() if key != "media"}
+                                       for asset in catalogue["assets"]]
             result = pack_media_manifests(catalogue, manifests, args.output)
         elif args.action == "inventory":
             result = media_inventory(catalogue, args.catalogue.parent)

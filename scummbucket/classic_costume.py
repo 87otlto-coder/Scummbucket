@@ -27,25 +27,30 @@ class ClassicCostume:
     header = Struct("<HHhhhh")
 
     def __init__(self, chunk):
-        fmt = (chunk[9] & 127) if len(chunk) >= 10 else None
+        if len(chunk) >= 8 and chunk[4:6] == b"CO" and int.from_bytes(chunk[:4], "little") == len(chunk):
+            self.pointer_base = 0
+        elif len(chunk) >= 10 and chunk[:4] == b"COST" and int.from_bytes(chunk[4:8], "big") == len(chunk):
+            self.pointer_base = 2
+        else:
+            raise ValueError("expected a complete classic DOS costume chunk")
+        header = self.pointer_base + 6
+        fmt = chunk[header + 1] & 127
         colors = {0x58: 16, 0x59: 32}.get(fmt)
-        if (colors is None or len(chunk) < 44 + colors or
-                chunk[:4] != b"COST" or
-                int.from_bytes(chunk[4:8], "big") != len(chunk)):
-            raise ValueError("expected a complete v5 16/32-color COST")
+        if colors is None or len(chunk) < header + 36 + colors:
+            raise ValueError("expected a complete classic DOS 16/32-color costume")
         self.data = chunk
-        self.force_right = bool(chunk[9] & 128)
+        self.max_animation_slot = chunk[header]
+        self.force_right = bool(chunk[header + 1] & 128)
         self.colors = colors
-        self.palette = chunk[10:10 + colors]
-        self.table_start = 10 + colors
+        self.palette = chunk[header + 2:header + 2 + colors]
+        self.table_start = header + 2 + colors
         self.commands = self.pointer(self.table_start)
 
     def pointer(self, pos):
-        # V5 COST addresses are relative to byte two of the chunk.
         if pos + 2 > len(self.data):
             raise ValueError("truncated COST pointer")
-        address = 2 + int.from_bytes(self.data[pos:pos+2], "little")
-        if not 10 <= address < len(self.data):
+        address = self.pointer_base + int.from_bytes(self.data[pos:pos+2], "little")
+        if not self.pointer_base + 8 <= address < len(self.data):
             raise ValueError("invalid COST pointer")
         return address
 
@@ -53,7 +58,7 @@ class ClassicCostume:
         """Undo one tick of a cyclic v5 walk sequence sampled after drawing."""
         directions = {270: 0, 90: 1, 180: 2, 0: 3}
         animation = 4 * frame + directions[facing]
-        if frame != 2 or animation > self.data[8] or len(recorded) != 16:
+        if frame != 2 or animation > self.max_animation_slot or len(recorded) != 16:
             raise ValueError("unsupported walk animation")
         pos = self.pointer(self.table_start + 34 + 2 * animation)
 

@@ -11,6 +11,8 @@ from hashlib import sha256
 import json
 import os
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from zipfile import BadZipFile
 
 from .inspector import XOR_KEY, _read_pair, inspect, InspectionError
 from .linking import TYPE_TAGS
@@ -42,6 +44,43 @@ def _write_new_verified(path: Path, contents: bytes) -> str:
             except OSError as cleanup_exc:
                 raise OSError(f"Incomplete file cleanup failed ({cleanup_exc}); inspect {path}") from cleanup_exc
         raise
+
+
+def extract_v4_id(archive, destination, report):
+    kinds = {"DROO": "room", "DSCR": "script", "DSOU": "sound", "DCOS": "costume", "DCHR": "font"}
+    request = report["selection"]
+    kind, number = kinds[request["directory"]], request["resource_id"]
+    matches = [row for row in archive.entries if row["kind"] == kind and row["id"] == number]
+    report["sources"] = archive.sources
+    if len(matches) != 1 or matches[0]["status"] != "located":
+        detail = matches[0].get("reason", matches[0]["status"]) if matches else "missing"
+        report["diagnostics"].append(_diag("RESOURCE_LINK_UNRESOLVED", f"{kind} {number}: {detail}"))
+        return report
+    entry = matches[0]
+    start, length = entry["offset"], entry["size"]
+    representation = request["representation"]
+    data = archive.raw if representation == "stored" else archive.data
+    contents = data[entry["source"]][start:start + length]
+    filename = f"{kind}-{number:04}.{representation}.bin"
+    try:
+        if destination.exists() or destination.is_symlink():
+            raise FileExistsError(destination)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        with TemporaryDirectory(prefix=".v4-extract-", dir=destination.parent) as temporary:
+            staged = Path(temporary) / "resource"
+            staged.mkdir()
+            digest = _write_new_verified(staged / filename, contents)
+            report["items"].append(dict(entry, file=filename, sha256=digest,
+                                        decoded_chunk_sha256=entry["sha256"], status="success"))
+            report.update(status="success")
+            report["summary"]["success"] = 1
+            _write_new_verified(staged / "manifest.json", (json.dumps(report, indent=2) + "\n").encode())
+            staged.rename(destination)
+    except OSError as exc:
+        report.update(status="failed", items=[])
+        report["summary"].update(success=0, failed=1)
+        report["diagnostics"].append(_diag("EXTRACT_WRITE_FAILED", str(exc)))
+    return report
 
 
 def extract(input_path: str | Path, output_dir: str | Path, *, room_id: int | None = None,
@@ -85,6 +124,17 @@ def extract(input_path: str | Path, output_dir: str | Path, *, room_id: int | No
         errors.append(_diag("REPRESENTATION_UNSUPPORTED", "Expected 'decoded' or 'stored'"))
         report["summary"]["unsupported"] += 1
         return report
+
+    if by_id:
+        from .archive_v4 import V4Archive
+
+        try:
+            v4 = V4Archive.open(src_path)
+        except (BadZipFile, OSError, ValueError) as exc:
+            errors.append(_diag("EXTRACT_INSPECTION_FAILED", str(exc)))
+            return report
+        if v4 is not None:
+            return extract_v4_id(v4, dest, report)
 
     inventory = inspect(src_path)
     report["sources"] = inventory["sources"]

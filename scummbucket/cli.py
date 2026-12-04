@@ -86,7 +86,7 @@ def main(argv=None) -> int:
     by_id = sub.add_parser("extract-id", help="Export one verified resource by directory type and ID")
     by_id.add_argument("input", help="ZIP, folder or MONKEY2.000 input")
     by_id.add_argument("--directory", choices=("DROO", "DSCR", "DSOU", "DCOS", "DCHR"),
-                       required=True, help="SCUMM v5 index directory")
+                       required=True, help="Resource category using the established directory name")
     by_id.add_argument("--id", type=int, required=True, help="Resource ID within the chosen directory")
     by_id.add_argument("--output-dir", required=True, help="New output directory for chunk and manifest")
     by_id.add_argument("--representation", choices=("decoded", "stored"), default="decoded")
@@ -574,7 +574,9 @@ def main(argv=None) -> int:
                 print(f"{d['severity'].upper()} {d['code']}: {d['message']}", file=sys.stderr)
         return 0 if result["status"] == "success" else 2
 
-    report = inspect(args.input)
+    from .game_archive import inspect_game
+
+    report = inspect_game(args.input)
     if args.output:
         try:
             with open(args.output, "x", encoding="utf-8") as f:
@@ -587,7 +589,12 @@ def main(argv=None) -> int:
         print(json.dumps(report, indent=2))
     else:
         print(f"Inspection: {report['status']} ({args.input})")
-        if report["detected_game"]:
+        if report["detected_game"] and report["detected_game"]["id"] == "monkey":
+            print("Game: monkey; edition: dos-vga-floppy; SCUMM v4")
+            for label in ("counts", "statuses"):
+                print(label.capitalize() + ": " + ", ".join(
+                    f"{key}={value}" for key, value in report["resources"][label].items()))
+        elif report["detected_game"]:
             r = report["resources"]
             print(f"Game: {report['detected_game']['id']}; rooms: {r['room_count']}; "
                   f"cycles: {r['cycle_count']} in {r['rooms_with_cycles']} rooms; "

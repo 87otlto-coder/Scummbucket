@@ -15,7 +15,7 @@ def _limb_records(costume, animation, facing, *, allow_empty=False):
     if type(animation) is not int or animation < 0 or facing not in DIRECTION_SLOTS:
         raise ValueError("Invalid COST animation or direction")
     index = 4 * animation + DIRECTION_SLOTS[facing]
-    if index > costume.data[8]:
+    if index > costume.max_animation_slot:
         raise ValueError(f"COST animation {animation} is absent at facing {facing}")
     entry = costume.table_start + 34 + 2 * index
     if entry + 2 > len(costume.data):
@@ -75,7 +75,7 @@ class CostumePlayback:
             if selection is None or selection[1] == facing:
                 continue
             animation = selection[0]
-            if 4 * animation + DIRECTION_SLOTS[facing] <= self.costume.data[8]:
+            if 4 * animation + DIRECTION_SLOTS[facing] <= self.costume.max_animation_slot:
                 self._select_limbs(animation, facing, (limb,))
 
     def _select_limbs(self, animation, facing, selected):

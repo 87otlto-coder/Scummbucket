@@ -16,3 +16,6 @@ scummbucket = "scummbucket.cli:main"
 
 [tool.setuptools.packages.find]
 include = ["scummbucket*"]
+
+[tool.setuptools.package-data]
+scummbucket = ["curated_semantics.json"]

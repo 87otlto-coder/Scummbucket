@@ -13,6 +13,7 @@ import subprocess
 import sys
 import wave
 
+from .archive_v4 import V4Archive
 from .inspector import inspect_archive
 from .music import inventory, resources
 
@@ -25,7 +26,8 @@ MT32_ROMS = ("MT32_CONTROL.ROM", "MT32_PCM.ROM")
 
 
 def render(game, renderer, output, *, seconds, sound=0, room=0, save=None,
-           runtime_bin=None, hardware=None, rom_dir=None, trace_only=False, keep_raw=True):
+           runtime_bin=None, hardware=None, rom_dir=None, trace_only=False, keep_raw=True, source_archive=None,
+           allow_bounded_prefix=False):
     """Render one archive sound or the music state of a saved room."""
     if bool(sound) == bool(room) or (room and not save):
         raise ValueError("Select a sound ID or provide a room ID with a save")
@@ -40,14 +42,41 @@ def render(game, renderer, output, *, seconds, sound=0, room=0, save=None,
         save = Path(save).resolve()
         if not save.is_file():
             raise ValueError(f"Save does not exist: {save}")
-    if not (game / "MONKEY2.000").is_file() or not (game / "MONKEY2.001").is_file():
-        raise ValueError("Expected the MI2 DOS VGA MONKEY2 archive pair")
-    archive, data = inspect_archive(game)
-    if data is None:
-        raise ValueError(f"Game archive inspection failed: {archive['diagnostics']}")
-    if sound and not any(number == sound and end is not None
-                         for number, _, _, end, _ in resources(archive, "DSOU")):
-        raise ValueError(f"Sound {sound} is absent from the game archive")
+    v4 = V4Archive.open(game)
+    target = "monkey" if v4 is not None else "monkey2"
+    sounds = {}
+    rendition_recovery = None
+    if allow_bounded_prefix and (v4 is None or not sound or not hardware):
+        raise ValueError("Bounded prefix recovery requires one explicit MI1 sound and hardware")
+    if v4 is not None:
+        sounds = {row["id"]: row for row in v4.entries if row["kind"] == "sound" and row["status"] == "located"}
+        slots = sum(row["kind"] == "sound" for row in v4.entries)
+        archive = {"sources": v4.sources}
+        if source_archive is not None:
+            original = V4Archive.open(source_archive)
+            if original is None or original.raw != v4.raw:
+                raise ValueError("Loose game files differ from the supplied MI1 source archive")
+            archive["sources"] = original.sources
+        if sound and sound not in sounds:
+            raise ValueError(f"Sound {sound} is absent from the resolved v4 inventory")
+        if sound and hardware:
+            variants = v4.sound_renditions(sounds[sound], allow_bounded_prefix=allow_bounded_prefix)
+            selected = next((row for row in variants if row["hardware"] == hardware), None)
+            if selected is None:
+                raise ValueError(f"Sound {sound} has no {hardware} rendition")
+            rendition_recovery = selected.get("recovery")
+    else:
+        if source_archive is not None:
+            raise ValueError("A separate source archive is supported for MI1 rendering")
+        if not (game / "MONKEY2.000").is_file() or not (game / "MONKEY2.001").is_file():
+            raise ValueError("Expected a supported loose DOS game archive")
+        archive, data = inspect_archive(game)
+        if data is None:
+            raise ValueError(f"Game archive inspection failed: {archive['diagnostics']}")
+        if sound and not any(number == sound and end is not None
+                             for number, _, _, end, _ in resources(archive, "DSOU")):
+            raise ValueError(f"Sound {sound} is absent from the game archive")
+        slots = archive["index"]["DSOU"]["slots"]
 
     env = dict(os.environ, SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy")
     if runtime_bin:
@@ -74,19 +103,18 @@ def render(game, renderer, output, *, seconds, sound=0, room=0, save=None,
     saves = output / "saves"
     saves.mkdir()
     if save:
-        shutil.copyfile(save, saves / "monkey2.s01")
+        shutil.copyfile(save, saves / f"{target}.s01")
     frames = round(seconds * RATE)
-    slots = archive["index"]["DSOU"]["slots"]
     job = (struct.pack("<HHHHI", room, sound, slots, driver_code, frames) if hardware or trace_only else
            struct.pack("<HHHI", room, sound, slots, frames))
     if trace_only:
         job += struct.pack("<H", 1)
-    (output / "mi2-audio.render").write_bytes(job)
+    (output / ("mi1-audio.render" if v4 is not None else "mi2-audio.render")).write_bytes(job)
     config = output / "scummvm.ini"
     config.write_text(
         f"[scummvm]\nautosave_period=0\nsavepath={saves}\n"
-        "output_channels=2\nmusic_volume=255\nsfx_volume=0\n"
-        "[monkey2]\ngameid=monkey2\nengineid=scumm\nplatform=pc\nlanguage=en\n"
+        f"output_channels=2\nmusic_volume=255\nsfx_volume={255 if v4 is not None else 0}\n"
+        f"[{target}]\ngameid={target}\nengineid=scumm\nplatform=pc\nlanguage=en\n"
         f"path={game}\nopl_driver=db\n"
         + (f"native_mt32=true\nextrapath={rom_dir}\n" if driver == "mt32" else ""),
         encoding="utf-8",
@@ -99,7 +127,7 @@ def render(game, renderer, output, *, seconds, sound=0, room=0, save=None,
     ]
     if save:
         command.append("--save-slot=1")
-    command.append("monkey2")
+    command.append(target)
     log = output / "console.log"
     try:
         with log.open("xb") as stream:
@@ -144,6 +172,8 @@ def render(game, renderer, output, *, seconds, sound=0, room=0, save=None,
                   "signal_span_frames_from_stop_block": max(0, signal_end - stop["frame"]) if stop else None,
                   "archive_sources": archive["sources"], "renderer_sha256": sha256(renderer.read_bytes()).hexdigest(),
                   **boundaries}
+        if rendition_recovery is not None:
+            result["rendition_recovery"] = rendition_recovery
         (output / "manifest.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
         return result
     pcm = (output / "audio.s16le").read_bytes()
@@ -177,6 +207,8 @@ def render(game, renderer, output, *, seconds, sound=0, room=0, save=None,
         "renderer_sha256": sha256(renderer.read_bytes()).hexdigest(),
         "jump_events": [line for line in trace.splitlines() if "MI2A jump" in line],
     }
+    if rendition_recovery is not None:
+        result["rendition_recovery"] = rendition_recovery
     (output / "manifest.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     if not keep_raw:
         (output / "audio.s16le").unlink()
@@ -240,6 +272,9 @@ def main():
     parser.add_argument("--rom-dir", type=Path)
     parser.add_argument("--all-hardware", action="store_true")
     parser.add_argument("--trace-only", action="store_true", help="Record timing and signal bounds without audio files")
+    parser.add_argument("--source-archive", type=Path, help="Original MI1 archive for portable capture provenance")
+    parser.add_argument("--allow-bounded-prefix", action="store_true",
+                        help="Explicit MI1 recovery of complete leading hardware chunks in a malformed SO wrapper")
     args = parser.parse_args()
     try:
         params = vars(args)
@@ -250,6 +285,10 @@ def main():
             params.pop("save")
             params.pop("hardware")
             params.pop("trace_only")
+            if params.pop("allow_bounded_prefix"):
+                raise ValueError("Bounded prefix recovery requires one explicit MI1 hardware rendition")
+            if params.pop("source_archive") is not None:
+                raise ValueError("Select one MI1 hardware rendition per capture")
             result = render_hardware(**params)
         else:
             result = render(**params)

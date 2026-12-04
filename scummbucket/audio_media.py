@@ -64,6 +64,8 @@ def verified_capture(directory, sources, *, evidence_only=False):
         wav_hash = digest_file(wav)
     evidence = audit_capture(directory)
     evidence.update(renderer_sha256=renderer, console_sha256=digest_file(directory / "console.log"))
+    if "rendition_recovery" in manifest:
+        evidence["rendition_recovery"] = manifest["rendition_recovery"]
     if wav is not None:
         evidence["capture_context"] = "saved" if manifest.get("save_sha256") else "standalone"
         evidence["capture_kind"] = capture_kind(evidence)
@@ -85,6 +87,8 @@ def export_audio_manifest(catalogue, captures, output, *, evidence_only=False, a
         if len(matches) != 1 or not DIGEST.fullmatch(matches[0]["sha256"]):
             raise ValueError(f"Capture has no unique native rendition in {key}")
         checksum = matches[0]["sha256"]
+        if evidence.get("rendition_recovery") != matches[0].get("recovery"):
+            raise ValueError(f"Capture recovery provenance differs from {key}")
         if evidence.get("archive_rendition_sha256", checksum) != checksum:
             raise ValueError(f"Sound Blaster rendition checksum differs from {key}")
         driver = evidence["hardware"]

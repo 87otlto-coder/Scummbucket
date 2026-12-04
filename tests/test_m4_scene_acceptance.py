@@ -13,6 +13,7 @@ from scummbucket.cli import main
 from scummbucket.compiled_scene import load_scene
 from scummbucket.object_images import export_object_images
 from scummbucket.scene_compile import compile_scene
+from scummbucket.scene_media import package_scene
 from scummbucket.asset_catalogue import build_catalogue
 from scummbucket.asset_coverage import sweep
 from scummbucket.asset_media import pack_media, validate_media
@@ -29,14 +30,20 @@ COLORS = {1: (0, 190, 220), 5: (220, 38, 28), 6: (22, 70, 225),
           7: (18, 201, 51), 8: (221, 42, 160)}
 
 
-def acceptance_archive(path, *, long_cycle=False, font_chunk=b"", sound_chunk=b""):
+def acceptance_archive(path, *, long_cycle=False, font_chunk=b"", sound_chunk=b"", size=(8, 8)):
     palette = bytearray(768)
     for slot, color in COLORS.items():
         palette[slot * 3:slot * 3 + 3] = bytes(color)
-    bitmap = chunk("SMAP", struct.pack("<I", 12) + b"\x01" + bytes([5, 6] * 32))
-    mask = chunk("ZP01", struct.pack("<H", 10) + bytes([0x88, 0x04]))
+    width, height = size
+    strips = width // 8
+    pixels = b"\x01" + bytes([5, 6] * (height * 4))
+    bitmap = chunk("SMAP", b"".join(struct.pack("<I", 8 + 4 * strips + i * len(pixels))
+                                   for i in range(strips)) + pixels * strips)
+    column = bytes([0x88, 0x04]) * (height // 8)
+    mask = chunk("ZP01", b"".join(struct.pack("<H", 8 + 2 * strips + i * len(column))
+                                  for i in range(strips)) + column * strips)
     cycling = chunk("CYCL", bytes([1, 0, 0]) + struct.pack(">HHBB", 4096, 0, 5, 6) + b"\0")
-    room = chunk("ROOM", chunk("RMHD", struct.pack("<HHH", 8, 8, 1)) + cycling
+    room = chunk("ROOM", chunk("RMHD", struct.pack("<HHH", width, height, 1)) + cycling
                  + chunk("CLUT", palette) + chunk("TRNS", b"\x05")
                  + chunk("RMIM", chunk("IM00", bitmap + mask)) + synth_obim()
                  + chunk("OBCD", chunk("CDHD", struct.pack("<H", 99) + bytes(11))))
@@ -149,6 +156,35 @@ def acceptance_recipe():
 
 @unittest.skipIf(Image is None, "Pillow is required")
 class HeldOutSceneAcceptance(unittest.TestCase):
+    def test_full_panorama_exports_playable_scene(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            archive = root / "synthetic.zip"
+            acceptance_archive(archive, size=(784, 144))
+            recipe = acceptance_recipe()
+            recipe.update(camera=[0, 0], size=[784, 144])
+            recipe["actors"][1]["states"][0]["position"] = [780, 3]
+            catalogue = build_catalogue(sweep(archive))
+            manifest = compile_scene(archive, recipe, root / "compiled")
+            bundled = package_scene(manifest, catalogue, root / "bundle")
+            archive.unlink()
+            scene = load_scene(root / "bundle" / bundled["package"])
+            self.assertEqual(scene.size, (784, 144))
+            self.assertEqual(scene.frame_at(0).getpixel((700, 100)), (*COLORS[5], 255))
+            self.assertEqual(scene.frame_at(50).getpixel((700, 100)), (*COLORS[6], 255))
+            draws = dict((name, sprite) for name, sprite, _, _ in scene.drawables_at(50))
+            self.assertEqual(set(draws), {"one", "two", "prop"})
+            self.assertIsNotNone(draws["one"].getchannel("A").getbbox())
+            frames = root / "frames"
+            self.assertEqual(scene.export_png(frames, 20), 2)
+            with Image.open(frames / "frame-000001.png") as still:
+                self.assertEqual(still.tobytes(), scene.frame_at(50).tobytes())
+            gif = root / "preview.gif"
+            self.assertEqual(main(["scene", "gif", str(manifest), "--output", str(gif),
+                                   "--fps", "20", "--loop"]), 0)
+            with Image.open(gif) as preview:
+                self.assertEqual((preview.size, preview.n_frames), ((784, 144), 2))
+
     def test_long_cycle_samples_and_transitions_match_short_replay(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

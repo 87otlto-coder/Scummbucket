@@ -58,3 +58,28 @@ emitted 81 room backgrounds and 63 masks. Rooms 88 and 94 declare zero
 height. The room catalogue can be mounted alongside the existing MI2
 catalogue. Inventory and room delivery return an incomplete status
 while preserving the usable outputs and diagnostics.
+
+## Shared graphics, animation and composition checkpoint
+
+The shared bitmap model exports four MI1 font atlases and maps plus 400
+glyph PNGs. The same exporter produced the existing eight MI2 font
+atlases and 736 glyph PNGs in a separate check. The MI1 delivery includes
+606 object images and 593 object masks. Five object masks could not be
+decoded. Their color layers are usable and their mask errors are recorded.
+
+The native v4 costume header uses a different pointer base. Both formats
+now feed the same limb cursor player and portable scene loader. The first
+batch exported 1,887 playable directions, reported 2,463 empty slots and
+recorded 317 failed selections. The previews use the explicitly selected
+Room 7 palette. The cavern scene uses the Room 65 palette with authored
+update timing, placement and scale.
+
+```powershell
+$root = 'F:\Dev\SCUMMBUCKET'
+$archive = 'D:\old\monkey.zip'
+$out = "$root\FIXTURE\OUTPUT"
+python -B -m scummbucket.costume_batch $archive --output-dir "$out\M5-MI1-costumes" --palette-room 7
+$costumes = (Get-ChildItem "$out\M5-MI1-costumes" -Filter 'costume-media-*.json').FullName
+python -B -m scummbucket.room_delivery $archive "$out\M5-MI1-library-sound-index" --fonts --objects --costume-media $costumes --sounds
+python -B -m scummbucket.scene_delivery $archive recipes/m5-mi1-cavern.json "$out\M5-MI1-library-sound-index\catalogue.json" "$out\M5-MI1-cavern-reproduction"
+```

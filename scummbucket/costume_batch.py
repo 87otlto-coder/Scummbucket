@@ -9,11 +9,13 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 from .asset_batch import json_bytes, snapshot
 from .asset_media import confined_path, publish_file
+from .archive_v4 import V4Archive
+from .classic_costume import ClassicCostume
 from .compiled_scene import load_scene_spec
 from .costume_playback import CostumePlayback, DIRECTION_SLOTS
 from .inspector import chunks
 from .object_images import MAX_PIXELS, encode_png
-from .scene_compile import linked_costumes, read_archive, read_costume
+from .scene_compile import linked_costumes, read_archive
 
 
 def preview_canvas(costume, facing, tracks):
@@ -87,6 +89,7 @@ def costume_package(costume, raw, source, palette, provenance_source, animation,
                 "costume_id": source["id"], "source_offset": source["source_offset"],
                 "source_length": source["byte_length"], "sha256": reference("costume.cost")["sha256"],
                 "animation": animation, "facing": facing, "palette_room": provenance_source["room_id"],
+                **({"archive_member": source["source"]} if "source" in source else {}),
                 "initialization": initialization,
                 "intro_ticks": max(repeat for _, _, repeat in tracks),
                 "period_ticks": lcm(*(len(draw) - repeat for _, draw, repeat in tracks)),
@@ -107,21 +110,27 @@ def export_costumes(archive, output, *, palette_room, tick_ms=100, preview_ms=60
                     costume_ids=(), initializers=()):
     if type(tick_ms) is not int or tick_ms < 1 or not 1 <= preview_ms <= 600_000:
         raise ValueError("Use a positive tick and a preview of at most 600000 ms")
-    report, data = read_archive(archive)
-    links = linked_costumes(report)
+    v4 = V4Archive.open(archive)
+    if v4 is not None:
+        links = {row["id"]: dict(row, source_offset=row["offset"], byte_length=row["size"])
+                 for row in v4.entries if row["kind"] == "costume" and row["status"] == "located"}
+        room, = [row for row in v4.entries if row["kind"] == "room" and row["id"] == palette_room]
+        palette = v4.background(palette_room)["initial_palette"]
+        provenance_source = {"archive": v4.sources, "room_id": palette_room, "room_sha256": room["sha256"]}
+    else:
+        report, data = read_archive(archive)
+        links = linked_costumes(report)
+        rooms = report["scene_inventory"]["rooms"]
+        room, = [row for row in rooms if row["room_id"] == palette_room]
+        offset, length = room["room_offset"], room["room_size"]
+        clut, = [child for child in chunks(data, offset + 8, offset + length, str(archive))
+                 if child.tag == "CLUT" and child.length == 776]
+        palette = data[clut.offset + 8:clut.end]
+        provenance_source = {"archive": report["sources"], "room_id": palette_room,
+                             "room_sha256": sha256(data[offset:offset + length]).hexdigest()}
     selected = sorted(set(costume_ids) or links.keys())
     if set(selected) - links.keys():
         raise ValueError("One or more costume IDs have no linked COST resource")
-    rooms = report["scene_inventory"]["rooms"]
-    room, = [row for row in rooms if row["room_id"] == palette_room]
-    offset, length = room["room_offset"], room["room_size"]
-    clut, = [child for child in chunks(data, offset + 8, offset + length, str(archive))
-             if child.tag == "CLUT" and child.length == 776]
-    palette = data[clut.offset + 8:clut.end]
-    provenance_source = {
-        "archive": report["sources"], "room_id": palette_room,
-        "room_sha256": sha256(data[offset:offset + length]).hexdigest(),
-    }
     overrides = {}
     for row in initializers:
         key = row["costume"], row["animation"], row["facing"]
@@ -139,13 +148,14 @@ def export_costumes(archive, output, *, palette_room, tick_ms=100, preview_ms=60
     for costume_id in selected:
         source = links[costume_id]
         start = source["source_offset"]
-        raw = data[start:start + source["byte_length"]]
+        source_data = v4.data[source["source"]] if v4 is not None else data
+        raw = source_data[start:start + source["byte_length"]]
         try:
-            costume = read_costume(data, source)
+            costume = ClassicCostume(raw)
         except ValueError as exc:
             rows.append({"costume": costume_id, "status": "failed", "reason": str(exc)})
             continue
-        for slot in range(costume.data[8] + 1):
+        for slot in range(costume.max_animation_slot + 1):
             animation, facing = slot // 4, tuple(DIRECTION_SLOTS)[slot % 4]
             init = overrides.pop((costume_id, animation, facing), [])
             row = {"costume": costume_id, "animation": animation, "facing": facing}
@@ -172,7 +182,7 @@ def export_costumes(archive, output, *, palette_room, tick_ms=100, preview_ms=60
     for costume_id, animation, facing in sorted(overrides):
         rows.append(dict(costume=costume_id, animation=animation, facing=facing,
                          status="failed", reason="Initializer targets an unavailable direction"))
-    manifest = {"schema": "scummbucket-media-input/1", "sources": report["sources"], "media": media}
+    manifest = {"schema": "scummbucket-media-input/1", "sources": provenance_source["archive"], "media": media}
     manifest_path = snapshot(output, "costume-media", manifest)
     result = {"schema": "scummbucket-costume-batch/1", "palette_room": palette_room, "tick_ms": tick_ms,
               "preview_ms": preview_ms, "media_manifest": manifest_path.name, "selections": rows}

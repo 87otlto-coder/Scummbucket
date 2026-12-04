@@ -1,11 +1,12 @@
 """Browse independently installed, edition-scoped asset catalogues."""
 
+from copy import deepcopy
 from dataclasses import dataclass
 import json
 from pathlib import Path
 
 from .asset_catalogue import query_catalogue, validate_catalogue
-from .asset_media import DIGEST, confined_path, digest_file, validate_media
+from .asset_media import DIGEST, confined_path, digest_file, publish_file, validate_media
 
 
 @dataclass(frozen=True)
@@ -47,11 +48,35 @@ class AssetLibrary:
         return tuple(sorted(self._catalogues))
 
     def query(self, game, edition, *, kind=None, room=None, key=None):
-        from copy import deepcopy
-
         document = self._catalogues[game, edition].document
         return [(AssetId(game, edition, asset["key"]), deepcopy(asset))
                 for asset in query_catalogue(document, kind=kind, room=room, key=key)]
+
+    def capabilities(self, asset_id):
+        """Discover available operations from metadata and packaged media."""
+        matches = self.query(asset_id.game, asset_id.edition, key=asset_id.key)
+        if not matches:
+            raise KeyError(asset_id)
+        _, record = matches[0]
+        media = record.get("media", [])
+        metadata = record["metadata"]
+        previews = [ref["role"] for ref in media if Path(ref["path"]).suffix in {".png", ".gif"}]
+        scenes = [ref["role"] for ref in media if
+                  ref["role"].startswith("scene_") and Path(ref["path"]).suffix == ".zip"]
+        wavs = [ref["role"] for ref in media if Path(ref["path"]).suffix == ".wav"]
+        return {
+            "preview_roles": previews, "scene_roles": scenes, "audio_roles": wavs,
+            "export_roles": [ref["role"] for ref in media],
+            "native_renditions": deepcopy(metadata.get("renditions", [])),
+            "palette_cycles": deepcopy(metadata.get("palette_cycles", [])),
+            "depth_masks": [ref["role"] for ref in media if ref["role"].startswith("zp")],
+        }
+
+    def export_media(self, asset_id, role, output):
+        """Export existing media under a new filename with hash verification."""
+        source = self.media_path(asset_id, role)
+        with source.open("rb") as stream:
+            return publish_file(Path(output), stream, digest_file(source))
 
     def media_path(self, asset_id, role):
         """Resolve and hash-check one media reference without scanning archives."""

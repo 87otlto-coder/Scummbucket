@@ -307,11 +307,20 @@ def main():
         if action == "pack":
             command.add_argument("manifest", type=Path, nargs="+")
             command.add_argument("--output", type=Path, required=True)
+            command.add_argument("--include-existing", action="store_true",
+                                 help="Carry existing verified catalogue media into the new package")
     args = parser.parse_args()
     try:
         catalogue = json.loads(args.catalogue.read_bytes())
         if args.action == "pack":
             manifests = [(json.loads(path.read_bytes()), path.parent) for path in args.manifest]
+            if args.include_existing:
+                inherited = [dict(ref, key=asset["key"]) for asset in catalogue["assets"]
+                             for ref in asset.get("media", [])]
+                manifests.insert(0, ({"schema": "scummbucket-media-input/1", "sources": catalogue["sources"],
+                                      "media": inherited}, args.catalogue.parent))
+                catalogue["assets"] = [{key: value for key, value in asset.items() if key != "media"}
+                                       for asset in catalogue["assets"]]
             result = pack_media_manifests(catalogue, manifests, args.output)
         elif args.action == "inventory":
             result = media_inventory(catalogue, args.catalogue.parent)

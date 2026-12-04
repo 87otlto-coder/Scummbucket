@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from .archive_v4 import V4Archive
 from .classic_costume import ClassicCostume
 from .compiled_scene import integer, load_scene, pair
 from .costume_playback import CostumePlayback, direct_poses, pose_png, scaled_pose
@@ -90,6 +91,31 @@ def palette_timeline(room, initial, timing, duration, *, initial_counters=None):
     return times, frames, diagnostics
 
 
+def v4_palette_timeline(records, initial, timing, duration):
+    if not records:
+        raise ValueError("Room has no v4 palette cycle records")
+    counters = {row["id"]: row["start"] for row in records}
+    palette = bytearray(initial)
+    previous = bytes(initial)
+    times, frames = [], bytearray()
+    for time, simultaneous in groupby(palette_updates(timing, duration), key=lambda row: row[0]):
+        for _, update in simultaneous:
+            if update.get("counter_delta") != 1:
+                raise ValueError("V4 palette updates advance one cycle step")
+            for record in records:
+                start, end, number = record["start"], record["end"], record["id"]
+                target = start + (counters[number] - start + 1) % (end - start + 1)
+                counters[number] = target
+                for index in range(start, end + 1):
+                    source = start + (target - index) % (end - start + 1)
+                    palette[index * 3:index * 3 + 3] = initial[source * 3:source * 3 + 3]
+        if palette != previous:
+            times.append(time)
+            frames.extend(palette)
+            previous = bytes(palette)
+    return times, frames, []
+
+
 def read_archive(archive):
     report, data = inspect_archive(archive)
     if data is None or report["status"] != "success":
@@ -132,7 +158,7 @@ def inspect_costume(archive, resource_id):
     source = costumes[resource_id]
     costume = read_costume(data, source)
     sequences = []
-    for index in range(costume.data[8] + 1):
+    for index in range(costume.max_animation_slot + 1):
         animation = index // 4
         facing = (270, 90, 180, 0)[index % 4]
         row = {"animation": animation, "facing": facing}
@@ -166,20 +192,35 @@ def compile_scene(archive, recipe, output):
     if extra:
         raise ValueError(f"Unsupported recipe fields: {', '.join(sorted(extra))}")
 
-    report, data = read_archive(archive)
     room_id = recipe["room"]
-    rooms = [r for r in report["scene_inventory"]["rooms"] if r["room_id"] == room_id]
-    if len(rooms) != 1:
-        raise ValueError(f"No unique archive room {room_id}")
-    room = rooms[0]
-    offset, size = room["room_offset"], room["room_size"]
-    bg = decode_room_background_indexed(data, room_offset=offset, room_length=size)
-    room_chunks = chunks(data, offset + 8, offset + size, str(archive))
+    v4 = V4Archive.open(archive)
+    if v4 is not None:
+        key, offset, _ = v4.rooms[room_id]
+        bg = v4.background(room_id)
+        room, = [r for r in v4.entries if r["kind"] == "room" and r["id"] == room_id]
+        provenance = {"archive": v4.sources, "room_id": room_id, "room_sha256": room["sha256"],
+                      "background_offsets": {"archive_member": key, "room_offset": offset},
+                      "background_diagnostics": []}
+        costumes = {r["id"]: dict(r, source_offset=r["offset"], byte_length=r["size"])
+                    for r in v4.entries if r["kind"] == "costume" and r["status"] == "located"}
+    else:
+        report, data = read_archive(archive)
+        rooms = [r for r in report["scene_inventory"]["rooms"] if r["room_id"] == room_id]
+        if len(rooms) != 1:
+            raise ValueError(f"No unique archive room {room_id}")
+        room = rooms[0]
+        offset, size = room["room_offset"], room["room_size"]
+        bg = decode_room_background_indexed(data, room_offset=offset, room_length=size)
+        room_chunks = chunks(data, offset + 8, offset + size, str(archive))
+        im00 = bg["source"]["im00_offset"]
+        im00_length = int.from_bytes(data[im00 + 4:im00 + 8], "big")
+        plane_chunks = {p.tag: p for p in chunks(data, im00 + 8, im00 + im00_length,
+                                                str(archive)) if p.tag.startswith("ZP")}
+        provenance = {"archive": report["sources"], "room_id": room_id,
+                      "room_sha256": sha256(data[offset:offset + size]).hexdigest(),
+                      "background_offsets": bg["source"], "background_diagnostics": bg["diagnostics"]}
+        costumes = linked_costumes(report)
     width, height = bg["width"], bg["height"]
-    im00 = bg["source"]["im00_offset"]
-    im00_length = int.from_bytes(data[im00 + 4:im00 + 8], "big")
-    plane_chunks = {p.tag: p for p in chunks(data, im00 + 8, im00 + im00_length,
-                                            str(archive)) if p.tag.startswith("ZP")}
 
     with TemporaryDirectory(prefix=".scene-", dir=output.parent) as temp:
         package = Path(temp) / "package"
@@ -203,39 +244,52 @@ def compile_scene(archive, recipe, output):
                 ref = write(f"{filename}.idx", indices + alpha)
                 return dict(ref, encoding="indexed8-alpha", size=list(pixels.size), palette="room")
 
+        background = bg["indexed_pixels"]
+        encoding = "indexed8"
+        if "alpha" in bg and 0 in bg["alpha"]:
+            background += bg["alpha"]
+            encoding = "indexed8-alpha"
         spec = {
             "version": 2 if animated_palette else 1, "duration_ms": recipe["duration_ms"],
-            "background": dict(write("room.idx", bg["indexed_pixels"]),
-                               encoding="indexed8", size=[width, height], palette="room"),
+            "background": dict(write("room.idx", background),
+                               encoding=encoding, size=[width, height], palette="room"),
             "palettes": {"room": write("room.rgb", bg["initial_palette"])},
             "sequences": {}, "entities": [], "occlusion_masks": {},
-            "source": {"archive": report["sources"], "room_id": room_id,
-                       "room_sha256": sha256(data[offset:offset + size]).hexdigest(),
-                       "background_offsets": bg["source"],
-                       "background_diagnostics": bg["diagnostics"]},
+            "source": provenance,
         }
         if animated_palette:
-            times, frames, diagnostics = palette_timeline(
-                room, bg["initial_palette"], recipe["palette_cycle"], recipe["duration_ms"])
+            timing, duration = recipe["palette_cycle"], recipe["duration_ms"]
+            if v4 is not None:
+                records = bg["cycles"]
+                times, frames, diagnostics = v4_palette_timeline(records, bg["initial_palette"], timing, duration)
+            else:
+                records = room["palette_cycles"]
+                times, frames, diagnostics = palette_timeline(room, bg["initial_palette"], timing, duration)
             spec["palette_timeline"] = dict(write("room-cycle.rgb", frames), palette="room", times_ms=times)
-            spec["source"]["palette_cycle"] = dict(recipe["palette_cycle"], records=room["palette_cycles"],
-                                                     diagnostics=diagnostics)
+            spec["source"]["palette_cycle"] = dict(timing, records=records, diagnostics=diagnostics)
         for field in ("camera", "size"):
             if field in recipe:
                 spec[field] = recipe[field]
         for name in recipe.get("room_masks", []):
-            if name not in plane_chunks:
-                raise ValueError(f"Room {room_id} has no background mask {name}")
-            plane = plane_chunks[name]
-            pixels = _decode_zplane(data, plane, width=width, height=height)
+            if v4 is not None:
+                if name.lower() not in bg["masks"]:
+                    raise ValueError(f"Room {room_id} has no background mask {name}")
+                pixels = bg["masks"][name.lower()]
+                mask_source = {}
+            else:
+                if name not in plane_chunks:
+                    raise ValueError(f"Room {room_id} has no background mask {name}")
+                plane = plane_chunks[name]
+                pixels = _decode_zplane(data, plane, width=width, height=height)
+                mask_source = {"source_offset": plane.offset}
             packed = bytes(sum((pixels[i + bit] != 0) << (7 - bit) for bit in range(8))
                            for i in range(0, len(pixels), 8))
             spec["occlusion_masks"][name] = dict(
                 write(f"mask-{len(spec['occlusion_masks'])}.bin", packed), encoding="packed-msb",
-                source_offset=plane.offset)
+                **mask_source)
 
         objects = recipe.get("objects", [])
-        if objects:
+        if objects and v4 is None:
             trans = [p for p in room_chunks if p.tag == "TRNS" and p.length >= 9]
             if len(trans) != 1:
                 raise ValueError(f"Room {room_id} needs one TRNS chunk for object decoding")
@@ -243,14 +297,15 @@ def compile_scene(archive, recipe, output):
         for obj in objects:
             object_id = obj["object"]
             source_room_id = integer(obj.get("source_room", room_id), "Object source room", 1)
-            source_rooms = [candidate for candidate in report["scene_inventory"]["rooms"]
-                            if candidate["room_id"] == source_room_id]
-            if len(source_rooms) != 1:
-                raise ValueError(f"No unique archive room {source_room_id} for object {object_id}")
-            images = [o["image"]["source_offset"] for o in source_rooms[0]["objects"]
-                      if o["object_id"] == object_id and o["image"] is not None]
-            if len(images) != 1:
-                raise ValueError(f"Room {source_room_id} has no unique OBIM for object {object_id}")
+            if v4 is None:
+                source_rooms = [candidate for candidate in report["scene_inventory"]["rooms"]
+                                if candidate["room_id"] == source_room_id]
+                if len(source_rooms) != 1:
+                    raise ValueError(f"No unique archive room {source_room_id} for object {object_id}")
+                images = [o["image"]["source_offset"] for o in source_rooms[0]["objects"]
+                          if o["object_id"] == object_id and o["image"] is not None]
+                if len(images) != 1:
+                    raise ValueError(f"Room {source_room_id} has no unique OBIM for object {object_id}")
             states = []
             for state in obj["states"]:
                 tag = state["image"]
@@ -258,9 +313,15 @@ def compile_scene(archive, recipe, output):
                 if source_room_id != room_id:
                     key = f"room-{source_room_id}-{key}"
                 if key not in spec["sequences"]:
-                    meta, png, _ = decode_object_state(
-                        data, obim_offset=images[0], state_tag=tag, palette=paint_palette,
-                        transparent_color=transparent, include_masks=False)
+                    if v4 is not None:
+                        decoded = v4.object_image(source_room_id, object_id, paint_palette)
+                        if tag != "IM01" or decoded is None:
+                            raise ValueError(f"No image {tag} for v4 object {object_id}")
+                        meta, png, _ = decoded
+                    else:
+                        meta, png, _ = decode_object_state(
+                            data, obim_offset=images[0], state_tag=tag, palette=paint_palette,
+                            transparent_color=transparent, include_masks=False)
                     ref = write_sprite(f"state-{len(spec['sequences'])}", png)
                     if source_room_id != room_id:
                         meta["source_room"] = source_room_id
@@ -270,7 +331,6 @@ def compile_scene(archive, recipe, output):
                                "sequence": key})
             spec["entities"].append({"id": obj["id"], "states": states})
 
-        costumes = linked_costumes(report)
         costume_assets = {}
         for actor_number, actor in enumerate(recipe.get("actors", [])):
             resource_id = integer(actor["costume"], "costume ID")
@@ -278,8 +338,9 @@ def compile_scene(archive, recipe, output):
                 raise ValueError(f"No linked COST resource {resource_id}")
             source = costumes[resource_id]
             start, length = source["source_offset"], source["byte_length"]
-            raw = data[start:start + length]
-            costume = read_costume(data, source)
+            source_data = v4.data[source["source"]] if v4 is not None else data
+            raw = source_data[start:start + length]
+            costume = ClassicCostume(raw)
             default_palette = costume.palette
             costume.palette = actor_palette(costume, actor.get("palette_overrides", {}))
             states = []

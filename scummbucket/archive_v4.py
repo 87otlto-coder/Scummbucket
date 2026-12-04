@@ -7,8 +7,9 @@ import re
 import struct
 from zipfile import ZipFile, is_zipfile
 
+from .font_decode import decode_v4_font
 from .inspector import Chunk, XOR_KEY
-from .object_images import decode_mask_strip, decode_strip
+from .object_images import ImageDecodeError, decode_mask_strip, decode_strip, encode_png
 
 INDEX_MD5 = "15e03ffbfeddb9c2aebc13dcb2a4a8f4"
 MEMBER = re.compile(r"(?:000|90[0-4])\.LFL|DISK\d{2}\.LEC", re.I)
@@ -154,7 +155,7 @@ class V4Archive:
                         key, base, bound = self.rooms[location]
                         disk = self.data[key]
                         child = chunk_at(disk, base + relative, bound)
-                    if child.tag != expected:
+                    if child.tag != expected and (kind, child.tag) != ("sound", "RO"):
                         raise ValueError(f"Expected {expected}, found {child.tag}")
                     self._record(entry, key, child.offset, child.length, child.tag)
                 except (KeyError, ValueError) as exc:
@@ -190,6 +191,31 @@ class V4Archive:
                 "counts": dict(Counter(e["kind"] for e in self.entries if e["status"] == "located")),
                 "statuses": dict(Counter(e["status"] for e in self.entries)), "entries": self.entries}
 
+    def sound_renditions(self, entry):
+        data = self.data[entry["source"]]
+        start, end = entry["offset"], entry["offset"] + entry["size"]
+        kinds = {"RO": ("mt32", "ROL "), "AD": ("adlib", "ADL "), "WA": ("pcspk", "SPK ")}
+        results = []
+
+        def visit(chunk, depth):
+            if depth > 8:
+                raise ValueError("Sound wrapping exceeds supported depth")
+            if chunk.tag == "SO":
+                for child in chunks(data, chunk.offset + 6, chunk.end):
+                    visit(child, depth + 1)
+            elif chunk.tag in kinds:
+                hardware, tag = kinds[chunk.tag]
+                results.append(dict(hardware=hardware, tag=tag, source_tag=chunk.tag, offset=chunk.offset,
+                                    size=chunk.length, sha256=sha256(data[chunk.offset:chunk.end]).hexdigest()))
+        visit(chunk_at(data, start, end), 0)
+        return results
+
+    def fonts(self):
+        return [entry for entry in self.entries if entry["kind"] == "font" and entry["status"] == "located"]
+
+    def font(self, entry):
+        return decode_v4_font(self.data[entry["source"]])
+
     def background(self, room):
         key = self.rooms[room][0]
         data = self.data[key]
@@ -201,30 +227,70 @@ class V4Archive:
         header = payload("HD")
         width, height = struct.unpack_from("<HH", header)
         palette = payload("PA")
-        if not 0 < width <= 2048 or width % 8 or not 0 < height <= 1024:
-            raise ValueError(f"Unsupported room geometry {width}x{height}")
         if len(palette) != 770 or palette[:2] != b"\x00\x03":
             raise ValueError("Expected 256 RGB colors in PA")
-        bitmap = payload("BM")
-        size = int.from_bytes(bitmap[:4], "little")
-        table_end = 4 + width // 8 * 4
-        if not table_end <= size <= len(bitmap):
-            raise ValueError("Invalid BM strip table")
-        offsets = struct.unpack_from(f"<{width // 8}I", bitmap, 4)
-        if not all(table_end <= a < b <= size for a, b in zip(offsets, (*offsets[1:], size))):
-            raise ValueError("Invalid BM strip offsets")
-        indexed, alpha = bytearray(width * height), bytearray(b"\xff" * (width * height))
-        for column, (start, end) in enumerate(zip(offsets, (*offsets[1:], size))):
-            pixels, transparent, _ = decode_strip(bitmap[start], bitmap[start + 1:end], height)
-            for row in range(height):
-                target = row * width + column * 8
-                segment = pixels[row * 8:row * 8 + 8]
-                indexed[target:target + 8] = segment
-                if transparent:
-                    alpha[target:target + 8] = bytes(0 if value == 255 else 255 for value in segment)
-        return dict(width=width, height=height, indexed_pixels=bytes(indexed),
-                    initial_palette=palette[2:], alpha=bytes(alpha),
-                    masks=decode_masks(bitmap[size:], width, height))
+        decoded = decode_bitmap(payload("BM"), width, height)
+        cycles = payload("CC")
+        if len(cycles) != 64:
+            raise ValueError("Expected 16 v4 palette-cycle slots")
+        records = [
+            dict(id=number, delay=delay, start=start, end=end)
+            for number, (delay, start, end) in enumerate(struct.iter_unpack(">HBB", cycles), 1)
+            if delay not in (0, 0x0aaa) and 0 < start < end
+        ]
+        return dict(decoded, initial_palette=palette[2:], cycles=records)
+
+    def objects(self, room):
+        return [entry["id"] for entry in self.entries
+                if entry["kind"] == "object_image" and entry["room"] == room]
+
+    def object_image(self, room, number, palette):
+        rows = [entry for entry in self.entries if entry.get("room") == room and entry["id"] == number]
+        [image] = [entry for entry in rows if entry["kind"] == "object_image"]
+        [code] = [entry for entry in rows if entry["kind"] == "object_code"]
+        if image["size"] == 8:
+            return None
+        header = self.data[code["source"]][code["offset"]:code["offset"] + code["size"]]
+        if len(header) < 18:
+            raise ValueError("Truncated OC placement header")
+        width, height = header[11] * 8, header[17] & 0xf8
+        bitmap = self.data[image["source"]][image["offset"] + 8:image["offset"] + image["size"]]
+        decoded = decode_bitmap(bitmap, width, height, tolerate_mask_error=True)
+        indexed, alpha = decoded["indexed_pixels"], decoded["alpha"]
+        rgba = b"".join(palette[3 * pixel:3 * pixel + 3] + bytes([opacity])
+                        for pixel, opacity in zip(indexed, alpha))
+        meta = dict(image, position=[header[9] * 8, (header[10] & 0x7f) * 8], size=[width, height])
+        meta["mask_error"] = decoded.get("mask_error")
+        return meta, encode_png(width, height, rgba, rgba=True), decoded["masks"]
+
+
+def decode_bitmap(bitmap, width, height, *, tolerate_mask_error=False):
+    if not 0 < width <= 2048 or width % 8 or not 0 < height <= 1024:
+        raise ValueError(f"Unsupported image geometry {width}x{height}")
+    size = int.from_bytes(bitmap[:4], "little")
+    table_end = 4 + width // 8 * 4
+    if not table_end <= size <= len(bitmap):
+        raise ValueError("Invalid bitmap strip table")
+    offsets = struct.unpack_from(f"<{width // 8}I", bitmap, 4)
+    if not all(table_end <= a < b <= size for a, b in zip(offsets, (*offsets[1:], size))):
+        raise ValueError("Invalid bitmap strip offsets")
+    indexed, alpha = bytearray(width * height), bytearray(b"\xff" * (width * height))
+    for column, (start, end) in enumerate(zip(offsets, (*offsets[1:], size))):
+        pixels, transparent, _ = decode_strip(bitmap[start], bitmap[start + 1:end], height)
+        for row in range(height):
+            target = row * width + column * 8
+            segment = pixels[row * 8:row * 8 + 8]
+            indexed[target:target + 8] = segment
+            if transparent:
+                alpha[target:target + 8] = bytes(0 if value == 255 else 255 for value in segment)
+    result = dict(width=width, height=height, indexed_pixels=bytes(indexed), alpha=bytes(alpha))
+    try:
+        result["masks"] = decode_masks(bitmap[size:], width, height)
+    except (ImageDecodeError, ValueError) as exc:
+        if not tolerate_mask_error:
+            raise
+        result.update(masks={}, mask_error=str(exc))
+    return result
 
 
 def decode_masks(tail, width, height):

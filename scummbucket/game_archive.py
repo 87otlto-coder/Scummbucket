@@ -1,10 +1,12 @@
 """Shared entry points for archive discovery and room background extraction."""
 
 from dataclasses import dataclass
+from hashlib import sha256
 from pathlib import Path
 from zipfile import BadZipFile
 
 from .archive_v4 import V4Archive
+from .font_decode import decode_font
 from .inspector import chunks, inspect_archive
 from .object_images import _decode_zplane
 from .palette_probe import decode_room_background_indexed
@@ -24,6 +26,18 @@ class V5Archive:
     @property
     def rooms(self):
         return {row["id"]: row for row in self.report["resources"].get("rooms", [])}
+
+    def fonts(self):
+        rows = []
+        for entry in self.report["directory_links"].get("entries", []):
+            if entry["directory"] == "DCHR" and entry["status"] == "linked":
+                offset, size = entry["source_offset"], entry["byte_length"]
+                rows.append(dict(entry, offset=offset, size=size,
+                                 sha256=sha256(self.data[offset:offset + size]).hexdigest()))
+        return rows
+
+    def font(self, entry):
+        return decode_font(self.data[entry["offset"]:entry["offset"] + entry["size"]])
 
     def background(self, room):
         record = self.rooms[room]

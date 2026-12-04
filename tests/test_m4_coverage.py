@@ -19,6 +19,10 @@ class M4CoverageTests(unittest.TestCase):
             table_start = 10
             commands = 80
 
+            @property
+            def max_animation_slot(self):
+                return self.data[8]
+
             def __init__(self):
                 self.data = bytearray(182)
                 self.data[44] = 50
@@ -58,6 +62,7 @@ class M4CoverageTests(unittest.TestCase):
         class Fixture:
             table_start = 10
             commands = 140
+            max_animation_slot = 15
 
             def pointer(self, pos):
                 return int.from_bytes(self.data[pos:pos + 2], "little")
@@ -128,6 +133,10 @@ class M4CoverageTests(unittest.TestCase):
         class Fixture:
             table_start = 10
             commands = 80
+
+            @property
+            def max_animation_slot(self):
+                return self.data[8]
             def __init__(self, code):
                 self.data = bytearray(100)
                 self.data[8] = 3

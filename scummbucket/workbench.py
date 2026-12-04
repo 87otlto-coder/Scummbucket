@@ -1,13 +1,15 @@
 """Windows Creative Workbench for existing ScummBucket portable libraries."""
 
 import argparse
+import ctypes
+import faulthandler
 from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
 import time
 import tkinter as tk
-from tkinter import filedialog, messagebox, simpledialog, ttk
+from tkinter import filedialog, simpledialog, ttk
 import wave
 import winsound
 
@@ -15,6 +17,7 @@ from PIL import Image, ImageTk
 
 from .asset_library import AssetLibrary
 from .asset_semantics import CLASSIFICATIONS
+from .workbench_errors import record_error
 from .workbench_assets import CATEGORIES, Preferences, matches, media_options, open_preview
 
 BG = "#191a1e"
@@ -38,6 +41,8 @@ class Workbench:
         self.editions = {}
         self.executor = ThreadPoolExecutor(max_workers=2)
         self.jobs = []
+        self.errors = []
+        self.log_path = preferences.path.with_suffix(".errors.log")
         self.generation = 0
         self.asset_id = None
         self.scene = self.image = self.photo = self.audio = None
@@ -54,21 +59,24 @@ class Workbench:
         paths = {row["path"]: row["edition"] for row in preferences.data["libraries"].values()}
         for path in catalogues:
             paths.setdefault(str(path), None)
-        errors = []
         for path, edition in paths.items():
             try:
                 self.mount(path, edition)
-            except (ValueError, OSError) as exc:
-                errors.append(f"{path}: {exc}")
+            except (ValueError, OSError, TypeError, KeyError) as exc:
+                self.report_error(f"Register library {path}", exc)
         active = preferences.data.get("active_library")
         label = next((label for label, identity in self.editions.items()
                       if str(self.paths[identity]) == active), None)
         self.game.set(label or next(iter(self.editions), ""))
         self.change_library()
-        if errors:
-            messagebox.showwarning("Library registration", "\n\n".join(errors), parent=root)
-        root.after(20, self.poll)
-        root.after(33, self.tick)
+        crash_path = preferences.path.with_suffix(".crash.log")
+        try:
+            if crash_path.exists() and crash_path.stat().st_size:
+                self.show_error_banner(f"A previous ScummBucket crash was recorded. See {crash_path}")
+        except OSError as exc:
+            self.report_error(f"Check crash diagnostics at {crash_path}", exc)
+        self.poll_after = root.after(20, self.poll)
+        self.tick_after = root.after(33, self.tick)
 
     def build(self):
         root = self.root
@@ -112,7 +120,7 @@ class Workbench:
         self.coverage_button = ttk.Button(header, text="Coverage", command=self.coverage)
         self.coverage_button.pack(side="left")
 
-        tabs = ttk.Notebook(root)
+        self.tabs = tabs = ttk.Notebook(root)
         tabs.pack(fill="both", expand=True, padx=14)
         explore = ttk.Frame(tabs, padding=(4, 10))
         tabs.add(explore, text="Explore")
@@ -186,6 +194,7 @@ class Workbench:
         preview.columnconfigure(0, weight=1)
         self.canvas = tk.Canvas(preview, bg="#111217", highlightthickness=0)
         self.canvas.grid(row=0, column=0, sticky="nsew")
+        self.canvas_image = self.canvas.create_image(0, 0)
         horizontal = ttk.Scrollbar(preview, orient="horizontal", command=self.canvas.xview)
         vertical = ttk.Scrollbar(preview, command=self.canvas.yview)
         horizontal.grid(row=1, column=0, sticky="ew")
@@ -229,6 +238,12 @@ class Workbench:
         details_scroll.pack(side="right", fill="y")
         self.details.configure(yscrollcommand=details_scroll.set)
         self.details.pack(fill="both", expand=True, padx=(8, 0))
+        self.error_banner = tk.Frame(root, bg="#552e32", padx=12, pady=8)
+        self.error_summary = tk.StringVar()
+        tk.Label(self.error_banner, textvariable=self.error_summary, bg="#552e32", fg="#fff0ee",
+                 anchor="w", justify="left", wraplength=760).pack(side="left", fill="x", expand=True)
+        ttk.Button(self.error_banner, text="Error details", command=self.show_errors).pack(side="left", padx=4)
+        ttk.Button(self.error_banner, text="Dismiss", command=self.error_banner.pack_forget).pack(side="left")
         self.status = tk.StringVar()
         ttk.Label(root, textvariable=self.status, foreground=MUTED, padding=(18, 8)).pack(fill="x")
         self.refresh_after = None
@@ -279,21 +294,24 @@ class Workbench:
         if event is not None:
             self.save_settings()
 
-    def submit(self, action, completed, current=lambda: True):
-        self.jobs.append((self.executor.submit(action), completed, current))
+    def submit(self, operation, action, completed, current=lambda: True):
+        self.jobs.append((self.executor.submit(action), operation, completed, current))
 
     def poll(self):
         for job in self.jobs[:]:
-            future, completed, current = job
-            if future.done():
-                self.jobs.remove(job)
+            future, operation, completed, current = job
+            if not future.done():
+                continue
+            self.jobs.remove(job)
+            if future.cancelled():
+                continue
+            try:
+                result = future.result()
                 if current():
-                    try:
-                        completed(future.result())
-                    except Exception as exc:
-                        self.status.set(str(exc))
-                        self.preview_note.set(str(exc))
-        self.root.after(20, self.poll)
+                    completed(result)
+            except Exception as exc:
+                self.report_error(operation, exc)
+        self.poll_after = self.root.after(20, self.poll)
 
     def coverage(self):
         identity = self.editions[self.game.get()]
@@ -319,7 +337,7 @@ class Workbench:
             library.register(path, edition=identity[1])
             return library.validate(*identity)
 
-        self.submit(check, lambda result: self.status.set(
+        self.submit(f"Validate library {path}", check, lambda result: self.status.set(
             f"{identity[0]} verified · {result['references']:,} media references · "
             f"{result['unique_files']:,} unique files"),
             lambda: self.paths.get(identity) == path)
@@ -469,7 +487,8 @@ class Workbench:
             return
         self.preview_note.set("Loading and checking media…")
         asset_id, (_, role, _) = self.asset_id, self.options[index]
-        self.submit(lambda: open_preview(self.library, asset_id, role), self.show_media,
+        self.submit(f"Load preview for {asset_id.game}/{asset_id.edition}/{asset_id.key} ({role})",
+                    lambda: open_preview(self.library, asset_id, role), self.show_media,
                     lambda: generation == self.generation)
 
     def show_media(self, result):
@@ -500,6 +519,7 @@ class Workbench:
             return
         self.position = max(0, min(float(position), self.scene.duration_ms - 1))
         ms = int(self.position)
+        # Setting the Scale widget directly invokes seek again through its command.
         self.time_value.set(ms)
         if ms != self.rendered_ms:
             self.image = self.scene.frame_at(ms)
@@ -541,13 +561,14 @@ class Workbench:
                 elif now >= self.audio_end:
                     self.stop()
         except Exception as exc:
+            self.report_error(f"Play {self.asset_id.key if self.asset_id else 'preview'}", exc)
             self.stop()
-            self.preview_note.set(str(exc))
-        self.root.after(33, self.tick)
+        finally:
+            self.tick_after = self.root.after(33, self.tick)
 
     def draw(self, event=None):
-        self.canvas.delete("all")
         if self.image is None:
+            self.canvas.itemconfigure(self.canvas_image, image="")
             self.photo = None
             self.canvas.configure(scrollregion=(0, 0, 0, 0))
             return
@@ -556,10 +577,15 @@ class Workbench:
         choice = self.zoom.get()
         ratio = (min(width / iw, height / ih) if choice == "Fit" else int(choice[:-1]))
         size = max(1, int(iw * ratio)), max(1, int(ih * ratio))
-        self.photo = ImageTk.PhotoImage(self.image.resize(size, Image.Resampling.NEAREST), master=self.root)
+        scaled = self.image.resize(size, Image.Resampling.NEAREST)
+        if self.photo is not None and (self.photo.width(), self.photo.height()) == size:
+            self.photo.paste(scaled)
+        else:
+            self.photo = ImageTk.PhotoImage(scaled, master=self.root)
+            self.canvas.itemconfigure(self.canvas_image, image=self.photo)
         sw, sh = max(width, size[0]), max(height, size[1])
         self.canvas.configure(scrollregion=(0, 0, sw, sh))
-        self.canvas.create_image(sw // 2, sh // 2, image=self.photo)
+        self.canvas.coords(self.canvas_image, sw // 2, sh // 2)
 
     def export_media(self):
         asset_id = self.asset_id
@@ -567,16 +593,57 @@ class Workbench:
         output = filedialog.asksaveasfilename(parent=self.root, defaultextension=suffix,
                                              initialfile=asset_id.key.replace(":", "-") + "-" + role + suffix)
         if output:
-            self.submit(lambda: self.library.export_media(asset_id, role, output),
+            self.submit(f"Export media to {output}",
+                        lambda: self.library.export_media(asset_id, role, output),
                         lambda _: self.status.set(f"Media saved to {output}"))
 
+    def report_error(self, operation, error):
+        summary, details = record_error(self.log_path, operation, error)
+        self.errors.append(details)
+        self.show_error_banner(summary)
+
+    def show_error_banner(self, summary):
+        self.error_summary.set(summary)
+        self.error_banner.pack(before=self.tabs, fill="x", padx=14, pady=(0, 6))
+        self.root.bell()
+
+    def show_errors(self):
+        dialog = tk.Toplevel(self.root)
+        dialog.title("ScummBucket error details")
+        dialog.transient(self.root)
+        dialog.geometry("840x460")
+        ttk.Label(dialog, text=f"Diagnostic log  {self.log_path}", padding=8).pack(anchor="w")
+        content = tk.Text(dialog, wrap="word", bg=PANEL, fg=INK, padx=10, pady=10)
+        scroll = ttk.Scrollbar(dialog, command=content.yview)
+        content.configure(yscrollcommand=scroll.set)
+        scroll.pack(side="right", fill="y")
+        content.pack(fill="both", expand=True)
+        content.insert("end", "\n".join(reversed(self.errors)))
+        crash_path = self.preferences.path.with_suffix(".crash.log")
+        try:
+            if crash_path.exists() and crash_path.stat().st_size:
+                # The on-disk log retains the full history. Bound the amount shown in Tk.
+                with crash_path.open("rb") as stream:
+                    stream.seek(max(0, crash_path.stat().st_size - 65536))
+                    crash = stream.read(65536).decode("utf-8", errors="replace")
+                content.insert("end", f"\nCrash log  {crash_path}\n\n{crash}")
+        except OSError as exc:
+            self.report_error(f"Read crash diagnostics at {crash_path}", exc)
+            content.insert("end", f"\n{self.error_summary.get()}\n")
+        content.configure(state="disabled")
+
     def report_callback_exception(self, kind, value, traceback):
-        self.status.set(f"{kind.__name__}: {value}")
-        messagebox.showerror("Workbench error", str(value), parent=self.root)
+        operation = "Workbench interface"
+        if self.asset_id:
+            operation += f" ({self.asset_id.game}/{self.asset_id.key})"
+        self.report_error(operation, value.with_traceback(traceback))
 
     def close(self):
         self.stop()
         self.save_settings()
+        for callback in (self.poll_after, self.tick_after, self.refresh_after):
+            if callback is not None:
+                self.root.after_cancel(callback)
         self.executor.shutdown(wait=False, cancel_futures=True)
         self.root.destroy()
 
@@ -587,16 +654,30 @@ def main():
     parser.add_argument("--settings", type=Path, default=Path(
         os.environ.get("LOCALAPPDATA", Path.home())) / "ScummBucket" / "workbench.json")
     args = parser.parse_args()
-    root = tk.Tk()
-    root.withdraw()
+    crash_path = args.settings.with_suffix(".crash.log")
+    crash_log = None
+    root = None
     try:
+        crash_path.parent.mkdir(parents=True, exist_ok=True)
+        crash_log = crash_path.open("a", encoding="utf-8")
+        faulthandler.enable(file=crash_log)
+        root = tk.Tk()
+        root.withdraw()
         Workbench(root, Preferences(args.settings), args.catalogue)
-    except (OSError, ValueError, TypeError, KeyError) as exc:
-        messagebox.showerror("ScummBucket could not start", str(exc), parent=root)
-        root.destroy()
+        root.deiconify()
+        root.mainloop()
+    except Exception as exc:
+        path = args.settings.with_suffix(".errors.log")
+        summary, details = record_error(path, "Run ScummBucket", exc)
+        message = f"{summary}\n\nDiagnostic log  {path}"
+        if "Could not write the diagnostic log" in details:
+            message = details
+        ctypes.windll.user32.MessageBoxW(None, message, "ScummBucket stopped", 0x00040010)
         return 1
-    root.deiconify()
-    root.mainloop()
+    finally:
+        if crash_log is not None:
+            faulthandler.disable()
+            crash_log.close()
     return 0
 
 

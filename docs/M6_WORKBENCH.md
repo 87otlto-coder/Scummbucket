@@ -51,3 +51,15 @@ object animation sequences remain pending. Audio uses the Windows WAV playback
 API. The Windows smoke check exercises that API without measuring audio
 device output. The Create tab marks the next milestone. The Export tab
 points to the available media copy workflow.
+
+## Error reporting
+
+Failed operations display an error banner above the workspace tabs. Open **Error
+details** for the operation, error type, and traceback, including when a
+Windows or Tcl/Tk exception supplies no message. The banner stays visible
+until dismissed. Playback pauses if a frame fails.
+
+The Workbench appends Python errors to `workbench.errors.log` beside the
+settings file. Fatal interpreter faults can leave a traceback in
+`workbench.crash.log` in the same folder. A recorded fault is flagged at the next launch. Keep these logs private because
+diagnostics can include local catalogue paths.

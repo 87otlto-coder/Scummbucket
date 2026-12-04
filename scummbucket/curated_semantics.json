@@ -1,0 +1,30 @@
+{
+  "schema": "scummbucket-semantic-overlay/1",
+  "assets": [
+    {
+      "game": "monkey", "edition": "dos-vga-floppy", "key": "costume:1",
+      "classification": "character", "verification": "verified",
+      "tags": ["actor"],
+      "evidence": ["M5 native Room 39 actor comparison: actor 1, costume 1, animation 1 facing 180. The shared draw matched all 524 changed pixels."]
+    },
+    {
+      "game": "monkey", "edition": "dos-vga-floppy", "key": "costume:57",
+      "classification": "animated_prop", "display_name": "Cannon", "verification": "suggested",
+      "tags": ["possible-cannon"],
+      "description": "The held-out preview appears to depict a cannon.",
+      "evidence": ["Owner visual observation of the M5 held-out preview for animation 3 facing 180. Original room use and identity remain unverified."]
+    },
+    {
+      "game": "monkey2", "edition": "dos-vga", "key": "costume:16",
+      "classification": "character", "display_name": "Largo", "verification": "verified",
+      "tags": ["actor", "woodtick"],
+      "evidence": ["docs/M4_ASSET_COVERAGE.md, Largo's Woodtick costume: the forced Room 7 runtime trace links actor 6 to costume 16."]
+    },
+    {
+      "game": "monkey2", "edition": "dos-vga", "key": "costume:76",
+      "classification": "creature", "display_name": "Piano performer", "verification": "verified",
+      "tags": ["piano", "bloody-lip"],
+      "evidence": ["docs/M3_ROOM9_PIANO_EVIDENCE.md: Room 9 local script 217 selects costume 76 for actor 10; the M3 headless playback and accepted Room 9 preview show the creature performing."]
+    }
+  ]
+}

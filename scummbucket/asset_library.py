@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 
 from .asset_catalogue import query_catalogue, validate_catalogue
+from .asset_semantics import CLASSIFICATIONS, read_overlay
 from .asset_media import (
     DIGEST, confined_path, digest_file, publish_file, sound_rendition_inventory, validate_media,
 )
@@ -27,8 +28,18 @@ class InstalledCatalogue:
 
 
 class AssetLibrary:
-    def __init__(self):
+    def __init__(self, *, semantic_overlay=None):
         self._catalogues = {}
+        self._semantics = read_overlay(Path(__file__).with_name("curated_semantics.json"))
+        if semantic_overlay is not None:
+            self._semantics.update(read_overlay(Path(semantic_overlay)))
+
+    def semantics(self, asset_id):
+        """Return semantic metadata independently of the technical record."""
+        return deepcopy(self._semantics.get(
+            (asset_id.game, asset_id.edition, asset_id.key),
+            {"classification": "unclassified", "verification": "unverified", "tags": [], "evidence": []},
+        ))
 
     def register(self, path, *, edition=None):
         """Mount a catalogue. Legacy catalogues need an explicit edition."""
@@ -49,10 +60,28 @@ class AssetLibrary:
     def editions(self):
         return tuple(sorted(self._catalogues))
 
-    def query(self, game, edition, *, kind=None, room=None, key=None):
+    def query(self, game, edition, *, kind=None, room=None, key=None,
+              classification=None, name=None, tags=()):
+        """Filter using exact classification, a name substring and all requested tags."""
+        if classification is not None and classification not in CLASSIFICATIONS:
+            raise ValueError(f"Unknown classification {classification!r}")
+        if isinstance(tags, str):
+            tags = (tags,)
+        required_tags = {tag.strip().casefold() for tag in tags}
+        name = name.strip().casefold() if name is not None else None
         document = self._catalogues[game, edition].document
-        return [(AssetId(game, edition, asset["key"]), deepcopy(asset))
-                for asset in query_catalogue(document, kind=kind, room=room, key=key)]
+        matches = []
+        for asset in query_catalogue(document, kind=kind, room=room, key=key):
+            asset_id = AssetId(game, edition, asset["key"])
+            semantic = self.semantics(asset_id)
+            if classification is not None and semantic["classification"] != classification:
+                continue
+            if name is not None and name not in semantic.get("display_name", "").casefold():
+                continue
+            if not required_tags.issubset(semantic["tags"]):
+                continue
+            matches.append((asset_id, dict(deepcopy(asset), semantics=semantic)))
+        return matches
 
     def capabilities(self, asset_id):
         """Discover available operations from metadata and packaged media."""

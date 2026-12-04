@@ -162,3 +162,12 @@ The capture and build inputs are local under `FIXTURE/CAPTURES` and
 [GitHub regression at 2c54776](https://github.com/87otlto-coder/Scummbucket/actions/runs/47410258035)
 passed. PR [#31](https://github.com/87otlto-coder/Scummbucket/pull/31)
 contains the stacked M5 delivery. PR #30 remains the accepted M4 base.
+
+## Semantic catalogue overlay
+
+The [semantic classification guide](M5_ASSET_CLASSIFICATION.md) records
+the persistent overlay format, shared search API and local contact-sheet
+workflow. The seeded annotations preserve the distinction between a known
+actor, a creature and a suggested animated prop. The shared contact-sheet
+check rendered 24 costume previews across both games. The private
+Windows regression suite ran 268 tests with three skips and no failures.

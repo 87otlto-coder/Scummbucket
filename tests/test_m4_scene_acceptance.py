@@ -14,6 +14,7 @@ from scummbucket.compiled_scene import load_scene
 from scummbucket.object_images import export_object_images
 from scummbucket.scene_compile import compile_scene
 from scummbucket.scene_media import package_scene
+from scummbucket.scene_delivery import deliver
 from scummbucket.asset_catalogue import build_catalogue
 from scummbucket.asset_coverage import sweep
 from scummbucket.asset_media import pack_media, validate_media
@@ -184,6 +185,32 @@ class HeldOutSceneAcceptance(unittest.TestCase):
                                    "--fps", "20", "--loop"]), 0)
             with Image.open(gif) as preview:
                 self.assertEqual((preview.size, preview.n_frames), ((784, 144), 2))
+
+    def test_delivery_links_playable_zip_preview_and_still(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            archive = root / "synthetic.zip"
+            acceptance_archive(archive, size=(784, 144))
+            recipe = acceptance_recipe()
+            recipe.update(camera=[0, 0], size=[784, 144])
+            recipe_path = root / "recipe.json"
+            recipe_path.write_text(json.dumps(recipe), encoding="utf-8")
+            catalogue = build_catalogue(sweep(archive))
+            catalogue_path = root / "catalogue.json"
+            catalogue_path.write_text(json.dumps(catalogue), encoding="utf-8")
+            output = root / "delivery"
+            result = deliver(archive, recipe_path, catalogue_path, output)
+            archive.unlink()
+            manifest = json.loads((output / result["media_manifest"]).read_bytes())
+            packed = root / "portable"
+            self.assertEqual(pack_media(catalogue, manifest, output, packed)["status"], "success")
+            portable = json.loads((packed / "catalogue.json").read_bytes())
+            self.assertEqual(validate_media(portable, packed)["unique_files"], 3)
+            scene = load_scene(output / "package" / result["package"])
+            self.assertEqual(scene.size, (784, 144))
+            self.assertEqual(scene.frame_at(50).getpixel((700, 100)), (*COLORS[6], 255))
+            with self.assertRaises(FileExistsError):
+                deliver(archive, recipe_path, catalogue_path, output)
 
     def test_long_cycle_samples_and_transitions_match_short_replay(self):
         with tempfile.TemporaryDirectory() as tmp:

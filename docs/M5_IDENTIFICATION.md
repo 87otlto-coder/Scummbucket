@@ -171,3 +171,22 @@ workflow. The seeded annotations preserve the distinction between a known
 actor, a creature and a suggested animated prop. The shared contact-sheet
 check rendered 24 costume previews across both games. The private
 Windows regression suite ran 268 tests with three skips and no failures.
+
+## Opening credits audio — bounded prefix recovery
+
+The owner's boot and opening-credit script disassembly identifies Var[87]
+as the opening cue: sound 110 for the non-card-4 branch and sound 160 for
+card 4. The original ZIP fingerprint above was independently matched in
+chat. Sound 110's SO at DISK01.LEC offset 69070 contains complete leading
+WA (11565 bytes) and AD (21474 bytes) children. After a complete nested SO,
+a further SO at 102318 declares 256 bytes with only 53 left in the parent.
+Sound 160 is a complete direct RO chunk in DISK04.LEC.
+
+Strict inventory still reports the malformed wrapper. An explicit
+`--allow-bounded-prefix` on one MI1 sound/hardware capture permits only
+consecutive, structurally valid direct hardware children before nested or
+invalid data, recording the original diagnostic and parent bounds in the
+render manifest. It never changes the archive or extends its declared
+boundary. The existing native renderer must still report the requested
+hardware tag and valid nonsilent PCM. Successful native playback of these
+recovered renditions remains subject to the private acceptance test.

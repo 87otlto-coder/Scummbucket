@@ -26,7 +26,8 @@ MT32_ROMS = ("MT32_CONTROL.ROM", "MT32_PCM.ROM")
 
 
 def render(game, renderer, output, *, seconds, sound=0, room=0, save=None,
-           runtime_bin=None, hardware=None, rom_dir=None, trace_only=False, keep_raw=True, source_archive=None):
+           runtime_bin=None, hardware=None, rom_dir=None, trace_only=False, keep_raw=True, source_archive=None,
+           allow_bounded_prefix=False):
     """Render one archive sound or the music state of a saved room."""
     if bool(sound) == bool(room) or (room and not save):
         raise ValueError("Select a sound ID or provide a room ID with a save")
@@ -44,6 +45,9 @@ def render(game, renderer, output, *, seconds, sound=0, room=0, save=None,
     v4 = V4Archive.open(game)
     target = "monkey" if v4 is not None else "monkey2"
     sounds = {}
+    rendition_recovery = None
+    if allow_bounded_prefix and (v4 is None or not sound or not hardware):
+        raise ValueError("Bounded prefix recovery requires one explicit MI1 sound and hardware")
     if v4 is not None:
         sounds = {row["id"]: row for row in v4.entries if row["kind"] == "sound" and row["status"] == "located"}
         slots = sum(row["kind"] == "sound" for row in v4.entries)
@@ -55,8 +59,12 @@ def render(game, renderer, output, *, seconds, sound=0, room=0, save=None,
             archive["sources"] = original.sources
         if sound and sound not in sounds:
             raise ValueError(f"Sound {sound} is absent from the resolved v4 inventory")
-        if sound and hardware and not any(row["hardware"] == hardware for row in v4.sound_renditions(sounds[sound])):
-            raise ValueError(f"Sound {sound} has no {hardware} rendition")
+        if sound and hardware:
+            variants = v4.sound_renditions(sounds[sound], allow_bounded_prefix=allow_bounded_prefix)
+            selected = next((row for row in variants if row["hardware"] == hardware), None)
+            if selected is None:
+                raise ValueError(f"Sound {sound} has no {hardware} rendition")
+            rendition_recovery = selected.get("recovery")
     else:
         if source_archive is not None:
             raise ValueError("A separate source archive is supported for MI1 rendering")
@@ -164,6 +172,8 @@ def render(game, renderer, output, *, seconds, sound=0, room=0, save=None,
                   "signal_span_frames_from_stop_block": max(0, signal_end - stop["frame"]) if stop else None,
                   "archive_sources": archive["sources"], "renderer_sha256": sha256(renderer.read_bytes()).hexdigest(),
                   **boundaries}
+        if rendition_recovery is not None:
+            result["rendition_recovery"] = rendition_recovery
         (output / "manifest.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
         return result
     pcm = (output / "audio.s16le").read_bytes()
@@ -197,6 +207,8 @@ def render(game, renderer, output, *, seconds, sound=0, room=0, save=None,
         "renderer_sha256": sha256(renderer.read_bytes()).hexdigest(),
         "jump_events": [line for line in trace.splitlines() if "MI2A jump" in line],
     }
+    if rendition_recovery is not None:
+        result["rendition_recovery"] = rendition_recovery
     (output / "manifest.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     if not keep_raw:
         (output / "audio.s16le").unlink()
@@ -261,6 +273,8 @@ def main():
     parser.add_argument("--all-hardware", action="store_true")
     parser.add_argument("--trace-only", action="store_true", help="Record timing and signal bounds without audio files")
     parser.add_argument("--source-archive", type=Path, help="Original MI1 archive for portable capture provenance")
+    parser.add_argument("--allow-bounded-prefix", action="store_true",
+                        help="Explicit MI1 recovery of complete leading hardware chunks in a malformed SO wrapper")
     args = parser.parse_args()
     try:
         params = vars(args)
@@ -271,6 +285,8 @@ def main():
             params.pop("save")
             params.pop("hardware")
             params.pop("trace_only")
+            if params.pop("allow_bounded_prefix"):
+                raise ValueError("Bounded prefix recovery requires one explicit MI1 hardware rendition")
             if params.pop("source_archive") is not None:
                 raise ValueError("Select one MI1 hardware rendition per capture")
             result = render_hardware(**params)

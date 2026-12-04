@@ -2,7 +2,7 @@ import os
 import struct
 import unittest
 
-from scummbucket.archive_v4 import decode_masks
+from scummbucket.archive_v4 import V4Archive, decode_masks
 from scummbucket.classic_costume import ClassicCostume
 from scummbucket.costume_playback import CostumePlayback
 from scummbucket.game_archive import open_archive
@@ -16,6 +16,43 @@ class MaskTests(unittest.TestCase):
             decode_masks(plane[:-1], 16, 2)
         mask = decode_masks(plane + bytes(2), 16, 2)["zp01"]
         self.assertEqual((mask[0], mask[6], mask[8], mask[16], mask[24]), (255, 255, 255, 255, 255))
+
+
+class SoundRenditionTests(unittest.TestCase):
+    @staticmethod
+    def chunk(tag, payload):
+        return struct.pack("<I2s", len(payload) + 6, tag) + payload
+
+    def test_bounded_prefix_is_explicit_and_does_not_read_past_parent(self):
+        wa = self.chunk(b"WA", b"speaker")
+        ad = self.chunk(b"AD", b"adlib")
+        nested = self.chunk(b"SO", self.chunk(b"WA", b"other"))
+        invalid = struct.pack("<I2s", 256, b"SO") + b"short"
+        parent = self.chunk(b"SO", wa + ad + nested + invalid)
+        archive = object.__new__(V4Archive)
+        archive.data = {"disk": parent + b"\x00" * 300}
+        entry = {"source": "disk", "offset": 0, "size": len(parent)}
+        with self.assertRaisesRegex(ValueError, "Invalid v4 chunk length"):
+            archive.sound_renditions(entry)
+        rows = archive.sound_renditions(entry, allow_bounded_prefix=True)
+        self.assertEqual([row["hardware"] for row in rows], ["pcspk", "adlib"])
+        self.assertEqual([row["size"] for row in rows], [len(wa), len(ad)])
+        for row in rows:
+            self.assertEqual(row["recovery"]["parent_end"], len(parent))
+            self.assertIn("Invalid v4 chunk length", row["recovery"]["diagnostic"])
+        archive.data["disk"] = self.chunk(b"SO", invalid)
+        entry["size"] = len(archive.data["disk"])
+        with self.assertRaises(ValueError):
+            archive.sound_renditions(entry, allow_bounded_prefix=True)
+
+    def test_valid_container_stays_strict_and_has_no_recovery_marker(self):
+        archive = object.__new__(V4Archive)
+        raw = self.chunk(b"SO", self.chunk(b"AD", b"valid"))
+        archive.data = {"disk": raw}
+        entry = {"source": "disk", "offset": 0, "size": len(raw)}
+        strict = archive.sound_renditions(entry)
+        self.assertEqual(strict, archive.sound_renditions(entry, allow_bounded_prefix=True))
+        self.assertNotIn("recovery", strict[0])
 
 
 @unittest.skipUnless(os.environ.get("SCUMMBUCKET_MI1_ARCHIVE"), "Private MI1 fixture absent")

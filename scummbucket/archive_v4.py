@@ -191,11 +191,17 @@ class V4Archive:
                 "counts": dict(Counter(e["kind"] for e in self.entries if e["status"] == "located")),
                 "statuses": dict(Counter(e["status"] for e in self.entries)), "entries": self.entries}
 
-    def sound_renditions(self, entry):
+    def sound_renditions(self, entry, *, allow_bounded_prefix=False):
+        """Parse strictly, or explicitly recover only direct leading hardware chunks."""
         data = self.data[entry["source"]]
         start, end = entry["offset"], entry["offset"] + entry["size"]
         kinds = {"RO": ("mt32", "ROL "), "AD": ("adlib", "ADL "), "WA": ("pcspk", "SPK ")}
         results = []
+
+        def rendition(chunk):
+            hardware, tag = kinds[chunk.tag]
+            return dict(hardware=hardware, tag=tag, source_tag=chunk.tag, offset=chunk.offset,
+                        size=chunk.length, sha256=sha256(data[chunk.offset:chunk.end]).hexdigest())
 
         def visit(chunk, depth):
             if depth > 8:
@@ -204,10 +210,37 @@ class V4Archive:
                 for child in chunks(data, chunk.offset + 6, chunk.end):
                     visit(child, depth + 1)
             elif chunk.tag in kinds:
-                hardware, tag = kinds[chunk.tag]
-                results.append(dict(hardware=hardware, tag=tag, source_tag=chunk.tag, offset=chunk.offset,
-                                    size=chunk.length, sha256=sha256(data[chunk.offset:chunk.end]).hexdigest()))
-        visit(chunk_at(data, start, end), 0)
+                results.append(rendition(chunk))
+        root = chunk_at(data, start, end)
+        try:
+            visit(root, 0)
+        except ValueError as exc:
+            if not allow_bounded_prefix or root.tag != "SO":
+                raise
+            # Do not search for signatures or follow an invalid child past
+            # the parent. Discard partial recursive results and retain only
+            # the consecutive, complete direct hardware children at the front.
+            recovered = []
+            position = root.offset + 6
+            while position < root.end:
+                try:
+                    child = chunk_at(data, position, root.end)
+                except ValueError:
+                    break
+                if child.tag not in kinds:
+                    break
+                row = rendition(child)
+                row["recovery"] = {
+                    "method": "bounded_direct_hardware_prefix",
+                    "diagnostic": str(exc),
+                    "parent_offset": root.offset,
+                    "parent_end": root.end,
+                }
+                recovered.append(row)
+                position = child.end
+            if not recovered:
+                raise
+            return recovered
         return results
 
     def fonts(self):

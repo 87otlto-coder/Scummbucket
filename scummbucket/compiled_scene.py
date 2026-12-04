@@ -1,7 +1,7 @@
 """Deterministic playback for compiled, provenance-labelled scene assets."""
 
 from bisect import bisect_right
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from fractions import Fraction
 import hashlib
 import json
@@ -295,6 +295,22 @@ def indexed_rgba(pixels, palette=None):
 
 
 @dataclass(frozen=True)
+class PositionTrack:
+    times: tuple
+    positions: tuple
+
+    def at(self, elapsed):
+        index = max(0, bisect_right(self.times, elapsed) - 1)
+        start = self.positions[index]
+        if index + 1 == len(self.times):
+            return start
+        offset = max(0, elapsed - self.times[index])
+        span = self.times[index + 1] - self.times[index]
+        end = self.positions[index + 1]
+        return tuple(round(a + (b - a) * offset / span) for a, b in zip(start, end))
+
+
+@dataclass(frozen=True)
 class Scene:
     background: object
     camera: tuple
@@ -304,6 +320,11 @@ class Scene:
     palette_times: tuple = ()
     palette_frames: tuple = ()
     background_animated: bool = False
+    motion: dict = field(default_factory=dict)
+    camera_track: PositionTrack | None = None
+
+    def camera_at(self, time_ms):
+        return self.camera_track.at(time_ms) if self.camera_track else self.camera
 
     def palette_at(self, time_ms):
         return self.palette_frames[bisect_right(self.palette_times, time_ms) - 1]
@@ -313,12 +334,14 @@ class Scene:
 
         if not 0 <= time_ms < self.duration_ms:
             raise ValueError("Time outside scene duration")
-        left, top = self.camera
+        left, top = self.camera_at(time_ms)
         draws = []
         for name, times, states in self.entities:
             start, sequence, position, depth, scale, phase, loop, visible, mask, draw_order = states[
                 bisect_right(times, time_ms) - 1]
             if visible:
+                if name in self.motion:
+                    position = self.motion[name].at(time_ms)
                 if isinstance(sequence, CostumeSequence):
                     screen = position[0] - left, position[1] - top
                     palette = self.palette_at(time_ms) if sequence.animated_palette else None
@@ -341,7 +364,7 @@ class Scene:
             yield name, sprite, (x - left, y - top), original_alpha
 
     def frame_at(self, time_ms):
-        left, top = self.camera
+        left, top = self.camera_at(time_ms)
         width, height = self.size
         background = self.background
         if self.background_animated:

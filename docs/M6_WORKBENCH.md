@@ -63,3 +63,28 @@ The Workbench appends Python errors to `workbench.errors.log` beside the
 settings file. Fatal interpreter faults can leave a traceback in
 `workbench.crash.log` in the same folder. A recorded fault is flagged at the next launch. Keep these logs private because
 diagnostics can include local catalogue paths.
+
+## Create a scene
+
+1. In **Explore**, select a room and choose **Use in Create**. The native
+   background starts an empty composition. Selecting a compiled room instead
+   keeps its packaged animation and cast in the background.
+2. Drag a costume or object from the room library onto the canvas. Double-click
+   or press Enter to place it near the middle of the view. You can also send a
+   specific costume selection or object image state from **Explore**.
+3. Drag a visible layer on the canvas to move it at the playhead. **Layer
+   properties** sets visibility, scale, depth, and room-mask occlusion.
+   **Up** and **Down** change tie-breaking draw order.
+4. At 0 ms, choose an animation and enter a starting position. Use **Set
+   waypoint** to add another position and choose which animation starts
+   there. To add a wait, give two consecutive waypoints the same coordinates.
+   Select **Face travel direction** to use a matching packaged facing for
+   each movement segment when available. **Patrol return** adds a trip back
+   to the starting point using the media selected in the waypoint editor.
+5. Use the scrub bar or click a timeline track to review the movement.
+   For a panorama, set a smaller **Viewport width** and add horizontal
+   camera positions at two or more playhead times.
+
+The editor uses existing packaged costume palette and initialization data.
+Scene authoring is in memory at this checkpoint. Project save and reopening,
+audio and text tracks, and movie export come in later checkpoints.

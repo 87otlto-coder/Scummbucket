@@ -9,7 +9,7 @@ import os
 from pathlib import Path
 import time
 import tkinter as tk
-from tkinter import filedialog, simpledialog, ttk
+from tkinter import filedialog, messagebox, simpledialog, ttk
 import wave
 import winsound
 
@@ -18,8 +18,9 @@ from PIL import Image, ImageTk
 from .asset_library import AssetLibrary
 from .asset_semantics import CLASSIFICATIONS
 from .workbench_errors import record_error
+from .workbench_editor import SceneEditor, load_room
 from .workbench_assets import (
-    CATEGORIES, GAMES, Preferences, inspector_sections, matches, media_options, open_preview,
+    CATEGORIES, DIRECTION, GAMES, Preferences, inspector_sections, matches, media_options, open_preview,
 )
 
 BG = "#191a1e"
@@ -125,13 +126,12 @@ class Workbench:
         tabs.pack(fill="both", expand=True, padx=14)
         explore = ttk.Frame(tabs, padding=(4, 10))
         tabs.add(explore, text="Explore")
-        for title, description in (
-            ("Create", "Scene composition arrives in M6.3."),
-            ("Export", "Use Export media in Explore to copy an existing library asset."),
-        ):
-            tab = ttk.Frame(tabs, padding=25)
-            tabs.add(tab, text=title)
-            ttk.Label(tab, text=description).pack(anchor="w")
+        self.editor = SceneEditor(tabs, self)
+        tabs.add(self.editor, text="Create")
+        output = ttk.Frame(tabs, padding=25)
+        tabs.add(output, text="Export")
+        ttk.Label(output, text="Use Export media in Explore to copy an existing library asset.").pack(anchor="w")
+        tabs.bind("<<NotebookTabChanged>>", self.change_workspace)
 
         filters = ttk.Frame(explore)
         filters.pack(fill="x", pady=(0, 9))
@@ -189,6 +189,8 @@ class Workbench:
         self.zoom.bind("<<ComboboxSelected>>", self.draw)
         self.export = ttk.Button(controls, text="Export media", command=self.export_media, state="disabled")
         self.export.pack(side="left")
+        self.compose = ttk.Button(controls, text="Use in Create", command=self.send_to_editor, state="disabled")
+        self.compose.pack(side="left", padx=(4, 0))
         preview = ttk.Frame(center)
         preview.pack(fill="both", expand=True, padx=8)
         preview.rowconfigure(0, weight=1)
@@ -526,6 +528,7 @@ class Workbench:
         self.set_transport()
         index = self.role.current()
         self.export.configure(state="disabled")
+        self.compose.configure(state="disabled")
         if index < 0:
             self.preview_note.set("No packaged preview for this selection." if self.asset_id else "")
             return
@@ -550,6 +553,40 @@ class Workbench:
             self.preview_note.set(provenance + " · Windows audio playback")
         self.set_transport()
         self.export.configure(state="normal")
+        _, role, suffix = self.options[self.role.current()]
+        record = self.records[self.asset_id]
+        if ((record["kind"] == "room" and (role == "room_layer" or suffix == ".zip"))
+                or (record["kind"] == "costume" and DIRECTION.fullmatch(role))
+                or (record["kind"] == "object" and role.startswith("im") and "_zp" not in role)):
+            self.compose.configure(state="normal")
+
+    def change_workspace(self, event=None):
+        selected = self.tabs.select()
+        if selected != str(self.editor):
+            self.editor.stop()
+        else:
+            self.stop()
+
+    def send_to_editor(self):
+        asset = self.asset_id
+        _, role, _ = self.options[self.role.current()]
+        record = self.records[asset]
+        if record["kind"] != "room":
+            self.editor.add_layer(asset, role)
+            self.tabs.select(self.editor)
+            return
+        if self.editor.model and self.editor.model.layers and not messagebox.askyesno(
+                "Replace the current scene?", "Opening a room replaces your current composition.",
+                parent=self.root):
+            return
+        mask = next((ref["role"] for ref in record.get("media", []) if ref["role"] == "zp01"), None)
+
+        def finished(result):
+            self.editor.start_room(asset, *result)
+            self.tabs.select(self.editor)
+
+        self.submit(f"Open room {asset.key} in Create", lambda: load_room(self.library, asset, role, mask),
+                    finished)
 
     def set_transport(self):
         self.play.configure(state="normal" if self.scene or self.audio else "disabled")
@@ -595,6 +632,7 @@ class Workbench:
         self.play.configure(text="Play")
 
     def tick(self):
+        self.editor.tick()
         try:
             if self.playing:
                 now = time.monotonic()
@@ -683,6 +721,7 @@ class Workbench:
         self.report_error(operation, value.with_traceback(traceback))
 
     def close(self):
+        self.editor.stop()
         self.stop()
         self.save_settings()
         for callback in (self.poll_after, self.tick_after, self.refresh_after):

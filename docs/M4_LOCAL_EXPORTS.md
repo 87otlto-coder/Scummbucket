@@ -62,8 +62,48 @@ Room 7 starter recipe remains pending.
 
 For more costume selections, inspect the supported animation and facing
 pairs. Use an explicit initializing selection before stateful transitions.
-Long stateful spans can use on-demand cursor tracks. Bulk standalone
-transparent costume packages still require a library workflow.
+Long stateful spans can use on-demand cursor tracks.
+
+## Standalone costume library
+
+The batch writes one transparent playback ZIP per usable direction.
+Each ZIP stores the source COST and compact limb cursors. It does not
+pre-render the joint animation period. A content-addressed run reuses
+identical ZIPs and records empty or failed selections individually.
+Choose a room palette explicitly. The preview uses that room's CLUT
+and the costume's original color slots. The preview timing is an
+authored setting, and the report records the full cursor period.
+
+```powershell
+$costumes = "$output\M4-costume-delivery"
+python -B -m scummbucket.costume_batch $game --output-dir $costumes --palette-room 7
+# To test a single costume before the full batch:
+python -B -m scummbucket.costume_batch $game --output-dir "$output\M4-costume-16" --palette-room 7 --costume 16
+```
+
+Open the `costume-batch-*.json` report named by the command to find
+playable ZIP paths and failure reasons. ZIPs run through `scene validate`,
+`scene render` and `scene gif`. Add the corresponding
+`costume-media-*.json` manifest to the portable catalogue pack command.
+The command exits with status 2 when any selection fails while retaining
+successful packages and their catalogue links.
+
+If an animation depends on inherited limbs, pass an initializer file
+using `--initializers`. The file is an array of selection overrides.
+For example, this starts Largo's facing-180 animation 4 after selecting
+animation 1 and advancing four ticks. Treat example timing as a preview
+choice and check the actual rendered silhouette.
+
+```json
+[
+  {"costume": 16, "animation": 4, "facing": 180,
+   "steps": [{"animation": 1, "ticks": 4}]}
+]
+```
+
+The 3,205 identified drawable selections are a reconciliation target.
+The batch does not infer initializers for every animation or repair the
+accepted Costume 129 truncated-cel exception.
 
 ```powershell
 python -B -m scummbucket scene inspect-costume $game --costume 16

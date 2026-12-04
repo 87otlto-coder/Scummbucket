@@ -190,3 +190,33 @@ render manifest. It never changes the archive or extends its declared
 boundary. The existing native renderer must still report the requested
 hardware tag and valid nonsilent PCM. Successful native playback of these
 recovered renditions remains subject to the private acceptance test.
+
+## Owner acceptance and finalization
+
+The owner accepted an additional composed scene with four costumes. Its
+compiled sequence inspection showed one unique pose for costume 2,
+six each for costumes 9 and 75, and seven for costume 101. Costume 101
+changed at 0 through 660 ms at 110 ms intervals, then held its final pose.
+This supports one-shot behavior in the authored sequence, not verified
+original gameplay timing. The owner also accepted opening music in the
+three native captures and Scumm Bar in AdLib and MT-32; a playable PC
+Speaker arrangement for the bar was not established.
+
+An independent read-only scan of the supplied archive reproduced the 47
+unresolved directory pointers: 26 scripts, 15 sounds and six costumes.
+All point into other resource chunks (37 room, five costume, four script,
+one sound). No unlinked top-level headers were found in successfully
+parsed room prefixes. Room 10's sequential scan stops at malformed data
+after the SO wrapper. Do not infer that the unresolved IDs are all unused
+or invent replacements. Keep the original diagnostics.
+
+The `scummbucket.mi1_finalize` command accepts the original archive, the
+existing portable catalogue, its matching costume batch report, a fresh
+output directory, and both recovered Sound 110 capture directories
+(`--capture` repeated). It audits exact failure reasons, checks provenance,
+exports the recovered audio evidence, and repacks all inherited media
+without modifying the prior package. Recovery metadata is preserved and
+must match the native capture manifest. Output `library/catalogue.json`
+and `report.json` become the candidate M5 delivery and review evidence.
+The existing Sound 160 media is retained. No claim of completed
+finalization is made until the private run succeeds.

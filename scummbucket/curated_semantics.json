@@ -11,16 +11,18 @@
         "actor"
       ],
       "evidence": [
-        "M5 native Room 39 actor comparison: actor 1, costume 1, animation 1 facing 180. The shared draw matched all 524 changed pixels."
+        "M5 native Room 39 actor comparison: actor 1, costume 1, animation 1 facing 180. The shared draw matched all 524 changed pixels.",
+        "Owner disassembly of global boot script 1 at 07E3: actor 1 is initialized with costume 1 and Name(\"Guybrush\")."
       ],
       "character_group": {
         "id": "guybrush",
         "name": "Guybrush Threepwood",
-        "verification": "suggested",
+        "verification": "verified",
         "evidence": [
-          "Visual comparison of the owner's M5 contact sheet, 4 December 2026; identity and original usage remain provisional."
+          "Owner disassembly of global boot script 1 at 07E3: actor 1 is initialized with costume 1 and Name(\"Guybrush\")."
         ]
-      }
+      },
+      "display_name": "Guybrush"
     },
     {
       "game": "monkey",
@@ -250,6 +252,34 @@
       "verification": "suggested",
       "evidence": [
         "Visual review of the owner's M5 contact sheet, 4 December 2026; original identity and usage remain unverified."
+      ]
+    },
+    {
+      "game": "monkey",
+      "edition": "dos-vga-floppy",
+      "key": "sound:110",
+      "display_name": "Main theme — opening credits",
+      "tags": [
+        "main-theme",
+        "opening-credits"
+      ],
+      "verification": "verified",
+      "evidence": [
+        "Owner disassembly of boot script 1 assigns Var[87] = 110 in the non-card-4 branch; global script 149 starts Var[87] at 001D or 01A3 and waits for completion at 0A2E."
+      ]
+    },
+    {
+      "game": "monkey",
+      "edition": "dos-vga-floppy",
+      "key": "sound:160",
+      "display_name": "Main theme — opening credits",
+      "tags": [
+        "main-theme",
+        "opening-credits"
+      ],
+      "verification": "verified",
+      "evidence": [
+        "Owner disassembly of boot script 1 assigns Var[87] = 160 in the card-4 branch; global script 149 starts Var[87] at 001D or 01A3 and waits for completion at 0A2E."
       ]
     }
   ]

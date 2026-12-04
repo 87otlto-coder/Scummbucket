@@ -18,14 +18,15 @@ from PIL import Image, ImageTk
 from .asset_library import AssetLibrary
 from .asset_semantics import CLASSIFICATIONS
 from .workbench_errors import record_error
-from .workbench_assets import CATEGORIES, Preferences, matches, media_options, open_preview
+from .workbench_assets import (
+    CATEGORIES, GAMES, Preferences, inspector_sections, matches, media_options, open_preview,
+)
 
 BG = "#191a1e"
 PANEL = "#24252b"
 INK = "#f3efe8"
 MUTED = "#b9b5af"
 ACCENT = "#e8b178"
-GAMES = {"monkey": "The Secret of Monkey Island", "monkey2": "Monkey Island 2"}
 LEGACY_EDITIONS = {"monkey2": "dos-vga"}
 ZOOMS = ("Fit", "1×", "2×", "3×", "4×", "6×")
 STEP = 1000 / 30
@@ -232,8 +233,16 @@ class Workbench:
         self.edit.pack(side="left")
         self.star = ttk.Button(actions, text="Favourite", command=self.favourite, state="disabled")
         self.star.pack(side="left", padx=4)
+        self.technical = ttk.Button(right, text="Source record…", command=self.show_source_record,
+                                    state="disabled")
+        self.technical.pack(side="bottom", anchor="w", padx=8, pady=(8, 0))
         self.details = tk.Text(right, width=32, wrap="word", bg=PANEL, fg=INK,
-                               bd=0, padx=10, pady=10, state="disabled")
+                               font=("Segoe UI", 10), bd=0, padx=13, pady=12, state="disabled")
+        self.details.tag_configure("heading", font=("Segoe UI Semibold", 11),
+                                   foreground=ACCENT, spacing1=12, spacing3=4)
+        self.details.tag_configure("label", font=("Segoe UI Semibold", 10), foreground=MUTED)
+        self.details.tag_configure("value", spacing3=4)
+        self.details.tag_configure("muted", foreground=MUTED)
         details_scroll = ttk.Scrollbar(right, command=self.details.yview)
         details_scroll.pack(side="right", fill="y")
         self.details.configure(yscrollcommand=details_scroll.set)
@@ -412,19 +421,54 @@ class Workbench:
         self.details.configure(state="normal")
         self.details.delete("1.0", "end")
         self.title.configure(text="Select an asset")
-        self.edit.configure(state="normal" if asset_id else "disabled")
-        self.star.configure(state="normal" if asset_id else "disabled")
+        for button in (self.edit, self.star, self.technical):
+            button.configure(state="normal" if asset_id else "disabled")
         if asset_id:
             record = self.records[asset_id]
             annotation = self.preferences.annotation(asset_id)
             self.title.configure(text=annotation.get("name") or
                                  record["semantics"].get("display_name") or asset_id.key)
             self.star.configure(text="Unfavourite" if annotation.get("favourite") else "Favourite")
-            self.details.insert("end", f"{asset_id.game} / {asset_id.edition}\n{asset_id.key}\n\n")
-            for title, data in (("User annotation", annotation), ("Source semantics", record["semantics"]),
-                                ("Catalogue metadata", record["metadata"])):
-                self.details.insert("end", title + "\n" + json.dumps(data, indent=2, ensure_ascii=False) + "\n\n")
+            for heading, rows in inspector_sections(asset_id, record, annotation):
+                self.details.insert("end", heading + "\n", "heading")
+                for label, value in rows:
+                    self.details.insert("end", f"{label}  ", "label")
+                    self.details.insert("end", value + "\n", "value")
+        else:
+            self.details.insert("end", "Select an asset to see its details.", "muted")
         self.details.configure(state="disabled")
+
+    def show_source_record(self):
+        asset_id = self.asset_id
+        if asset_id is None:
+            return
+        record = self.records[asset_id]
+        dialog = tk.Toplevel(self.root)
+        dialog.title(f"Source record · {asset_id.game} / {asset_id.key}")
+        dialog.transient(self.root)
+        dialog.geometry("780x600")
+        dialog.configure(bg=BG)
+        header = ttk.Frame(dialog, padding=10)
+        header.pack(fill="x")
+        ttk.Label(header, text=str(self.paths[asset_id.game, asset_id.edition]),
+                  wraplength=540).pack(side="left", fill="x", expand=True)
+        payload = json.dumps(record, indent=2, ensure_ascii=False)
+
+        def copy_record():
+            dialog.clipboard_clear()
+            dialog.clipboard_append(payload)
+            copy.configure(text="Copied")
+
+        copy = ttk.Button(header, text="Copy JSON", command=copy_record)
+        copy.pack(side="right")
+        content = tk.Text(dialog, wrap="word", bg=PANEL, fg=INK, padx=12, pady=10)
+        scroll = ttk.Scrollbar(dialog, command=content.yview)
+        content.configure(yscrollcommand=scroll.set)
+        scroll.pack(side="right", fill="y")
+        content.pack(fill="both", expand=True)
+        content.insert("end", payload)
+        content.configure(state="disabled")
+        dialog.bind("<Escape>", lambda event: dialog.destroy())
 
     def favourite(self):
         annotation = self.preferences.annotation(self.asset_id)

@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 
 from scummbucket.asset_library import AssetId
-from scummbucket.workbench_assets import Preferences, matches, media_options
+from scummbucket.workbench_assets import Preferences, inspector_sections, matches, media_options
 
 
 class WorkbenchAssetTests(unittest.TestCase):
@@ -40,3 +40,17 @@ class WorkbenchAssetTests(unittest.TestCase):
             {"role": "room_layer", "path": "native.png"},
         ]}
         self.assertEqual([role for _, role, _ in media_options(record)], ["room_layer", "scene_example"])
+
+    def test_inspector_separates_user_classification_and_keeps_raw_hash_out_of_summary(self):
+        asset = AssetId("monkey2", "dos-vga", "room:72")
+        record = {
+            "kind": "room",
+            "metadata": {"width": 320, "height": 144, "alpha_sha256": "private-digest"},
+            "semantics": {"classification": "unclassified", "verification": "unverified"},
+            "media": [{"role": "room_layer", "path": "native.png"}],
+        }
+        sections = dict(inspector_sections(asset, record, {"classification": "environmental_effect"}))
+        self.assertIn(("Dimensions", "320 × 144 px"), sections["Asset"])
+        self.assertIn(("Classification", "Unclassified"), sections["Catalogue"])
+        self.assertIn(("Classification", "Environmental effect"), sections["Your annotation"])
+        self.assertNotIn("private-digest", repr(sections))

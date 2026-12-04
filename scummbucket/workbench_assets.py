@@ -9,6 +9,8 @@ from PIL import Image
 
 from .compiled_scene import load_scene
 
+GAMES = {"monkey": "The Secret of Monkey Island", "monkey2": "Monkey Island 2"}
+EDITIONS = {"dos-vga": "DOS VGA", "dos-vga-floppy": "DOS VGA floppy"}
 DIRECTION = re.compile(r"scene_costume_(\d+)_(\d+)")
 CATEGORIES = {
     "Unclassified": "unclassified", "Rooms": "room", "Objects": "object", "Fonts": "font", "Audio": "sound",
@@ -118,3 +120,49 @@ def open_preview(library, asset_id, role):
         return "audio", (path, rendition)
     with Image.open(path, formats=["PNG"]) as image:
         return "image", image.convert("RGBA")
+
+
+def inspector_sections(asset_id, record, annotation):
+    """Summarize catalogue fields without conflating source and personal metadata."""
+    metadata = record["metadata"]
+    semantic = record["semantics"]
+    overview = [
+        ("Game", GAMES.get(asset_id.game, asset_id.game)),
+        ("Edition", EDITIONS.get(asset_id.edition, asset_id.edition)),
+        ("Asset ID", asset_id.key),
+        ("Type", record["kind"].replace("_", " ").title()),
+    ]
+    size = metadata.get("size") or (metadata.get("width"), metadata.get("height"))
+    if isinstance(size, (list, tuple)) and len(size) == 2 and all(type(n) is int for n in size):
+        overview.append(("Dimensions", f"{size[0]} × {size[1]} px"))
+    if metadata.get("font_height") is not None:
+        overview.append(("Glyph height", f"{metadata['font_height']} px"))
+    overview.append(("Packaged previews", str(len(media_options(record)))))
+
+    source = [
+        ("Classification", semantic["classification"].replace("_", " ").capitalize()),
+        ("Verification", semantic["verification"].capitalize()),
+    ]
+    group = semantic.get("character_group", {})
+    if group.get("name"):
+        source.append(("Character group", group["name"]))
+    if semantic.get("tags"):
+        source.append(("Tags", ", ".join(semantic["tags"])))
+    if semantic.get("description"):
+        source.append(("Description", semantic["description"]))
+    if metadata.get("status"):
+        source.append(("Catalogue status", metadata["status"].replace("_", " ").capitalize()))
+    sections = [("Asset", overview), ("Catalogue", source)]
+
+    personal = []
+    for key, label in (("name", "Name"), ("description", "Description"),
+                       ("classification", "Classification"), ("group", "Group"),
+                       ("tags", "Tags"), ("collections", "Collections")):
+        value = annotation.get(key)
+        if value:
+            if key == "classification":
+                value = value.replace("_", " ").capitalize()
+            personal.append((label, ", ".join(value) if isinstance(value, list) else value))
+    if personal:
+        sections.append(("Your annotation", personal))
+    return sections

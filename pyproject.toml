@@ -16,6 +16,9 @@ workbench = ["Pillow>=12.3,<14"]
 scummbucket = "scummbucket.cli:main"
 scummbucket-workbench = "scummbucket.workbench:main"
 
+[tool.setuptools]
+include-package-data = false
+
 [tool.setuptools.packages.find]
 include = ["scummbucket*"]
 

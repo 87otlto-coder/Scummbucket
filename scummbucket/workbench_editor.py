@@ -21,6 +21,8 @@ class SceneEditor(ttk.Frame):
         super().__init__(parent, padding=8)
         self.app = workbench
         self.model = self.scene = None
+        self.catalogue_path = None
+        self.source_library = None
         self.loop_region = None
         self.inspector = None
         self.records = {}
@@ -156,13 +158,15 @@ class SceneEditor(ttk.Frame):
                               ("Remove waypoint", self.remove_waypoint), ("Patrol return", self.patrol)):
             ttk.Button(buttons, text=label, command=action).pack(side="left", padx=(0, 4))
 
-    def start_room(self, asset, base, mask):
+    def start_room(self, asset, base, mask, source_library, catalogue_path):
         self.stop()
         if self.inspector and self.inspector.winfo_exists():
             self.inspector.close()
         self.loop_region = LoopRegion(0, base.duration_ms)
         self.loop_enabled.set(True)
-        self.records = dict(self.app.library.query(asset.game, asset.edition))
+        self.source_library = source_library
+        self.catalogue_path = catalogue_path
+        self.records = dict(source_library.query(asset.game, asset.edition))
         self.sequences.clear()
         self.serial = 0
         self.position = 0
@@ -200,7 +204,7 @@ class SceneEditor(ttk.Frame):
     def sequence_for(self, asset, role):
         key = asset, role
         if key not in self.sequences:
-            path = self.app.library.media_path(asset, role)
+            path = self.source_library.media_path(asset, role)
             if DIRECTION.fullmatch(role):
                 preview = load_scene(path)
                 if len(preview.entities) != 1 or len(preview.entities[0][2]) != 1:

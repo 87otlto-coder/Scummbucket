@@ -8,12 +8,24 @@ python -m pip install -e '.[workbench]'
 python -m scummbucket.workbench
 ```
 
-Choose **Register library** and open the existing portable `catalogue.json`.
-Register a second one to switch games from the top selector. Legacy MI2
-catalogues are registered as `dos-vga`. The application remembers registered
-paths, the active library, window geometry, and your annotations in
-`%LOCALAPPDATA%\ScummBucket\workbench.json`. Use `--settings` to select a
-separate profile or repeat `--catalogue` to supply catalogues at launch.
+Choose **Import game files** and select an original DOS VGA game folder,
+one of its resource files, or a ZIP containing the original game files.
+Monkey Island uses `000.LFL` and the matching disk files. Monkey Island 2
+uses `MONKEY2.000` and `MONKEY2.001`. Refer to **Coverage** for details
+on missing or unsupported media and see the displayed source location to
+check which copy of the game was imported.
+
+The installer and normal first launch contain no commercial game media.
+Import reads the supplied game files and writes a private, validated cache
+under `%LOCALAPPDATA%\ScummBucket\game-libraries`. Keep the original files
+together. The app reuses a validated cache on repeat import of the same
+source. It remembers local imports, the active game, window geometry and
+annotations in `%LOCALAPPDATA%\ScummBucket\workbench.json`. Use
+`--settings` to select a separate profile.
+
+Earlier milestone preview catalogues are no longer restored automatically.
+Their private files and any user annotations are retained. Imports start
+from decoded room backgrounds, ready for you to create scenes.
 
 ## Explore
 
@@ -41,16 +53,13 @@ separate profile or repeat `--catalogue` to supply catalogues at launch.
 
 ## Current coverage
 
-Playback uses the room and costume packages already present in the registered
-catalogues. Media availability depends on that catalogue. Room components are
-available through packaged layers and compiled scenes. Independent playback
-toggles for room components and original viewport framing remain pending.
-Costume playback uses the palette and initialization embedded in the package.
-Custom palette selection, initialization, anchor overlays, and authored
-object animation sequences remain pending. Audio uses the Windows WAV playback
-API. The Windows smoke check exercises that API without measuring audio
-device output. The Create tab marks the next milestone. The Export tab
-points to the available media copy workflow.
+Imported libraries contain native room and object images, masks, fonts,
+and supported standalone costume selections. Room scripts are outside
+the importer's playback scope. Costume packages use their decoded cursor
+tracks and a preview palette. The importer also indexes audio resources
+and exports playable WAVs for supported embedded MI2 Sound Blaster
+samples. AdLib, Roland MT-32 and PC Speaker music need the separate
+hardware-rendering pipeline.
 
 ## Error reporting
 

@@ -183,7 +183,8 @@ def font_media(font, row, individual_glyphs):
 
 def sweep(archive, room_images=None, checkpoint_dir=None, *, resume_room_images=False,
           object_images=None, resume_object_images=False, room_masks=False,
-          font_images=None, resume_font_images=False, individual_glyphs=False, inspection=None):
+          font_images=None, resume_font_images=False, individual_glyphs=False, inspection=None,
+          analyze_costumes=True):
     if room_masks and room_images is None:
         raise ValueError("Room depth-mask export requires a room image directory")
     if individual_glyphs and font_images is None:
@@ -324,8 +325,10 @@ def sweep(archive, room_images=None, checkpoint_dir=None, *, resume_room_images=
                     except ValueError as exc:
                         row["font_export"] = {}
                         failure(row["font_export"], exc)
-            else:
+            elif analyze_costumes:
                 row.update(status="opened", sequences=checkpoint_costume(raw, checkpoint_dir))
+            else:
+                row["status"] = "raw_resolved"
         except Exception as exc:
             failure(row, exc)
     out["directory_summary"] = dict(Counter(e["directory"] + ":" + e["status"]

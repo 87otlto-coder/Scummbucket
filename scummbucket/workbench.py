@@ -1,4 +1,4 @@
-"""Windows Creative Workbench for existing ScummBucket portable libraries."""
+"""Windows Creative Workbench for assets imported from your DOS VGA games."""
 
 import argparse
 import ctypes
@@ -7,9 +7,10 @@ from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
+from queue import Empty, SimpleQueue
 import time
 import tkinter as tk
-from tkinter import filedialog, messagebox, simpledialog, ttk
+from tkinter import filedialog, messagebox, ttk
 import wave
 import winsound
 
@@ -18,6 +19,7 @@ from PIL import Image, ImageTk
 from .asset_library import AssetLibrary
 from .asset_semantics import CLASSIFICATIONS
 from .workbench_errors import record_error
+from .workbench_import import build_import, checked_archive, import_receipt
 from .workbench_editor import SceneEditor, load_room
 from .workbench_assets import (
     CATEGORIES, DIRECTION, GAMES, Preferences, inspector_sections, matches, media_options, open_preview,
@@ -39,6 +41,9 @@ class Workbench:
         self.preferences = preferences
         self.library = AssetLibrary()
         self.paths = {}
+        self.import_info = {}
+        self.import_cache = preferences.path.parent / "game-libraries"
+        self.import_progress = SimpleQueue()
         self.records = {}
         self.editions = {}
         self.executor = ThreadPoolExecutor(max_workers=2)
@@ -58,14 +63,23 @@ class Workbench:
         root.protocol("WM_DELETE_WINDOW", self.close)
         root.report_callback_exception = self.report_callback_exception
         self.build()
-        paths = {row["path"]: row["edition"] for row in preferences.data["libraries"].values()}
-        for path in catalogues:
-            paths.setdefault(str(path), None)
-        for path, edition in paths.items():
+        for row in preferences.data["libraries"].values():
+            # Older profiles can contain milestone preview catalogues. Only local
+            # game-file imports are restored automatically.
+            if row.get("origin") != "game-files":
+                continue
+            path = Path(row["path"]).resolve()
             try:
-                self.mount(path, edition)
+                if not path.is_relative_to(self.import_cache.resolve()):
+                    raise ValueError("Imported catalogue is outside the local game-library cache")
+                self.mount(path, row["edition"], receipt=import_receipt(path))
             except (ValueError, OSError, TypeError, KeyError) as exc:
-                self.report_error(f"Register library {path}", exc)
+                self.report_error(f"Restore imported game {path}", exc)
+        for path in catalogues:
+            try:
+                self.mount(path)
+            except (ValueError, OSError, TypeError, KeyError) as exc:
+                self.report_error(f"Open explicitly supplied catalogue {path}", exc)
         active = preferences.data.get("active_library")
         label = next((label for label, identity in self.editions.items()
                       if str(self.paths[identity]) == active), None)
@@ -116,7 +130,8 @@ class Workbench:
         self.games = ttk.Combobox(header, textvariable=self.game, width=43, state="readonly")
         self.games.pack(side="left", padx=22)
         self.games.bind("<<ComboboxSelected>>", self.change_library)
-        ttk.Button(header, text="Register library…", command=self.register).pack(side="left")
+        self.import_button = ttk.Button(header, text="Import game files…", command=self.choose_game_files)
+        self.import_button.pack(side="left")
         self.verify_button = ttk.Button(header, text="Validate library", command=self.validate)
         self.verify_button.pack(side="left", padx=8)
         self.coverage_button = ttk.Button(header, text="Coverage", command=self.coverage)
@@ -259,40 +274,79 @@ class Workbench:
         ttk.Label(root, textvariable=self.status, foreground=MUTED, padding=(18, 8)).pack(fill="x")
         self.refresh_after = None
 
-    def mount(self, path, edition=None):
+    def mount(self, path, edition=None, *, receipt=None):
         path = Path(path).resolve()
         document = json.loads(path.read_bytes())
         edition = document.get("edition") or edition or LEGACY_EDITIONS.get(document.get("game"))
         identity = document.get("game"), edition
         self.library.register(path, edition=edition, replace=True)
         self.paths[identity] = path
+        if receipt:
+            self.import_info[identity] = receipt
+        else:
+            self.import_info.pop(identity, None)
         game, edition = identity
         label = f"{GAMES.get(game, game)} / {edition}"
         self.editions[label] = identity
         self.games.configure(values=tuple(self.editions))
         return label
 
-    def register(self):
-        path = filedialog.askopenfilename(parent=self.root, title="Register or replace catalogue",
-                                         filetypes=[("Catalogue JSON", "*.json")])
-        if not path:
-            return
-        document = json.loads(Path(path).read_bytes())
-        edition = document.get("edition") or LEGACY_EDITIONS.get(document.get("game"))
-        if not edition:
-            edition = simpledialog.askstring("Edition", "Edition identifier", parent=self.root)
-            if not edition:
-                return
-        self.game.set(self.mount(path, edition))
-        self.change_library()
-        self.save_settings()
+    def choose_game_files(self):
+        menu = tk.Menu(self.root, tearoff=False)
+        menu.add_command(label="Game folder…", command=self.choose_game_folder)
+        menu.add_command(label="Game file or ZIP…", command=self.choose_game_archive)
+        try:
+            menu.tk_popup(self.import_button.winfo_rootx(),
+                          self.import_button.winfo_rooty() + self.import_button.winfo_height())
+        finally:
+            menu.grab_release()
+
+    def choose_game_folder(self):
+        path = filedialog.askdirectory(parent=self.root, title="Select the original DOS game folder")
+        if path:
+            self.import_game(path)
+
+    def choose_game_archive(self):
+        path = filedialog.askopenfilename(
+            parent=self.root, title="Select an original DOS game file or ZIP",
+            filetypes=(("DOS game files and ZIPs", "*.lfl *.lec *.000 *.001 *.zip"), ("All files", "*.*")))
+        if path:
+            self.import_game(path)
+
+    def import_game(self, path):
+        self.import_button.configure(state="disabled")
+        self.status.set(f"Importing original game files from {path}…")
+
+        def failed(error):
+            self.import_button.configure(state="normal")
+            self.status.set("Game-file import failed. Open Error details for the decoder report.")
+
+        def complete(result):
+            catalogue, receipt = result
+            try:
+                self.game.set(self.mount(catalogue, receipt=receipt))
+                self.change_library()
+                self.save_settings()
+            finally:
+                self.import_button.configure(state="normal")
+            operation = "Reopened" if receipt["reused"] else "Imported"
+            self.status.set(
+                f"{operation} {receipt['asset_count']:,} assets and {receipt['references']:,} media links "
+                f"from {receipt['source']} · {receipt['decode_failures']:,} media issues, "
+                f"{receipt['unavailable_costume_selections']:,} unavailable costume selections. See Coverage.")
+
+        self.submit(f"Import original DOS game from {path}",
+                    lambda: build_import(path, self.import_cache, self.import_progress.put),
+                    complete, failed=failed)
 
     def save_settings(self):
         identity = self.editions.get(self.game.get())
         self.preferences.save(dict(self.preferences.data, geometry=self.root.geometry(),
                                    active_library=str(self.paths[identity]) if identity else "",
-                                   libraries={label: {"path": str(self.paths[identity]), "edition": identity[1]}
-                                              for label, identity in self.editions.items()}))
+                                   libraries={label: {"path": str(self.paths[identity]), "edition": identity[1],
+                                                      "origin": "game-files"}
+                                              for label, identity in self.editions.items()
+                                              if identity in self.import_info}))
 
     def change_library(self, event=None):
         identity = self.editions.get(self.game.get())
@@ -300,7 +354,10 @@ class Workbench:
             button.configure(state="normal" if identity else "disabled")
         self.asset_id = None
         self.records = dict(self.library.query(*identity)) if identity else {}
-        self.status.set(str(self.paths[identity]) if identity else "Register a portable catalogue to begin.")
+        receipt = self.import_info.get(identity)
+        self.status.set(f"Game files: {receipt['source']}" if receipt else
+                        str(self.paths[identity]) if identity else
+                        "Import your original DOS VGA game files to begin.")
         self.refresh()
         if event is not None:
             self.save_settings()
@@ -309,6 +366,11 @@ class Workbench:
         self.jobs.append((self.executor.submit(action), operation, completed, current, failed))
 
     def poll(self):
+        while True:
+            try:
+                self.status.set(self.import_progress.get_nowait())
+            except Empty:
+                break
         for job in self.jobs[:]:
             future, operation, completed, current, failed = job
             if not future.done():
@@ -336,16 +398,29 @@ class Workbench:
         scroll.pack(side="right", fill="y")
         content.configure(yscrollcommand=scroll.set)
         content.pack(fill="both", expand=True)
-        content.insert("end", str(self.paths[identity]) + "\n\n")
-        content.insert("end", json.dumps(self.library.coverage(*identity), indent=2))
+        path = self.paths[identity]
+        receipt = self.import_info.get(identity)
+        if receipt:
+            content.insert("end", f"Original game files: {receipt['source']}\n"
+                           f"Local cache: {path.parent}\n\n")
+            content.insert("end", path.with_name("import-coverage.json").read_text(encoding="utf-8"))
+        else:
+            content.insert("end", str(path) + "\n\n")
+            content.insert("end", json.dumps(self.library.coverage(*identity), indent=2))
         content.configure(state="disabled")
 
     def validate(self):
         identity = self.editions[self.game.get()]
         path = self.paths[identity]
+        receipt = self.import_info.get(identity)
         self.status.set(f"Validating {path.name}…")
 
         def check():
+            if receipt:
+                import_receipt(path)
+                sources = json.loads(path.read_bytes())["sources"]
+                if checked_archive(Path(receipt["source"])).sources != sources:
+                    raise ValueError("Original game files differ from this library. Import the current files again.")
             library = AssetLibrary()
             library.register(path, edition=identity[1])
             return library.validate(*identity)
@@ -454,7 +529,10 @@ class Workbench:
         dialog.configure(bg=BG)
         header = ttk.Frame(dialog, padding=10)
         header.pack(fill="x")
-        ttk.Label(header, text=str(self.paths[asset_id.game, asset_id.edition]),
+        identity = asset_id.game, asset_id.edition
+        receipt = self.import_info.get(identity)
+        provenance = f"Game files: {receipt['source']}" if receipt else str(self.paths[identity])
+        ttk.Label(header, text=provenance,
                   wraplength=540).pack(side="left", fill="x", expand=True)
         payload = json.dumps(record, indent=2, ensure_ascii=False)
 
@@ -573,7 +651,10 @@ class Workbench:
         asset = self.asset_id
         _, role, _ = self.options[self.role.current()]
         record = self.records[asset]
+        path = self.paths[asset.game, asset.edition]
         if record["kind"] != "room":
+            if self.editor.catalogue_path is not None and path != self.editor.catalogue_path:
+                raise ValueError("The current scene uses a different source library. Start a room from this import first.")
             self.editor.add_layer(asset, role)
             self.tabs.select(self.editor)
             return
@@ -583,12 +664,16 @@ class Workbench:
             return
         mask = next((ref["role"] for ref in record.get("media", []) if ref["role"] == "zp01"), None)
 
+        def prepare_room():
+            library = AssetLibrary()
+            library.register(path, edition=asset.edition)
+            return (*load_room(library, asset, role, mask), library, path)
+
         def finished(result):
             self.editor.start_room(asset, *result)
             self.tabs.select(self.editor)
 
-        self.submit(f"Open room {asset.key} in Create", lambda: load_room(self.library, asset, role, mask),
-                    finished)
+        self.submit(f"Open room {asset.key} in Create", prepare_room, finished)
 
     def set_transport(self):
         self.play.configure(state="normal" if self.scene or self.audio else "disabled")
@@ -737,7 +822,6 @@ class Workbench:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--catalogue", action="append", default=[], type=Path)
     parser.add_argument("--settings", type=Path, default=Path(
         os.environ.get("LOCALAPPDATA", Path.home())) / "ScummBucket" / "workbench.json")
     args = parser.parse_args()
@@ -750,7 +834,7 @@ def main():
         faulthandler.enable(file=crash_log)
         root = tk.Tk()
         root.withdraw()
-        Workbench(root, Preferences(args.settings), args.catalogue)
+        Workbench(root, Preferences(args.settings))
         root.deiconify()
         root.mainloop()
     except Exception as exc:

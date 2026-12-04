@@ -69,6 +69,15 @@ budgets, three representative default loops, and the contextual Room 7 to
 9 marker handoff on AdLib and Roland MT-32. A capture budget records
 runtime timing evidence and leaves WAV coverage to be verified separately.
 
+## M4 feature freeze
+
+M4 delivery focuses on asset extraction, playable animation and native audio
+exports, portable catalogue links, and authored demonstration scenes. The
+existing runtime comparisons remain regression evidence. Room 28 uses
+captured prop and actor draw state. Independent reconstruction of its
+entry scripts is outside M4 scope, and held-out scene acceptance may use
+an explicit recipe. Costume 129 is an accepted bounded decoding exception.
+
 ## Remaining acceptance gates
 
 | Gate | Evidence still needed |
@@ -76,11 +85,11 @@ runtime timing evidence and leaves WAV coverage to be verified separately.
 | Costume completeness and exception handling | Costume 129 still points to one truncated 2 × 2 cel through 12 directions. Its bounded payload decodes three of four pixels. The 11 long cycles passed full-period cursor replay against the on-demand sampler. Original-engine full-period capture and export coverage remain open. |
 | Original gameplay and script-driven behavior | The forced Largo and inventory paths verify runtime behavior for observed selections. The natural triggers and general discovery of the necessary script state remain open. Dynamic palette and room script behavior still need broader independent coverage. |
 | Full-library media | The resumable batch validates supported graphics and supplied media on synthetic fixtures. The native metadata sweep established 3,205 drawable costume selections and 409 sound renditions. Media coverage is still incomplete across costume selections and native hardware variants. |
-| Blind acceptance | The seeded probes covered Room 81 background and object frames, a Room 59 actor cursor sequence, inventory resource selection, a musical cue across three hardware variants, and a font phrase. Room 28 matched 32 final indexed and RGB viewport checksums using observed draw state and a palette predicted from the archive, the outgoing palette and measured timers. Independent prediction of draw state remains open. |
+| Blind acceptance | The seeded probes covered Room 81 background and object frames, a Room 59 actor cursor sequence, inventory resource selection, a musical cue across three hardware variants, and a font phrase. Room 28 matched 32 final indexed and RGB viewport checksums using observed draw state and a palette predicted from the archive, the outgoing palette and measured timers. Held-out archive-to-recipe export remains a delivery check. |
 | Demonstrations | The requested Bloody Lip and Woodtick native scene packages and demonstration outputs remain outstanding. Existing Room 7 cursor, viewport and RGB results are diagnostic comparisons. |
 | Release acceptance | Consolidate M1–M3 regression evidence, record the complete batch run and individually justified exceptions, and obtain owner review of the final report. |
 
-The latest Windows suite ran 256 tests with eight skips and no failures.
+The latest Windows suite ran 257 tests with eight skips and no failures.
 Repository commits contain code, synthetic fixtures, and aggregate findings.
 Original-game inputs and runtime captures remain in the private fixture.
 

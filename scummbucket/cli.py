@@ -21,6 +21,17 @@ from .palette_bundle_render import render_palette_event_bundle
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="scummbucket", description="SCUMM resource investigation (initial MI2 DOS scope)")
     sub = parser.add_subparsers(dest="command", required=True)
+    batch = sub.add_parser("batch", help="Resume native exports and build a verified portable catalogue")
+    batch.add_argument("archive", type=Path)
+    batch.add_argument("--output-dir", type=Path, required=True)
+    batch.add_argument("--category", action="append", choices=("room", "object", "font"))
+    batch.add_argument("--media-manifest", action="append", type=Path, default=[])
+    batch.add_argument("--script-audit", type=Path)
+    batch.add_argument("--soundblaster", nargs=2, action="append", default=[], metavar=("SOUND_ID", "WAV"),
+                       help="Verify a supplied WAV against its native Sound Blaster rendition")
+    batch.add_argument("--audio-capture", action="append", type=Path, default=[],
+                       help="Verify an existing native WAV or trace-only capture directory")
+    batch.add_argument("--resume", action="store_true")
     scene = sub.add_parser("scene", help="Validate or render a compiled scene package")
     actions = scene.add_subparsers(dest="scene_action", required=True)
     actions.add_parser("validate").add_argument("input", type=Path)
@@ -40,10 +51,15 @@ def main(argv=None) -> int:
     trace_input.add_argument("--scummvm-log", type=Path)
     for selector in ("room", "actor", "animation"):
         actor_trace.add_argument(f"--{selector}", type=int)
+    actor_trace.add_argument("--timeline", action="store_true", help="Replay consecutive selections from a ScummVM log")
     compile_scene_args = actions.add_parser("compile", help="Compile supported archive room assets")
     compile_scene_args.add_argument("input", type=Path)
     compile_scene_args.add_argument("--recipe", type=Path, required=True)
     compile_scene_args.add_argument("--output-dir", type=Path, required=True)
+    scene_media = actions.add_parser("media-manifest", help="Package a scene and link its room and costumes")
+    scene_media.add_argument("input", type=Path)
+    scene_media.add_argument("--catalogue", type=Path, required=True)
+    scene_media.add_argument("--output-dir", type=Path, required=True)
     render_scene = actions.add_parser("render")
     render_scene.add_argument("input", type=Path)
     render_scene.add_argument("--output-dir", type=Path, required=True)
@@ -174,6 +190,18 @@ def main(argv=None) -> int:
     event_render.add_argument("--json", action="store_true",
                               help="Print complete result as JSON")
     args = parser.parse_args(argv)
+    if args.command == "batch":
+        from .asset_batch import CATEGORIES, run_batch
+
+        try:
+            result = run_batch(args.archive, args.output_dir, categories=args.category or CATEGORIES,
+                               media_manifests=args.media_manifest, script_audit=args.script_audit,
+                               sampled=args.soundblaster, captures=args.audio_capture, resume=args.resume)
+        except (KeyError, OSError, TypeError, ValueError) as exc:
+            print(f"Batch failed: {exc}", file=sys.stderr)
+            return 2
+        print(json.dumps(result, indent=2))
+        return 0 if result["status"] == "success" else 2
     if args.command == "scene":
         from .compiled_scene import load_scene
         from .inspector import InspectionError
@@ -189,7 +217,15 @@ def main(argv=None) -> int:
                 print(json.dumps(comparison, indent=2))
                 return 2 if comparison["mismatches"] else 0
             if args.scene_action == "verify-actor-trace":
-                from .actor_trace import compare_actor_trace, parse_actor_log
+                from .actor_trace import compare_actor_timeline, compare_actor_trace, parse_actor_log
+
+                if args.timeline:
+                    if args.scummvm_log is None or None in (args.room, args.actor) or args.animation is not None:
+                        raise ValueError("--timeline requires --scummvm-log, --room and --actor without --animation")
+                    log = args.scummvm_log.read_text(encoding="utf-8", errors="replace")
+                    comparison = compare_actor_timeline(args.input, log, room=args.room, actor=args.actor)
+                    print(json.dumps(comparison, indent=2))
+                    return 2 if comparison["mismatches"] else 0
 
                 if args.scummvm_log:
                     if None in (args.room, args.actor, args.animation):
@@ -208,6 +244,12 @@ def main(argv=None) -> int:
                 recipe = json.loads(args.recipe.read_text(encoding="utf-8"))
                 manifest = compile_scene(args.input, recipe, args.output_dir)
                 print(json.dumps({"status": "success", "manifest": str(manifest)}))
+                return 0
+            if args.scene_action == "media-manifest":
+                from .scene_media import package_scene
+
+                catalogue = json.loads(args.catalogue.read_bytes())
+                print(json.dumps(package_scene(args.input, catalogue, args.output_dir), indent=2))
                 return 0
             scene = load_scene(args.input)
             result = {"status": "success", "size": scene.size, "duration_ms": scene.duration_ms}

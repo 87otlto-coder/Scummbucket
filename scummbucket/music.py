@@ -349,6 +349,24 @@ def woodtick_trace(archive, data, control_map):
             'renditions': renditions}
 
 
+def sound_rendition_chunks(data, start, end):
+    first = next(chunks(data, start + 8, end), None)
+    if first is None:
+        raise ValueError('empty SOUN container')
+    tag, wrapper, limit = first
+    if tag != b'SOU ':
+        return None, list(chunks(data, start + 8, end, payload_sizes=True))
+    declared_payload = limit - wrapper - 8
+    if limit == end:
+        return declared_payload, list(chunks(data, wrapper + 8, end, payload_sizes=True))
+    if declared_payload:
+        raise ValueError('SOU size disagrees with SOUN boundary')
+    outer = list(chunks(data, limit, end, payload_sizes=True))
+    if outer != [(b'ADL ', limit, end)]:
+        raise ValueError('unrecognized data after zero-length SOU')
+    return declared_payload, outer
+
+
 def inventory(path, output, selected, trace=False):
     archive, data = inspect_archive(path)
     if data is None:
@@ -375,21 +393,12 @@ def inventory(path, output, selected, trace=False):
         if export:
             write_bytes(output / f'{sound_id:03}.soun', native)
         try:
-            tag, wrapper, limit = next(chunks(data, start + 8, end))
-            if tag == b'SOU ':
-                sound['sou_declared_payload_bytes'] = limit - wrapper - 8
-                if limit != end:
-                    if limit != wrapper + 8:
-                        raise ValueError('SOU size disagrees with SOUN boundary')
-                    outer = list(chunks(data, limit, end, payload_sizes=True))
-                    if outer != [(b'ADL ', limit, end)]:
-                        raise ValueError('unrecognized data after zero-length SOU')
+            declared_payload, outer = sound_rendition_chunks(data, start, end)
+            if declared_payload is not None:
+                sound['sou_declared_payload_bytes'] = declared_payload
+                if declared_payload == 0 and outer:
                     sound['status'] = 'zero_length_sou_recovered_from_soun'
-                else:
-                    outer = list(chunks(data, wrapper + 8, end, payload_sizes=True))
-            else:
-                outer = list(chunks(data, start + 8, end, payload_sizes=True))
-        except (ValueError, StopIteration) as exc:
+        except ValueError as exc:
             sound.update(status='invalid_sound_container', error=str(exc))
             continue
         for number, (tag, at, stop) in enumerate(outer):

@@ -22,6 +22,10 @@ def paint_scaled(costume, pixels, width, x, y, facing, positions, scale):
         if decoded is None:
             continue
         _, cel = decoded
+        if not cel.slots:
+            dx += cel.move_x
+            dy -= cel.move_y
+            continue
         rx, ry = dx + cel.rel_x, dy + cel.rel_y
         phase_x = 128 - step * abs(rx)
         phase_y = 128 - abs(ry)

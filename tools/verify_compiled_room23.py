@@ -1,5 +1,6 @@
 """Validate the compiled compositor against the private Room 23 walk fixture."""
 import argparse
+from dataclasses import replace
 from hashlib import sha256
 from io import BytesIO
 import json
@@ -12,7 +13,7 @@ from scummbucket.costume_playback import pose_png
 from scummbucket.inspector import chunks
 from scummbucket.object_images import _decode_zplane
 from scummbucket.palette_probe import decode_room_background_indexed
-from scummbucket.scene_compile import linked_costumes, read_archive, read_costume
+from scummbucket.scene_compile import INDEX_PALETTE, linked_costumes, read_archive, read_costume
 from scummbucket.scene_verify import compare_frame
 
 
@@ -35,6 +36,7 @@ def verify(root):
     mask = Image.frombytes("L", size, _decode_zplane(data, plane, width=size[0], height=size[1]))
     costume = read_costume(data, linked_costumes(archive)[1])
     counts = {"control": 0, "normal": 0, "disabled_mask": 0}
+    timed_frames = {"control": [], "normal": []}
     for pose in poses:
         limbs, facing = pose["limbs"], pose["facing"]
         if pose["moving"]:
@@ -56,21 +58,38 @@ def verify(root):
                 image.putpalette(palette)
                 return image.convert("RGBA")
 
-            png, anchor = pose_png(costume, limbs, facing, palette)
+            png, anchor = pose_png(costume, limbs, facing, INDEX_PALETTE)
             with Image.open(BytesIO(png)) as sprite:
-                sequence = Sequence((Frame(sprite.convert("RGBA"), tuple(anchor), 1),), (1,))
+                indexed = Image.frombytes("P", sprite.size, sprite.getchannel("R").tobytes())
+                indexed.info["scummbucket_alpha"] = sprite.getchannel("A")
+                sequence = Sequence((Frame(indexed, tuple(anchor), 1, "room"),), (1,))
             foreground = mask if mode == "normal" and pose["plane"] == 2 else None
-            reference, background = rgba(front), rgba(bg["indexed_pixels"])
+            state = (pose[mode]["present_ms"], sequence, (pose["x"], pose["y"]),
+                     0, 100, 0, False, True, foreground, 0)
+            timed_frames[mode].append((state, palette, rgba(front)))
 
-            def render(occlusion):
-                state = (0, sequence, (pose["x"], pose["y"]), 0, 100, 0, False, True, occlusion, 0)
-                scene = Scene(background, (0, 0), size, 1, (("actor", (0,), (state,)),))
-                return scene.frame_at(0)
-
-            counts[mode] += compare_frame(render(foreground), reference)["mismatches"]
-            if foreground is not None:
-                counts["disabled_mask"] += compare_frame(render(None), reference)["mismatches"]
-    return {"frames_per_mode": len(poses), "mismatches": counts}
+    first_mismatch = {"control": None, "normal": None}
+    background = Image.frombytes("P", size, bg["indexed_pixels"])
+    for mode, frames in timed_frames.items():
+        origin = frames[0][0][0]
+        times = tuple(state[0] - origin for state, _, _ in frames)
+        if tuple(sorted(set(times))) != times:
+            raise ValueError(f"Reference times must increase for {mode}")
+        states = tuple((time, *state[1:]) for time, (state, _, _) in zip(times, frames))
+        scene = Scene(background, (0, 0), size, times[-1] + 1, (("actor", times, states),),
+                      times, tuple(palette for _, palette, _ in frames), True)
+        unmasked = replace(scene, entities=(("actor", times, tuple(
+            (*state[:8], None, state[9]) for state in states)),))
+        for time, state, (_, _, reference) in zip(times, states, frames):
+            comparison = compare_frame(scene.frame_at(time), reference)
+            counts[mode] += comparison["mismatches"]
+            if comparison["mismatches"] and first_mismatch[mode] is None:
+                first_mismatch[mode] = {"time_ms": time, **comparison}
+            if state[8] is not None:
+                counts["disabled_mask"] += compare_frame(unmasked.frame_at(time), reference)["mismatches"]
+    return {"frames_per_mode": len(poses), "background_indices_checked": len(poses) * area * 2,
+            "rgba_pixels_checked": len(poses) * area * 2, "mismatches": counts,
+            "first_mismatch": first_mismatch}
 
 
 if __name__ == "__main__":

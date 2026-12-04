@@ -15,6 +15,14 @@ class Cel:
     slots: bytes
 
 
+class TruncatedCelError(ValueError):
+    def __init__(self, offset, payload_offset, limit, decoded_pixels, required_pixels):
+        super().__init__("truncated cel")
+        self.details = {"cel_offset": offset, "payload_offset": payload_offset,
+                        "resource_limit": limit, "decoded_pixels": decoded_pixels,
+                        "required_pixels": required_pixels}
+
+
 class ClassicCostume:
     header = Struct("<HHhhhh")
 
@@ -102,14 +110,14 @@ class ClassicCostume:
         fields = self.header.unpack_from(self.data, offset)
         area = fields[0] * fields[1]
         pos = offset + self.header.size
-        if not area or area > 255 * (len(self.data) - pos):
+        if area > 255 * (len(self.data) - pos):
             raise ValueError("invalid cel dimensions")
         slots = bytearray()
         shift = 3 if self.colors == 32 else 4
         mask = (1 << shift) - 1
         while len(slots) < area:
             if pos >= len(self.data):
-                raise ValueError("truncated cel")
+                raise TruncatedCelError(offset, offset + self.header.size, len(self.data), len(slots), area)
             encoded = self.data[pos]
             slot, count = encoded >> shift, encoded & mask
             pos += 1
@@ -140,8 +148,9 @@ def compose(costume, background, width, x, y, facing, positions):
         offset, cel = decoded
         left = x + step * (dx + cel.rel_x)
         top = y + dy + cel.rel_y
-        placements.append(dict(limb=number, position=position, cost_offset=offset,
-                               origin=[left, top], x_step=step, size=[cel.width, cel.height]))
+        if cel.slots:
+            placements.append(dict(limb=number, position=position, cost_offset=offset,
+                                   origin=[left, top], x_step=step, size=[cel.width, cel.height]))
         for i, slot in enumerate(cel.slots):
             if slot:
                 col, row = divmod(i, cel.height)

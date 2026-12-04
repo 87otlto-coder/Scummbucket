@@ -52,6 +52,10 @@ def _object_header(decoded: bytes, item: dict, source: str) -> tuple[dict | None
     record = {"object_id": obj_id, "chunk_tag": tag, "source_offset": offset,
               "byte_length": item["length"], "header_offset": h.offset,
               "evidence": "decoded_v5_header"}
+    if tag == "OBCD":
+        record["verb_chunks"] = [{"tag": "VERB", "source_offset": child.offset,
+                                  "byte_length": child.length}
+                                 for child in children if child.tag == "VERB"]
 
     if tag == "OBIM":
         declared = int.from_bytes(decoded[h.offset + 10:h.offset + 12], "little")

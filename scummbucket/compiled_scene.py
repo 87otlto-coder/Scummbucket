@@ -6,7 +6,8 @@ from fractions import Fraction
 import hashlib
 import json
 from io import BytesIO
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+from zipfile import BadZipFile, ZipFile
 
 
 def integer(value, label, minimum=0):
@@ -26,6 +27,7 @@ class Frame:
     image: object
     offset: tuple
     end_ms: int
+    palette_name: str | None = None
 
 
 @dataclass(frozen=True)
@@ -43,23 +45,71 @@ class Sequence:
         return self.frames[bisect_right(self.ends, position)]
 
 
+@dataclass(frozen=True)
+class CostumeSequence:
+    costume: object
+    tracks: tuple
+    facing: int
+    tick_ms: int
+    scale: int
+    palette: bytes
+    animated_palette: bool
+
+    def sample(self, elapsed, palette, size, screen):
+        from PIL import Image
+        from .costume_playback import pose_png, sample_cursor, scaled_pose
+
+        tick = int(elapsed // self.tick_ms)
+        pose = tuple(sample_cursor(cursors, start, tick) for cursors, start in self.tracks)
+        palette = palette if self.animated_palette else self.palette
+        if self.scale != 255:
+            sprite = scaled_pose(self.costume, pose, self.facing, palette, size, screen, self.scale)
+            return Frame(sprite, (-screen[0], -screen[1]), 0)
+        png, offset = pose_png(self.costume, pose, self.facing, palette)
+        with Image.open(BytesIO(png), formats=["PNG"]) as sprite:
+            return Frame(sprite.convert("RGBA"), offset, 0)
+
+
+def portable_member(name):
+    path = PurePosixPath(name)
+    if not path.parts or path.is_absolute() or "\\" in name or ":" in name or ".." in path.parts:
+        raise ValueError(f"Invalid portable scene asset path: {name}")
+    return path.as_posix()
+
+
 def load_scene(path):
-    """Validate version 1 and decode all referenced images before export."""
+    """Validate a scene manifest or a portable ZIP and load its referenced assets."""
+    path = Path(path).resolve()
+    if path.suffix.lower() == ".zip":
+        try:
+            with ZipFile(path) as archive:
+                if len(set(archive.namelist())) != len(archive.namelist()):
+                    raise ValueError("Portable scene has duplicate member names")
+                return load_scene_spec(json.loads(archive.read("scene.json")),
+                                       lambda name: archive.read(portable_member(name)))
+        except (BadZipFile, KeyError) as exc:
+            raise ValueError(f"Invalid portable scene package: {exc}") from exc
+    root = path.parent
+
+    def read_bytes(name):
+        source = (root / name).resolve()
+        if not source.is_relative_to(root):
+            raise ValueError(f"Asset escapes package: {source}")
+        return source.read_bytes()
+
+    return load_scene_spec(json.loads(path.read_bytes()), read_bytes)
+
+
+def load_scene_spec(spec, read_bytes):
     from PIL import Image
 
-    path = Path(path).resolve()
-    root = path.parent
-    spec = json.loads(path.read_text(encoding="utf-8"))
-    if spec["version"] != 1:
+    if spec["version"] not in (1, 2, 3):
         raise ValueError("Unsupported scene format version")
 
     def asset_bytes(ref):
-        source = (root / ref["path"]).resolve()
-        if not source.is_relative_to(root):
-            raise ValueError(f"Asset escapes package: {source}")
-        data = source.read_bytes()
+        data = read_bytes(ref["path"])
         if hashlib.sha256(data).hexdigest() != ref["sha256"]:
-            raise ValueError(f"Asset hash differs: {source}")
+            raise ValueError(f"Asset hash differs: {ref['path']}")
         return data
 
     palettes = {}
@@ -69,44 +119,108 @@ def load_scene(path):
             raise ValueError(f"Palette {name} must contain exactly 256 RGB entries")
         palettes[name] = colors
 
-    def image(ref):
+    def image(ref, *, preserve_indices=False):
         encoding = ref.get("encoding", "png")
         if encoding == "png":
             with Image.open(BytesIO(asset_bytes(ref)), formats=["PNG"]) as pixels:
                 return pixels.convert("RGBA")
-        if encoding != "indexed8":
+        if encoding not in ("indexed8", "indexed8-alpha"):
             raise ValueError(f"Unsupported image encoding: {encoding}")
         width, height = pair(ref["size"], "indexed image size", 1)
         data = asset_bytes(ref)
-        if len(data) != width * height:
+        area = width * height
+        if len(data) != area * (2 if encoding == "indexed8-alpha" else 1):
             raise ValueError("Indexed image has an invalid byte count")
         name = ref["palette"]
         if name not in palettes:
             raise ValueError(f"Unknown indexed palette: {name}")
-        pixels = Image.frombytes("P", (width, height), data)
+        pixels = Image.frombytes("P", (width, height), data[:area])
         pixels.putpalette(palettes[name])
         transparent = ref.get("transparent_index")
         if transparent is not None:
             if integer(transparent, "transparent index") > 255:
                 raise ValueError("Transparent index must be in 0..255")
             pixels.info["transparency"] = transparent
-        return pixels.convert("RGBA")
+        if encoding == "indexed8-alpha":
+            if transparent is not None:
+                raise ValueError("Indexed image must use one transparency representation")
+            pixels.info["scummbucket_alpha"] = Image.frombytes("L", (width, height), data[area:])
+        if preserve_indices:
+            return pixels
+        return indexed_rgba(pixels)
+    duration = integer(spec["duration_ms"], "duration_ms", 1)
+    timeline = spec.get("palette_timeline")
+    if ((spec["version"] == 2 and timeline is None)
+            or (spec["version"] == 1 and timeline is not None)):
+        raise ValueError("A palette timeline requires scene format version 2 or later")
+    timeline_name = None
+    palette_times = ()
+    palette_frames = ()
+    if timeline is not None:
+        timeline_name = timeline["palette"]
+        if timeline_name not in palettes:
+            raise ValueError("Palette timeline must reference a known palette")
+        timestamps = tuple(integer(time, "palette time", 1) for time in timeline["times_ms"])
+        if timestamps != tuple(sorted(set(timestamps))) or any(time >= duration for time in timestamps):
+            raise ValueError("Palette times must increase and be inside the scene duration")
+        data = asset_bytes(timeline)
+        if len(data) != len(timestamps) * 768:
+            raise ValueError("Palette timeline byte count does not match its timestamps")
+        palette_times = (0, *timestamps)
+        palette_frames = (palettes[timeline_name], *(data[i:i + 768] for i in range(0, len(data), 768)))
 
-    background = image(spec["background"])
+    background_ref = spec["background"]
+    background_animated = (timeline_name is not None and background_ref.get("palette") == timeline_name
+                           and background_ref.get("encoding") in ("indexed8", "indexed8-alpha"))
+    background = image(background_ref, preserve_indices=background_animated)
     size = pair(spec.get("size", list(background.size)), "size", 1)
     camera = pair(spec.get("camera", [0, 0]), "camera", 0)
     if any(origin + extent > bound for origin, extent, bound in zip(camera, size, background.size)):
         raise ValueError("Camera viewport exceeds the background")
-    duration = integer(spec["duration_ms"], "duration_ms", 1)
     sequences = {}
     for name, asset in spec["sequences"].items():
         if not asset.get("provenance"):
             raise ValueError(f"Sequence {name} needs provenance")
+        if "costume_tracks" in asset:
+            from .classic_costume import ClassicCostume
+
+            if spec["version"] != 3:
+                raise ValueError("Costume cursor tracks require scene format version 3")
+            costume = ClassicCostume(asset_bytes(asset["costume"]))
+            colors = bytes(asset["costume_palette"])
+            if len(colors) != costume.colors:
+                raise ValueError("Costume palette has an invalid length")
+            costume.palette = colors
+            if len(asset["costume_tracks"]) != 16:
+                raise ValueError("Expected 16 costume limb tracks")
+            tracks = []
+            for limb, track in enumerate(asset["costume_tracks"]):
+                cursors = tuple(integer(cursor, "costume cursor") for cursor in track["cursors"])
+                start = integer(track["loop_start"], "costume limb loop start")
+                if not 0 <= start < len(cursors) <= 128 or any(
+                        cursor > 32767 and cursor != 65535 for cursor in cursors):
+                    raise ValueError("Invalid costume limb track")
+                for cursor in set(cursors):
+                    costume.limb(limb, cursor)
+                tracks.append((cursors, start))
+            facing = integer(asset["facing"], "costume facing")
+            scale = integer(asset["native_scale"], "native scale", 1)
+            if facing not in (0, 90, 180, 270) or scale > 255:
+                raise ValueError("Invalid costume facing or scale")
+            palette_name = asset["palette"]
+            sequences[name] = CostumeSequence(costume, tuple(tracks), facing,
+                integer(asset["tick_ms"], "costume tick duration", 1), scale,
+                palettes[palette_name], palette_name == timeline_name)
+            continue
         end = 0
         frames = []
         for frame in asset["frames"]:
             end += integer(frame["duration_ms"], "frame duration", 1)
-            frames.append(Frame(image(frame), pair(frame.get("offset", [0, 0]), "offset"), end))
+            animated = (timeline_name is not None and frame.get("palette") == timeline_name
+                        and frame.get("encoding") in ("indexed8", "indexed8-alpha"))
+            frames.append(Frame(image(frame, preserve_indices=animated),
+                                pair(frame.get("offset", [0, 0]), "offset"), end,
+                                timeline_name if animated else None))
         if not frames:
             raise ValueError(f"Empty sequence: {name}")
         loop_start = integer(asset.get("loop_start_ms", 0), "sequence loop start")
@@ -151,6 +265,8 @@ def load_scene(path):
             loop, visible = key.get("loop", False), key.get("visible", True)
             if type(loop) is not bool or type(visible) is not bool:
                 raise ValueError(f"Invalid loop or visibility flag: {name}")
+            if isinstance(sequences[sequence], CostumeSequence) and (loop or key.get("phase_ms", 0)):
+                raise ValueError("Costume cursor sequences use their authored interval timing")
             mask_name = key.get("occlusion_mask")
             if mask_name is not None and mask_name not in masks:
                 raise ValueError(f"Unknown occlusion mask {mask_name} for {name}")
@@ -163,7 +279,19 @@ def load_scene(path):
             raise ValueError(f"Empty entity timeline: {name}")
         entities.append((name, tuple(state[0] for state in states), tuple(states)))
 
-    return Scene(background, camera, size, duration, tuple(entities))
+    return Scene(background, camera, size, duration, tuple(entities),
+                 palette_times, palette_frames, background_animated)
+
+
+def indexed_rgba(pixels, palette=None):
+    if palette is not None:
+        pixels = pixels.copy()
+        pixels.putpalette(palette)
+    result = pixels.convert("RGBA")
+    alpha = pixels.info.get("scummbucket_alpha")
+    if alpha is not None:
+        result.putalpha(alpha)
+    return result
 
 
 @dataclass(frozen=True)
@@ -173,6 +301,12 @@ class Scene:
     size: tuple
     duration_ms: int
     entities: tuple
+    palette_times: tuple = ()
+    palette_frames: tuple = ()
+    background_animated: bool = False
+
+    def palette_at(self, time_ms):
+        return self.palette_frames[bisect_right(self.palette_times, time_ms) - 1]
 
     def drawables_at(self, time_ms):
         from PIL import Image, ImageChops
@@ -185,10 +319,15 @@ class Scene:
             start, sequence, position, depth, scale, phase, loop, visible, mask, draw_order = states[
                 bisect_right(times, time_ms) - 1]
             if visible:
-                frame = sequence.sample(time_ms - start + phase, loop)
+                if isinstance(sequence, CostumeSequence):
+                    screen = position[0] - left, position[1] - top
+                    palette = self.palette_at(time_ms) if sequence.animated_palette else None
+                    frame = sequence.sample(time_ms - start, palette, self.size, screen)
+                else:
+                    frame = sequence.sample(time_ms - start + phase, loop)
                 draws.append((depth, position[1], draw_order, name, position, scale, frame, mask))
         for _, _, _, name, (x, y), scale, frame, mask in sorted(draws):
-            sprite = frame.image
+            sprite = indexed_rgba(frame.image, self.palette_at(time_ms)) if frame.palette_name else frame.image
             if scale != 100:
                 size = tuple(max(1, n * scale // 100) for n in sprite.size)
                 sprite = sprite.resize(size, Image.Resampling.NEAREST)
@@ -204,7 +343,10 @@ class Scene:
     def frame_at(self, time_ms):
         left, top = self.camera
         width, height = self.size
-        canvas = self.background.crop((left, top, left + width, top + height))
+        background = self.background
+        if self.background_animated:
+            background = indexed_rgba(background, self.palette_at(time_ms))
+        canvas = background.crop((left, top, left + width, top + height))
         for _, sprite, position, _ in self.drawables_at(time_ms):
             canvas.alpha_composite(sprite, position)
         return canvas

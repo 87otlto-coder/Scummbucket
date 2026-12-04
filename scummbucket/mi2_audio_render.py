@@ -25,7 +25,7 @@ MT32_ROMS = ("MT32_CONTROL.ROM", "MT32_PCM.ROM")
 
 
 def render(game, renderer, output, *, seconds, sound=0, room=0, save=None,
-           runtime_bin=None, hardware=None, rom_dir=None, trace_only=False):
+           runtime_bin=None, hardware=None, rom_dir=None, trace_only=False, keep_raw=True):
     """Render one archive sound or the music state of a saved room."""
     if bool(sound) == bool(room) or (room and not save):
         raise ValueError("Select a sound ID or provide a room ID with a save")
@@ -178,6 +178,8 @@ def render(game, renderer, output, *, seconds, sound=0, room=0, save=None,
         "jump_events": [line for line in trace.splitlines() if "MI2A jump" in line],
     }
     (output / "manifest.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+    if not keep_raw:
+        (output / "audio.s16le").unlink()
     return result
 
 

@@ -12,6 +12,7 @@ import wave
 from scummbucket.asset_catalogue import build_catalogue
 from scummbucket.asset_coverage import main as coverage_main
 from scummbucket.asset_media import media_inventory, pack_media, pack_media_manifests, validate_media
+from scummbucket.audio_batch import run as run_audio_batch
 from scummbucket.audio_capture_checklist import capture_checklist
 from scummbucket.audio_media import export_audio_manifest
 from scummbucket.audio_runtime_audit import observed_boundaries
@@ -97,7 +98,7 @@ class MediaBatchTests(unittest.TestCase):
             self.assertEqual((budget["seconds"], budget["frames"], budget["minimum_frames"]), (1, 48000, 24256))
             self.assertIsNone(pending[1]["capture_budget"])
             pcm = b"\x12\0" * 128 + b"\0\0" * (budget["frames"] - 128)
-            wav_manifest = dict(common, requested_sound=1, frames=budget["frames"], engine_room=1,
+            wav_manifest = dict(common, mode="sound", requested_sound=1, frames=budget["frames"], engine_room=1,
                                 wav="capture.wav", channels=1, sample_width_bytes=2,
                                 sample_rate=budget["sample_rate"], pcm_sha256=sha256(pcm).hexdigest())
             (wav_capture / "manifest.json").write_text(json.dumps(wav_manifest), encoding="utf-8")
@@ -131,6 +132,25 @@ class MediaBatchTests(unittest.TestCase):
             checked = capture_checklist(boundary, [trace, wav_capture])
             self.assertEqual(checked["eligible_wav_renditions"], 1)
             self.assertEqual([row["sound"] for row in checked["pending"]], [2])
+
+            catalogue = build_catalogue(json.loads((output / completed["coverage_report"]).read_bytes()))
+            delivery = root / "native-audio"
+            first = run_audio_batch(archive, root / "missing-renderer", catalogue, checklist, delivery,
+                                    existing=[root], limit=0, workers=2)
+            self.assertEqual([row["status"] for row in first["renditions"]], ["verified_existing", "pending"])
+            self.assertEqual(first["renditions"][0]["kind"], "complete_track")
+            media_path = delivery / "media.json"
+            initial = media_path.read_bytes()
+            run_audio_batch(archive, root / "missing-renderer", catalogue, checklist, delivery,
+                            existing=[root], limit=0)
+            self.assertEqual(media_path.read_bytes(), initial)
+            (wav_capture / "capture.wav").write_bytes(b"broken")
+            recovered = run_audio_batch(archive, root / "missing-renderer", catalogue, checklist, delivery,
+                                        existing=[root], limit=0)
+            self.assertEqual(recovered["renditions"][0]["status"], "pending")
+            self.assertEqual(len(recovered["rejected_captures"]), 1)
+            self.assertFalse(json.loads(media_path.read_bytes())["media"])
+
 
     def test_merge_graphics_scene_and_source_verified_samples(self):
         try:

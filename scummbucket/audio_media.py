@@ -36,7 +36,18 @@ def audit_soundblaster(data, entry, wav_path):
             "sample_rate": metadata["sample_rate"], "sample_count": len(pcm),
             "pcm_sha256": metadata["pcm_sha256"], "archive_sample_offset": metadata["sample_offset"],
             "archive_rendition_sha256": sha256(data[first:last]).hexdigest(),
-            "signal_evidence": "archive_sample_bytes", "natural_end_verified": False}
+            "signal_evidence": "archive_sample_bytes", "natural_end_verified": False,
+            "capture_kind": "native_sample"}
+
+
+def capture_kind(evidence):
+    if evidence.get("capture_context") == "saved":
+        return "contextual_preview"
+    if evidence["natural_end_verified"] and evidence["trailing_zero_pcm_frames"]:
+        return "complete_track"
+    if evidence["loop_traversals"]:
+        return "loop"
+    return "default_path_preview"
 
 
 def verified_capture(directory, sources, *, evidence_only=False):
@@ -53,6 +64,9 @@ def verified_capture(directory, sources, *, evidence_only=False):
         wav_hash = digest_file(wav)
     evidence = audit_capture(directory)
     evidence.update(renderer_sha256=renderer, console_sha256=digest_file(directory / "console.log"))
+    if wav is not None:
+        evidence["capture_context"] = "saved" if manifest.get("save_sha256") else "standalone"
+        evidence["capture_kind"] = capture_kind(evidence)
     return evidence, wav, wav_hash
 
 

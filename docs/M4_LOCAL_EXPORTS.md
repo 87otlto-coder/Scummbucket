@@ -19,50 +19,27 @@ writes `portable/catalogue.json`. Reconcile totals against 110 room layers,
 108 room masks, 1,047 object states, 929 object masks and eight fonts, and
 distinguish fully transparent room layers from visible backgrounds. Font
 exports include atlases, maps and applicable individual glyphs. Inventory
-art can refer to an object state in another room. Dedicated inventory
-browsing and thumbnail generation still require integration.
+art can refer to an object state in another room. The preview command below
+links those source states to their pickup evidence and thumbnails.
 
 ## Authored Woodtick panorama
 
-This starter recipe uses archive palette cycles, a stateful Largo track
-initialized before later selections, and two independently timed guest
-tracks. Placements and timings are creative choices pending owner review.
+From the M4 worktree, run this single PowerShell command with the existing
+local catalogue. Use a fresh delivery directory when reproducing a completed
+run.
 
 ```powershell
-$woodtick = "$output\M4-Woodtick-authored"
-New-Item -ItemType Directory -Path $woodtick -ErrorAction Stop | Out-Null
-$largoStates = foreach ($pair in @(@(0,1), @(1000,4), @(4000,5))) {
-    @{at_ms=$pair[0]; animation=$pair[1]; facing=180; tick_ms=125; position=@(365,128); depth=2; occlusion_mask='ZP01'}
-}
-$recipe = @{
-    room=7; duration_ms=8000; camera=@(0,0); size=@(784,144)
-    room_masks=@('ZP01'); palette_cycle=@{tick_ms=25; counter_delta=6}
-    actors=@(
-        @{id='largo'; costume=16; stateful=$true; states=@($largoStates)}
-        @{id='guest-a'; costume=56; states=@(@{at_ms=0; animation=7; facing=180; tick_ms=110; position=@(240,126); loop=$true})}
-        @{id='guest-b'; costume=76; states=@(@{at_ms=0; animation=6; facing=0; tick_ms=145; position=@(515,125); loop=$true})}
-    )
-}
-$recipe | ConvertTo-Json -Depth 10 | Set-Content "$woodtick\recipe.json" -Encoding ASCII
-python -B -m scummbucket scene compile $game --recipe "$woodtick\recipe.json" --output-dir "$woodtick\compiled"
-if ($LASTEXITCODE) { throw 'Scene compilation failed' }
-$scene = "$woodtick\compiled\scene.json"
-python -B -m scummbucket scene validate $scene
-python -B -m scummbucket scene render $scene --output-dir "$woodtick\stills" --fps 1
-python -B -m scummbucket scene gif $scene --output "$woodtick\preview.gif" --fps 12 --loop
-python -B -m scummbucket scene media-manifest $scene --catalogue "$graphics\portable\catalogue.json" --output-dir "$woodtick\package"
-Invoke-Item "$woodtick\preview.gif"
+python -B -m scummbucket.scene_delivery 'F:\Dev\SCUMMBUCKET\FIXTURE\GAMES\MonkeyIsland2_DOS_VGA' recipes/m4-woodtick.json 'F:\Dev\SCUMMBUCKET\FIXTURE\OUTPUT\M4-existing-media-catalogue-with-costumes-20261204.json' 'F:\Dev\SCUMMBUCKET\FIXTURE\OUTPUT\M4-Woodtick-reproduction'
 ```
 
-Expect a recipe, compiled scene directory, eight 784 Ã— 144 PNGs, a GIF,
-and a ZIP with a media manifest. Check the local render for scenery,
-occlusion and silhouettes before acceptance. The synthetic regression
-exercises full-size compilation and export. Private execution of the
-Room 7 starter recipe remains pending.
-
-For more costume selections, inspect the supported animation and facing
-pairs. Use an explicit initializing selection before stateful transitions.
-Long stateful spans can use on-demand cursor tracks.
+The recipe places Largo and four costumes stored in Room 7 across the
+784 × 144 panorama. It uses the room's palette cycles and a sequence of
+Largo's initializing selection followed by inherited-limb selections.
+Timings, placement and scale are authored. The result contains the recipe,
+compiled scene, eight PNG stills, a looping GIF, a self-contained ZIP and
+a catalogue media manifest named `media.json`. Edit the recipe for a
+different composition. To inspect available animation and facing pairs,
+run `python -B -m scummbucket scene inspect-costume $game --costume 16`.
 
 ## Standalone costume library
 
@@ -109,43 +86,60 @@ accepted Costume 129 truncated-cel exception.
 python -B -m scummbucket scene inspect-costume $game --costume 16
 ```
 
-## Native audio budget queue
+## Native audio batch
 
-The following uses the 100 established capture budgets. Keep accepted
-captures in their existing folders. Put the required MT-32 ROM pair in
-the game folder or add the renderer's `--rom-dir` option.
-
-```powershell
-$renderer = "$root\TOOLS\ScummVM-MI2-Audio\scummvm-mi2-audio-hardware-v3.exe"
-$runtime = 'C:\msys64\ucrt64\bin'
-$jobs = Get-Content "$root\FIXTURE\REPORTS\M4-audio-control-flow-captures-20261202.json" -Raw | ConvertFrom-Json
-$audioOut = "$output\M4-native-audio-delivery"
-New-Item -ItemType Directory -Path $audioOut -Force | Out-Null
-foreach ($job in $jobs.pending | Where-Object capture_budget) {
-    $dest = Join-Path $audioOut ('{0:D3}-{1}' -f [int]$job.sound, $job.hardware)
-    if (Test-Path $dest) { Write-Host "Verify existing job: $dest"; continue }
-    python -B -m scummbucket.mi2_audio_render $game $renderer $dest --sound $job.sound --hardware $job.hardware --seconds $job.capture_budget.seconds --runtime-bin $runtime
-    if ($LASTEXITCODE) { Write-Warning "Audio job failed: $dest" }
-}
-```
-
-Successful jobs contain WAVs and manifests. Check the recorded rendition
-and playback boundaries. Bounded previews, observed loops, and natural
-endings are distinct. The eight Sound Blaster PCM assets are separate from
-sequenced playback. Context-dependent cues can require a suitable save.
-
-## Catalogue links and synthetic verification
+Use the bounded-wrapper renderer that produced the capture-budget evidence.
+For MT-32, supply the local ROM pair in the game folder or pass `--rom-dir`.
+This command consumes the established 100 budgets before attempting the
+remaining 24-second default paths. Omit `--default-seconds 24` to run the
+budget phase alone. Repeat with the same output directory to resume.
 
 ```powershell
-$graphicsManifest = Get-ChildItem $graphics -Filter 'graphics-media-*.json' | Sort-Object LastWriteTime | Select-Object -Last 1 -ExpandProperty FullName
-python -B -m scummbucket.asset_media pack "$graphics\portable\catalogue.json" $graphicsManifest "$woodtick\package\media.json" --output "$output\M4-portable-delivery"
-python -B -m scummbucket.asset_media validate "$output\M4-portable-delivery\catalogue.json"
-python -B -m scummbucket.asset_media inventory "$output\M4-portable-delivery\catalogue.json"
-python -B -m unittest discover -s tests -p test_m4_scene_acceptance.py -v
-python -B -m unittest discover -s tests -p test_asset_media.py -v
+$base = "$root\FIXTURE\REPORTS\M4-costume-catalogue-ed61f55d4a5f4337aa11c96313e3ee42.json"
+$renderer = "$root\TOOLS\ScummVM-MI2-Audio\scummvm-mi2-audio-bounded-wrapper-v2.exe"
+$checklist = "$root\FIXTURE\REPORTS\M4-audio-control-flow-captures-20261202.json"
+$audio = "$output\M4-audio-delivery"
+python -B -m scummbucket.audio_batch $game $renderer $base $checklist $audio --existing $output --runtime-bin 'C:\msys64\ucrt64\bin' --default-seconds 24 --workers 6
 ```
 
-Pass additional verified media manifests to the pack command as they become
-available. The output catalogue includes links from manifests supplied to
-that invocation. Synthetic pass counts, private output counts and owner
-acceptance are separate evidence.
+Inspect `report.json` for every job and `media.json` for verified WAVs
+and playback-boundary evidence. Capture attempts have separate directories.
+A complete track has an observed natural end and digital silence after the
+signal. A loop has a measured return to the same musical position.
+Remaining audible captures are bounded default-path previews. For contextual
+playback, use an appropriate save with the existing renderer and package the
+capture with `scummbucket.audio_media`. Keep hardware samples on the
+separate Sound Blaster PCM path. The batch exits 2 when any rendition fails
+and retains successful media.
+
+## Catalogue and previews
+
+Use the existing metadata-rich catalogue as the base. It preserves the
+cross-room script evidence used to associate inventory candidates with
+object images. The preview export checks the original graphics hashes.
+
+```powershell
+$graphicsManifest = Get-ChildItem $graphics -Filter 'graphics-media-*.json' | Select-Object -First 1 -ExpandProperty FullName
+$previews = "$output\M4-asset-previews"
+python -B -m scummbucket.asset_previews $base $graphicsManifest $previews
+$previewManifest = Get-ChildItem $previews -Filter 'previews-*.json' | Select-Object -First 1 -ExpandProperty FullName
+$costumeManifest = "$output\M4-costume-delivery\costume-media-c935d1f324bca7938de8c332568adb486e3d42db00ebca7494d537526c4f0515.json"
+$bloodyLip = "$output\M4-Bloody-Lip-accepted-package"
+python -B -m scummbucket scene media-manifest "$output\M3-Room9-Crowd-Heads-5bd4521e-4d17-4522-a9b6-8fef5dba2ac7\scene.json" --catalogue $base --output-dir $bloodyLip
+$portable = "$output\M4-portable-delivery"
+python -B -m scummbucket.asset_media pack $base $graphicsManifest $previewManifest $costumeManifest "$output\M4-Woodtick-final\media.json" "$bloodyLip\media.json" "$output\M4-existing-audio-media-20261204.json" "$audio\media.json" --output $portable
+python -B -m scummbucket.asset_media validate "$portable\catalogue.json"
+python -B -m scummbucket.asset_media inventory "$portable\catalogue.json"
+```
+
+Use the reproduction directory in the pack command if you ran the Woodtick
+reproduction above. The packer deduplicates identical files by SHA-256.
+For a revised set of manifests choose a fresh package directory. Existing
+manifest inputs remain usable. Inventory thumbnails represent the selected
+source-room state and carry pickup evidence. The 33 static candidates
+and eight earlier runtime observations represent different evidence.
+
+```powershell
+$env:SCUMMBUCKET_MI2_ARCHIVE = "$root\FIXTURE\mi2.zip"
+python -B -m unittest discover -s tests
+```

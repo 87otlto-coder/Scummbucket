@@ -3,7 +3,7 @@
 import json
 
 SCHEMA = "scummbucket-semantic-overlay/1"
-CLASSIFICATIONS = frozenset({"character", "creature", "animated_prop", "environmental_effect", "unclassified"})
+CLASSIFICATIONS = frozenset({"character", "creature", "animated_prop", "environmental_effect", "special_purpose_sprite", "unclassified"})
 VERIFICATION = frozenset({"unverified", "suggested", "verified"})
 
 
@@ -14,7 +14,7 @@ def parse_overlay(document):
     if not isinstance(records, list):
         raise ValueError("Semantic overlay assets must be a list")
     fields = {"game", "edition", "key", "classification", "display_name", "tags",
-              "description", "evidence", "verification"}
+              "description", "evidence", "verification", "character_group"}
     result = {}
     for row in records:
         if not isinstance(row, dict) or row.keys() - fields:
@@ -43,6 +43,23 @@ def parse_overlay(document):
         if verification == "verified" and not evidence:
             raise ValueError(f"Verified semantics require evidence for {identity}")
         annotation = {key: row[key] for key in ("display_name", "description") if key in row}
+        if "character_group" in row:
+            group = row["character_group"]
+            if classification not in {"character", "creature"}:
+                raise ValueError(f"Character groups require a character or creature for {identity}")
+            if not isinstance(group, dict) or set(group) != {"id", "name", "verification", "evidence"}:
+                raise ValueError(f"Invalid character group fields for {identity}")
+            if any(not isinstance(group[field], str) or not group[field].strip()
+                   or group[field] != group[field].strip() for field in ("id", "name")):
+                raise ValueError(f"Character group ID and name must be nonempty text for {identity}")
+            if not isinstance(group["verification"], str) or group["verification"] not in VERIFICATION:
+                raise ValueError(f"Invalid character group verification for {identity}")
+            support = group["evidence"]
+            if not isinstance(support, list) or any(not isinstance(v, str) or not v.strip() for v in support):
+                raise ValueError(f"Character group evidence must be a list of nonempty strings for {identity}")
+            if group["verification"] != "unverified" and not support:
+                raise ValueError(f"Suggested or verified character groups require evidence for {identity}")
+            annotation["character_group"] = dict(group, evidence=list(support))
         result[identity] = dict(annotation, classification=classification, verification=verification,
                                 tags=normalized, evidence=list(evidence))
     return result

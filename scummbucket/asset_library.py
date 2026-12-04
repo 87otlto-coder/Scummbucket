@@ -61,8 +61,8 @@ class AssetLibrary:
         return tuple(sorted(self._catalogues))
 
     def query(self, game, edition, *, kind=None, room=None, key=None,
-              classification=None, name=None, tags=()):
-        """Filter using exact classification, a name substring and all requested tags."""
+              classification=None, name=None, tags=(), group_id=None):
+        """Filter by classification, name, tags and a game/edition-scoped group ID."""
         if classification is not None and classification not in CLASSIFICATIONS:
             raise ValueError(f"Unknown classification {classification!r}")
         if isinstance(tags, str):
@@ -76,12 +76,26 @@ class AssetLibrary:
             semantic = self.semantics(asset_id)
             if classification is not None and semantic["classification"] != classification:
                 continue
-            if name is not None and name not in semantic.get("display_name", "").casefold():
+            group = semantic.get("character_group", {})
+            if group_id is not None and group.get("id") != group_id:
+                continue
+            if name is not None and not any(
+                    name in value.casefold() for value in
+                    (semantic.get("display_name", ""), group.get("name", ""))):
                 continue
             if not required_tags.issubset(semantic["tags"]):
                 continue
             matches.append((asset_id, dict(deepcopy(asset), semantics=semantic)))
         return matches
+
+    def character_groups(self, game, edition):
+        """Return group IDs and individual catalogue records in this edition."""
+        groups = {}
+        for asset_id, record in self.query(game, edition, kind="costume"):
+            group = record["semantics"].get("character_group")
+            if group is not None:
+                groups.setdefault(group["id"], []).append((asset_id, record))
+        return groups
 
     def capabilities(self, asset_id):
         """Discover available operations from metadata and packaged media."""

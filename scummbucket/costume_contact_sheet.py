@@ -28,14 +28,28 @@ def representative_costumes(library, limit):
 def sample_costume(library, asset_id):
     roles = [role for role in library.capabilities(asset_id)["scene_roles"]
              if role.startswith("scene_costume_")]
-    for role in roles[:6]:
+    # Bounded sampling across the animation range; prefer painted pixels.
+    roles = sorted(set(roles), key=lambda role: tuple(
+        int(part) for part in role.removeprefix("scene_costume_").split("_")))
+    if len(roles) > 12:
+        roles = [roles[i * (len(roles) - 1) // 11] for i in range(12)]
+    best = (None, None)
+    best_score = 0
+    for role in roles:
         scene = load_scene(library.media_path(asset_id, role))
-        for time in (scene.duration_ms // 4, 0, scene.duration_ms // 2):
-            frame = scene.frame_at(time)
-            bounds = frame.getchannel("A").getbbox()
+        times = dict.fromkeys((0, min(100, scene.duration_ms - 1),
+                               scene.duration_ms // 4, scene.duration_ms // 2,
+                               scene.duration_ms * 3 // 4))
+        for time in times:
+            frame = scene.frame_at(time).convert("RGBA")
+            alpha = frame.getchannel("A")
+            bounds = alpha.getbbox()
             if bounds:
-                return frame.crop(bounds), role
-    return None, None
+                score = sum(alpha.histogram()[1:])
+                if score > best_score:
+                    best = (frame.crop(bounds), role)
+                    best_score = score
+    return best
 
 
 def export_sheet(library, asset_ids, output):

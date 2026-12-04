@@ -2,8 +2,9 @@
 
 The shared library attaches a `semantics` record to a query result. The
 underlying catalogue, resource IDs, archive provenance and playback
-packages stay intact. The five primary values are `character`,
-`creature`, `animated_prop`, `environmental_effect` and `unclassified`.
+packages stay intact. The six primary values are `character`,
+`creature`, `animated_prop`, `environmental_effect`, `special_purpose_sprite`
+and `unclassified`.
 Unknown assets have no display name and report `unclassified` with
 `unverified` status. A COST header supplies no semantic evidence.
 
@@ -81,3 +82,27 @@ python -B -m scummbucket.costume_contact_sheet --catalogue "$out\M5-MI1-portable
 Use a fresh output name when producing a revised sheet. The exporter
 reports how many previews rendered and identifies unreadable media in
 the affected cells. Keep all sheets and source media under `FIXTURE`.
+
+## Character identities and representative poses
+
+A character or creature may include an optional `character_group` object
+with `id`, `name`, `verification` and `evidence`. Group identity is scoped to
+the game and edition. Membership verification is separate from classification
+verification; visual resemblance is only suggested evidence. The bundled
+Guybrush and Largo variant groupings are provisional. They do not change
+resource keys, merge media, or prove original costume identity. Text-like
+costumes can use `special_purpose_sprite` without being treated as fonts.
+
+```python
+for group_id, members in library.character_groups(*identity).items():
+    print(group_id, [asset_id.key for asset_id, record in members])
+variants = library.query(*identity, kind="costume", group_id="guybrush")
+```
+
+Name searches include group names. The contact sheet samples up to twelve
+numerically distributed animation/direction packages and up to five times
+per package, choosing the greatest nontransparent pixel count. This bounded
+heuristic reduces fragment-only previews but cannot establish that a pose
+has all its limbs or is the canonical appearance. Actual previews retain
+the original packaged palette. Invalid media remains an explicit preview
+failure rather than being silently substituted. No source media is changed.

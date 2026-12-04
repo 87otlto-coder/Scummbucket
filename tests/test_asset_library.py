@@ -113,3 +113,60 @@ class AssetLibraryTests(unittest.TestCase):
             edited = AssetLibrary(semantic_overlay=path).semantics(key)
             self.assertEqual((edited["display_name"], edited["classification"]), ("User edit", "unclassified"))
             self.assertEqual(AssetLibrary().semantics(key)["display_name"], "Cannon")
+
+    def test_character_groups_are_scoped_and_provisional(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            group = {"id": "hero", "name": "Hero", "verification": "suggested",
+                     "evidence": ["Visual resemblance"]}
+            entries = [{"game": "example", "edition": edition, "key": f"costume:{n}",
+                        "classification": "character", "character_group": group}
+                       for edition in ("floppy", "cd") for n in (1, 2)]
+            entries.append({"game": "example", "edition": "floppy", "key": "costume:3",
+                            "classification": "special_purpose_sprite", "display_name": "Text"})
+            overlay = root / "overlay.json"
+            overlay.write_text(json.dumps({"schema": OVERLAY_SCHEMA, "assets": entries}), encoding="utf-8")
+            library = AssetLibrary(semantic_overlay=overlay)
+            for edition in ("floppy", "cd"):
+                path = root / f"{edition}.json"
+                path.write_text(json.dumps({"schema": SCHEMA, "game": "example", "edition": edition,
+                    "assets": [{"kind": "costume", "key": f"costume:{n}", "references": [],
+                                "metadata": {"id": n}} for n in (1, 2, 3)]}), encoding="utf-8")
+                library.register(path)
+            matches = library.query("example", "floppy", group_id="hero", name="hero")
+            self.assertEqual([key.key for key, _ in matches], ["costume:1", "costume:2"])
+            self.assertEqual({key.edition for key, _ in matches}, {"floppy"})
+            self.assertEqual(library.character_groups("example", "cd")["hero"][0][0].edition, "cd")
+            self.assertEqual(matches[0][1]["semantics"]["character_group"]["verification"], "suggested")
+            self.assertEqual(library.query("example", "floppy", classification="special_purpose_sprite")[0][0].key,
+                             "costume:3")
+            for invalid in (dict(group, evidence=[]), dict(group, id=""), dict(group, verification="unknown")):
+                with self.assertRaises(ValueError):
+                    parse_overlay({"schema": OVERLAY_SCHEMA, "assets": [dict(entries[0], character_group=invalid)]})
+            with self.assertRaises(ValueError):
+                parse_overlay({"schema": OVERLAY_SCHEMA, "assets": [dict(entries[0], classification="animated_prop")]})
+
+    def test_contact_sheet_prefers_larger_drawable_pose_across_selections(self):
+        from unittest.mock import Mock, patch
+        from PIL import Image
+        from scummbucket.costume_contact_sheet import sample_costume
+        library = Mock()
+        roles = [f"scene_costume_{n}_180" for n in range(16)]
+        library.capabilities.return_value = {"scene_roles": roles}
+        library.media_path.side_effect = lambda asset_id, role: role
+        def load(role):
+            scene = Mock(duration_ms=400)
+            def frame(time):
+                image = Image.new("RGBA", (12, 12))
+                if role == roles[-1] and time == 200:
+                    image.paste((255, 0, 0, 255), (2, 2, 10, 10))
+                else:
+                    image.putpixel((0, 0), (255, 255, 255, 255))
+                return image
+            scene.frame_at.side_effect = frame
+            return scene
+        with patch("scummbucket.costume_contact_sheet.load_scene", side_effect=load) as loader:
+            image, role = sample_costume(library, AssetId("example", "dos", "costume:1"))
+        self.assertEqual(role, roles[-1])
+        self.assertEqual(image.size, (8, 8))
+        self.assertEqual(loader.call_count, 12)

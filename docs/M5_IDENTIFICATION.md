@@ -112,8 +112,7 @@ animation 3 facing 180, sound 117's available hardware WAVs and a sample
 phrase with font 4. Room 39 exercised animated scenery separately. The
 shared compiler reproduced 80 frames from the accepted MI2 Woodtick
 recipe byte-for-byte, and the updated audio renderer verified MI2 AdLib
-sound 1. M5 acceptance remains open for representative native visual
-comparisons and owner review. Structural gaps are listed
+sound 1. M5 delivery is ready for owner review. Structural gaps are listed
 in the inventory and per-resource reports. Native renders, original
 archives, ROMs and all game-derived media remain private.
 
@@ -136,3 +135,30 @@ DISK01.LEC through DISK04.LEC together there. The renderer checks those
 files against the original ZIP before recording its portable provenance.
 The audio batch retains successful jobs and returns a nonzero status
 when any of the selected captures fail.
+
+## Native reference checks
+
+The independent ScummVM Room 39 reference matched all 46,080 viewport
+indices, all 5,760 packed mask bytes and the initial 768 CLUT bytes.
+The active 16-color cycle range matched over four updates. This reference
+uses an explicit 320 x 144 viewport and compares the active cycle range
+against an authored timeline. The original engine can retain shadow
+palette entries outside that range from the preceding room.
+
+For costume 1, facing 180, the native animator and the shared player
+agreed on all 16 limb cursors after the initializing selection. The
+native renderer changed 524 pixels at scale 246 with depth plane 1
+active. The shared compositor reproduced every pixel in the captured
+320 x 144 viewport.
+
+The native font 4 phrase check matched the shared bitmap renderer's
+130-pixel advance, 1,124 painted pixels and full-plane FNV checksum
+`f3708862`. The original archive SHA-256 remained unchanged.
+
+Aggregate evidence is in `FIXTURE/REPORTS/M5-MI1-native-room39-comparison-final.json`,
+`M5-MI1-native-actor-comparison.json` and `M5-MI1-native-font-comparison.json`.
+The capture and build inputs are local under `FIXTURE/CAPTURES` and
+`TOOLS/ScummVM-MI2-Audio`. The Windows suite and the
+[GitHub regression at 2c54776](https://github.com/87otlto-coder/Scummbucket/actions/runs/47410258035)
+passed. PR [#31](https://github.com/87otlto-coder/Scummbucket/pull/31)
+contains the stacked M5 delivery. PR #30 remains the accepted M4 base.

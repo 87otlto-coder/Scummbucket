@@ -86,7 +86,7 @@ def main(argv=None) -> int:
     by_id = sub.add_parser("extract-id", help="Export one verified resource by directory type and ID")
     by_id.add_argument("input", help="ZIP, folder or MONKEY2.000 input")
     by_id.add_argument("--directory", choices=("DROO", "DSCR", "DSOU", "DCOS", "DCHR"),
-                       required=True, help="SCUMM v5 index directory")
+                       required=True, help="Resource category using the established directory name")
     by_id.add_argument("--id", type=int, required=True, help="Resource ID within the chosen directory")
     by_id.add_argument("--output-dir", required=True, help="New output directory for chunk and manifest")
     by_id.add_argument("--representation", choices=("decoded", "stored"), default="decoded")

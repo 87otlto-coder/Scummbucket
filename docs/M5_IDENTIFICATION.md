@@ -51,9 +51,10 @@ python -B -m scummbucket.room_delivery 'D:\old\monkey.zip' 'F:\Dev\SCUMMBUCKET\F
 
 Inventory locates 83 rooms, 170 global scripts, 90 sounds, 120 costumes,
 four font files and 939 each of object-code and object-image records.
-The table also records 1,000 global object entries, 376 local scripts,
-83 entry scripts and 83 exit scripts. 66 populated directory entries
-remain unresolved and are recorded individually. The room exporter
+The first pass located 90 SO sounds. Recognising direct Roland RO chunks
+raised the located sound count to 109. The table also records 1,000 global
+object entries, 376 local scripts, 83 entry scripts and 83 exit scripts.
+The revised inventory records 47 unresolved offsets individually. The room exporter
 emitted 81 room backgrounds and 63 masks. Rooms 88 and 94 declare zero
 height. The room catalogue can be mounted alongside the existing MI2
 catalogue. Inventory and room delivery return an incomplete status
@@ -83,3 +84,55 @@ $costumes = (Get-ChildItem "$out\M5-MI1-costumes" -Filter 'costume-media-*.json'
 python -B -m scummbucket.room_delivery $archive "$out\M5-MI1-library-sound-index" --fonts --objects --costume-media $costumes --sounds
 python -B -m scummbucket.scene_delivery $archive recipes/m5-mi1-cavern.json "$out\M5-MI1-library-sound-index\catalogue.json" "$out\M5-MI1-cavern-reproduction"
 ```
+
+## Native audio and portable delivery checkpoint
+
+The rebuilt optional renderer uses native ScummVM synthesis for v4 and
+retains the existing v5 render job. The issued batch checklist contains
+197 hardware renditions. It produced 189 verified WAVs, including 79
+complete tracks and 110 bounded previews. AdLib is 89/89, MT-32 is
+19/19 and PC Speaker is 81/89. The eight silent PC Speaker captures
+reference one byte-identical WA payload. No decoded WAV is published for
+those jobs. One separately located SO wrapper has an invalid child
+length and was excluded from the capture checklist.
+
+The portable catalogue contains 1,268 records and validates 4,143 links
+to 3,604 unique files. It includes 81 room thumbnails and 40 objects with
+static inventory pickup evidence from 194 disassembled scripts. It also
+includes the six-second, 960 x 144 cavern scene. Its archive-independent
+ZIP and compiled directory agree at the six exported still times. Actor
+placement, scale and palette update timing are authored. The independent
+Room 39 animation and a phrase rendered from native font glyphs were
+exported separately. The headless library reads both editions with the
+same asset IDs, capability queries, media verification and export methods.
+
+The private Windows suite ran 265 tests with three skips and no failures.
+Held-out exports cover Room 82 and its masks, object 853, costume 57
+animation 3 facing 180, sound 117's available hardware WAVs and a sample
+phrase with font 4. Room 39 exercised animated scenery separately. The
+shared compiler reproduced 80 frames from the accepted MI2 Woodtick
+recipe byte-for-byte, and the updated audio renderer verified MI2 AdLib
+sound 1. M5 acceptance remains open for representative native visual
+comparisons and owner review. Structural gaps are listed
+in the inventory and per-resource reports. Native renders, original
+archives, ROMs and all game-derived media remain private.
+
+```powershell
+$base = "$out\M5-MI1-library-sound-index"
+$game = "$root\FIXTURE\GAMES\MonkeyIsland_DOS_VGA"
+$renderer = "$root\TOOLS\ScummVM-MI2-Audio\scummvm-monkey-dos-audio-m5-v4.exe"
+$rom = "$root\FIXTURE\GAMES\MonkeyIsland2_DOS_VGA"
+python -B tools/build_mi2_audio_renderer.py "$root\TOOLS\ScummVM-MI2-iMUSE-Trace-20261128" $renderer --compiler-dir 'C:\msys64\ucrt64\bin'
+python -B -m scummbucket.audio_batch $game $renderer "$base\catalogue.json" "$base\audio-checklist.json" "$out\M5-MI1-native-audio-final" --existing $out --default-seconds 12 --workers 8 --runtime-bin 'C:\msys64\ucrt64\bin' --rom-dir $rom --source-archive $archive
+python -B -m scummbucket.inventory_v4 $archive "$root\TOOLS\scummmmmm\descumm.exe" "$base\catalogue.json" "$out\M5-MI1-inventory-art"
+$thumbs = (Get-ChildItem "$out\M5-MI1-thumbnails" -Filter 'previews-*.json').FullName
+python -B -m scummbucket.asset_media pack "$base\catalogue.json" $thumbs "$out\M5-MI1-inventory-art\media.json" "$out\M5-MI1-cavern-delivery\media.json" "$out\M5-MI1-native-audio-final\media.json" --include-existing --output "$out\M5-MI1-portable-delivery"
+python -B -m scummbucket.asset_media inventory "$out\M5-MI1-portable-delivery\catalogue.json"
+```
+
+The native renderer reads the supported archive members from a loose
+directory. Place the supplied 000.LFL, 901.LFL through 904.LFL and
+DISK01.LEC through DISK04.LEC together there. The renderer checks those
+files against the original ZIP before recording its portable provenance.
+The audio batch retains successful jobs and returns a nonzero status
+when any of the selected captures fail.

@@ -6,7 +6,9 @@ import json
 from pathlib import Path
 
 from .asset_catalogue import query_catalogue, validate_catalogue
-from .asset_media import DIGEST, confined_path, digest_file, publish_file, validate_media
+from .asset_media import (
+    DIGEST, confined_path, digest_file, publish_file, sound_rendition_inventory, validate_media,
+)
 
 
 @dataclass(frozen=True)
@@ -64,12 +66,16 @@ class AssetLibrary:
         scenes = [ref["role"] for ref in media if
                   ref["role"].startswith("scene_") and Path(ref["path"]).suffix == ".zip"]
         wavs = [ref["role"] for ref in media if Path(ref["path"]).suffix == ".wav"]
+        renditions = []
+        if record["kind"] == "sound":
+            root = self._catalogues[asset_id.game, asset_id.edition].path.parent
+            renditions = sound_rendition_inventory(record, media, root)
         return {
             "preview_roles": previews, "scene_roles": scenes, "audio_roles": wavs,
             "export_roles": [ref["role"] for ref in media],
-            "native_renditions": deepcopy(metadata.get("renditions", [])),
+            "native_renditions": renditions,
             "palette_cycles": deepcopy(metadata.get("palette_cycles", [])),
-            "depth_masks": [ref["role"] for ref in media if ref["role"].startswith("zp")],
+            "depth_masks": [ref["role"] for ref in media if ref["role"].startswith("zp") or "_zp" in ref["role"]],
         }
 
     def export_media(self, asset_id, role, output):

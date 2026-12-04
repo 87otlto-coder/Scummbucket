@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-    static const bool render = Common::FSNode(Common::Path("mi2-audio.render")).exists();
-    if (render && _game.id == GID_MONKEY2 && _currentRoom && !mi2AudioRendering) {
+    const bool monkey1Audio = _game.id == GID_MONKEY_VGA;
+    const Common::Path renderJob(monkey1Audio ? "mi1-audio.render" : "mi2-audio.render");
+    static const bool render = Common::FSNode(renderJob).exists();
+    if (render && (_game.id == GID_MONKEY2 || monkey1Audio) && _currentRoom && !mi2AudioRendering) {
         Common::File job;
-        if (!job.open(Common::Path("mi2-audio.render")) ||
+        if (!job.open(renderJob) ||
                 (job.size() != 10 && job.size() != 12 && job.size() != 14))
             error("MI2 audio render job is invalid");
         const uint room = job.readUint16LE();
@@ -20,7 +22,8 @@
                 error("MI2 audio render could not initialize the requested driver at 48000 Hz");
 
             SDL_PauseAudio(1);
-            _mixer->muteSoundType(Audio::Mixer::kSFXSoundType, true);
+            if (!monkey1Audio)
+                _mixer->muteSoundType(Audio::Mixer::kSFXSoundType, true);
             _mixer->muteSoundType(Audio::Mixer::kSpeechSoundType, true);
             mi2AudioRendering = true;
             _rnd.setSeed(20261129);
@@ -48,7 +51,15 @@
                     quitGame();
                     return;
                 }
-                const uint32 tag = READ_BE_UINT32(rendition);
+                uint32 tag = READ_BE_UINT32(rendition);
+                if (monkey1Audio && tag >> 16 == MKTAG('R', 'O', 0, 0) >> 16)
+                    tag = MKTAG('R', 'O', 'L', ' ');
+                if (monkey1Audio && tag == MKTAG('A', 'S', 'F', 'X')) {
+                    warning("MI2A native_format sound=%u tag=ASFX", sound);
+                    tag = MKTAG('A', 'D', 'L', ' ');
+                }
+                if (monkey1Audio && READ_BE_UINT16(rendition + 4) == (MKTAG('W', 'A', 0, 0) >> 16))
+                    tag = MKTAG('S', 'P', 'K', ' ');
                 warning("MI2A rendition sound=%u tag=%08x", sound, tag);
             }
 

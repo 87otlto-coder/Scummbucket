@@ -197,11 +197,19 @@ def costume_track_inventory(asset, links, packages):
     for ref in links:
         for track in packages.get(ref["path"], {}).get(asset["key"], ()):
             selections[track].append(ref["role"])
+    rows = asset["metadata"].get("sequences")
+    if rows is None:
+        # Standalone previews establish playable selections even in catalogues
+        # with no archive-side directional audit.
+        return [{"animation": animation, "facing": facing, "archive_status": "not_catalogued",
+                 "cold_start_status": "drawable", "drawable_cursors": None, "scene_roles": roles}
+                for (animation, facing), roles in sorted(selections.items())
+                if any(role.startswith("scene_costume_") for role in roles)]
     return [{"animation": row["animation"], "facing": row["facing"],
              "archive_status": row["status"], "cold_start_status": row.get("stateful", {}).get("status"),
              "drawable_cursors": row.get("stateful", {}).get("drawable_cursors"),
              "scene_roles": selections[row["animation"], row["facing"]]}
-            for row in asset["metadata"].get("sequences", [])]
+            for row in rows]
 
 
 def sound_rendition_inventory(asset, links, directory):

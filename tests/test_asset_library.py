@@ -31,6 +31,10 @@ class AssetLibraryTests(unittest.TestCase):
                 [(asset_id, record)] = library.query(game, edition, room=7)
                 self.assertEqual(asset_id, AssetId(game, edition, "room:7"))
                 self.assertEqual(library.media_path(asset_id, "room_layer").read_bytes(), content)
+                self.assertEqual(library.capabilities(asset_id)["preview_roles"], ["room_layer"])
+                copy = folder / "export.png"
+                self.assertEqual(library.export_media(asset_id, "room_layer", copy), "written")
+                self.assertEqual(copy.read_bytes(), content)
                 record["key"] = "room:8"
                 self.assertEqual(library.query(game, edition, room=7)[0][1]["key"], "room:7")
             self.assertEqual(len(library.editions()), 3)

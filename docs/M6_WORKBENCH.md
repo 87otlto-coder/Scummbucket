@@ -88,3 +88,33 @@ diagnostics can include local catalogue paths.
 The editor uses existing packaged costume palette and initialization data.
 Scene authoring is in memory at this checkpoint. Project save and reopening,
 audio and text tracks, and movie export come in later checkpoints.
+
+## Inspect and export a loop
+
+Open **Loop Inspector** from Create. The start and end define the repeating
+region. With **Repeat** enabled, playback plays the introduction once and
+then repeats that region. **Preview seam** repeatedly plays the cut between
+the end and start. The inspector shows the last sampled frame and the
+difference between the first frame and the exact endpoint. A black
+difference image means those exact endpoint pixels match.
+
+**Loop path tools** closes a layer's route, generates a repeatable wandering
+route from a seed and bounds, or inserts an off-screen circulation reset.
+For circulation, position both reset points outside the entire moving sprite
+and camera viewport. The inspector checks their rendered bounds. Use **Close
+camera path** to match the camera at the loop boundaries. Set a layer's
+**Phase (ms)** to offset its animation while retaining packaged timing.
+
+Available export modes are **Strict seamless** for matching states,
+**Creative seamless** for explicit authored techniques that the inspector
+can verify, and **Standard repeat** for visually unverified or incompatible
+seams. The PNG manifest records the mode, findings, sampling times and
+authored changes. Each repetition excludes its terminal frame. An
+introduction can be included once.
+
+For packaged animated rooms, the default is the packaged timeline. When the
+original sequence has no established repeat period, you can opt to repeat
+the first clip of one room track or repeat a palette excerpt with matching
+endpoint colours. These are authored playback decisions. Duration suggestions
+align known periods within ten minutes. Reinspect the scene after using a
+suggestion. Audio loop inspection is planned alongside audio tracks.

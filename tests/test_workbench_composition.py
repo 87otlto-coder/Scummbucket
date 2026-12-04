@@ -42,7 +42,7 @@ class WorkbenchCompositionTests(unittest.TestCase):
         model = Composition(self.room, self.base, 1000,
                             layers={"actor": Layer("Actor", self.actor, [
                                 Waypoint(0, (2, 5), "still"),
-                                Waypoint(1000, (14, 5), "still"),
+                                Waypoint(1001, (14, 5), "still"),
                             ])})
         with self.assertRaisesRegex(ValueError, "inside the scene"):
             self.compile(model)

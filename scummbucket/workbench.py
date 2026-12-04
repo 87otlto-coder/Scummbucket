@@ -305,12 +305,12 @@ class Workbench:
         if event is not None:
             self.save_settings()
 
-    def submit(self, operation, action, completed, current=lambda: True):
-        self.jobs.append((self.executor.submit(action), operation, completed, current))
+    def submit(self, operation, action, completed, current=lambda: True, failed=None):
+        self.jobs.append((self.executor.submit(action), operation, completed, current, failed))
 
     def poll(self):
         for job in self.jobs[:]:
-            future, operation, completed, current = job
+            future, operation, completed, current, failed = job
             if not future.done():
                 continue
             self.jobs.remove(job)
@@ -322,6 +322,8 @@ class Workbench:
                     completed(result)
             except Exception as exc:
                 self.report_error(operation, exc)
+                if failed is not None:
+                    failed(exc)
         self.poll_after = self.root.after(20, self.poll)
 
     def coverage(self):
@@ -722,6 +724,8 @@ class Workbench:
 
     def close(self):
         self.editor.stop()
+        if self.editor.inspector and self.editor.inspector.winfo_exists():
+            self.editor.inspector.close()
         self.stop()
         self.save_settings()
         for callback in (self.poll_after, self.tick_after, self.refresh_after):

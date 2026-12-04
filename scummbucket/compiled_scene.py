@@ -280,7 +280,8 @@ def load_scene_spec(spec, read_bytes):
         entities.append((name, tuple(state[0] for state in states), tuple(states)))
 
     return Scene(background, camera, size, duration, tuple(entities),
-                 palette_times, palette_frames, background_animated)
+                 palette_times, palette_frames, background_animated,
+                 palette_horizon_ms=duration if timeline is not None else None)
 
 
 def indexed_rgba(pixels, palette=None):
@@ -298,11 +299,12 @@ def indexed_rgba(pixels, palette=None):
 class PositionTrack:
     times: tuple
     positions: tuple
+    jumps: frozenset = frozenset()
 
     def at(self, elapsed):
         index = max(0, bisect_right(self.times, elapsed) - 1)
         start = self.positions[index]
-        if index + 1 == len(self.times):
+        if index + 1 == len(self.times) or self.times[index + 1] in self.jumps:
             return start
         offset = max(0, elapsed - self.times[index])
         span = self.times[index + 1] - self.times[index]
@@ -322,12 +324,25 @@ class Scene:
     background_animated: bool = False
     motion: dict = field(default_factory=dict)
     camera_track: PositionTrack | None = None
+    palette_excerpt: tuple[int, int] | None = None
+    palette_horizon_ms: int | None = None
+    room_horizon_ms: int | None = None
 
     def camera_at(self, time_ms):
         return self.camera_track.at(time_ms) if self.camera_track else self.camera
 
     def palette_at(self, time_ms):
+        if self.palette_excerpt:
+            start, end = self.palette_excerpt
+            time_ms = start + time_ms % (end - start)
         return self.palette_frames[bisect_right(self.palette_times, time_ms) - 1]
+
+    def entity_state_at(self, entity, time_ms):
+        name, times, states = entity
+        state = states[bisect_right(times, time_ms) - 1]
+        if name in self.motion:
+            state = (*state[:2], self.motion[name].at(time_ms), *state[3:])
+        return state
 
     def drawables_at(self, time_ms):
         from PIL import Image, ImageChops
@@ -336,16 +351,15 @@ class Scene:
             raise ValueError("Time outside scene duration")
         left, top = self.camera_at(time_ms)
         draws = []
-        for name, times, states in self.entities:
-            start, sequence, position, depth, scale, phase, loop, visible, mask, draw_order = states[
-                bisect_right(times, time_ms) - 1]
+        for entity in self.entities:
+            name = entity[0]
+            start, sequence, position, depth, scale, phase, loop, visible, mask, draw_order = self.entity_state_at(
+                entity, time_ms)
             if visible:
-                if name in self.motion:
-                    position = self.motion[name].at(time_ms)
                 if isinstance(sequence, CostumeSequence):
                     screen = position[0] - left, position[1] - top
                     palette = self.palette_at(time_ms) if sequence.animated_palette else None
-                    frame = sequence.sample(time_ms - start, palette, self.size, screen)
+                    frame = sequence.sample(time_ms - start + phase, palette, self.size, screen)
                 else:
                     frame = sequence.sample(time_ms - start + phase, loop)
                 draws.append((depth, position[1], draw_order, name, position, scale, frame, mask))

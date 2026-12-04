@@ -9,7 +9,11 @@ from PIL import Image, ImageTk
 
 from .compiled_scene import Scene, load_scene
 from .workbench_assets import DIRECTION, media_options
-from .workbench_composition import Composition, Layer, Waypoint, read_image, still_sequence
+from .workbench_composition import (
+    Composition, Layer, Waypoint, circulation_route, read_image, seeded_route, still_sequence,
+)
+from .workbench_loop_ui import LoopInspector
+from .workbench_loops import LoopRegion
 
 
 class SceneEditor(ttk.Frame):
@@ -17,6 +21,8 @@ class SceneEditor(ttk.Frame):
         super().__init__(parent, padding=8)
         self.app = workbench
         self.model = self.scene = None
+        self.loop_region = None
+        self.inspector = None
         self.records = {}
         self.sequences = {}
         self.playing = False
@@ -40,6 +46,9 @@ class SceneEditor(ttk.Frame):
         self.duration_value = tk.StringVar(value="8000")
         ttk.Entry(tools, width=8, textvariable=self.duration_value).pack(side="left")
         ttk.Button(tools, text="Apply duration", command=self.change_duration).pack(side="left", padx=4)
+        self.loop_enabled = tk.BooleanVar(value=True)
+        ttk.Checkbutton(tools, text="Repeat", variable=self.loop_enabled, command=self.draw_tracks).pack(side="left", padx=4)
+        ttk.Button(tools, text="Loop Inspector…", command=self.open_loop).pack(side="left", padx=4)
 
         panes = ttk.Panedwindow(self, orient="horizontal")
         panes.pack(fill="both", expand=True)
@@ -91,7 +100,7 @@ class SceneEditor(ttk.Frame):
         settings = ttk.Frame(props)
         settings.pack(fill="x")
         self.values = {}
-        for row, (label, key) in enumerate((("Name", "name"), ("Scale (%)", "scale"), ("Depth", "depth"))):
+        for row, (label, key) in enumerate((("Name", "name"), ("Scale (%)", "scale"), ("Depth", "depth"), ("Phase (ms)", "phase_ms"))):
             ttk.Label(settings, text=label).grid(row=row, column=0, sticky="w", pady=2)
             value = self.values[key] = tk.StringVar()
             ttk.Entry(settings, textvariable=value, width=12).grid(row=row, column=1, sticky="ew", padx=4)
@@ -113,6 +122,8 @@ class SceneEditor(ttk.Frame):
         camera.columnconfigure(1, weight=1)
         ttk.Button(props, text="Set camera at playhead", command=self.apply_camera).pack(anchor="w", pady=4)
         ttk.Button(props, text="Reset camera", command=self.reset_camera).pack(anchor="w")
+        ttk.Button(props, text="Close camera path", command=self.close_camera_path).pack(anchor="w", pady=4)
+        ttk.Button(props, text="Loop path tools…", command=self.path_tools).pack(anchor="w", pady=4)
 
         timeline = ttk.Frame(self)
         timeline.pack(before=panes, side="bottom", fill="x", pady=(8, 0))
@@ -147,6 +158,10 @@ class SceneEditor(ttk.Frame):
 
     def start_room(self, asset, base, mask):
         self.stop()
+        if self.inspector and self.inspector.winfo_exists():
+            self.inspector.close()
+        self.loop_region = LoopRegion(0, base.duration_ms)
+        self.loop_enabled.set(True)
         self.records = dict(self.app.library.query(asset.game, asset.edition))
         self.sequences.clear()
         self.serial = 0
@@ -249,6 +264,11 @@ class SceneEditor(ttk.Frame):
         self.stop()
         key = select or self.selected()
         changed_room = self.model is None or model.asset != self.model.asset
+        if self.loop_region is None or (self.scene and self.loop_region == LoopRegion(0, self.scene.duration_ms)):
+            self.loop_region = LoopRegion(0, compiled.duration_ms)
+        elif self.loop_region.end > compiled.duration_ms:
+            end = compiled.duration_ms
+            self.loop_region = LoopRegion(min(self.loop_region.start, end - 1), end)
         self.model, self.scene = model, compiled
         self.position = min(self.position, compiled.duration_ms - 1)
         self.duration_value.set(str(model.duration))
@@ -317,6 +337,10 @@ class SceneEditor(ttk.Frame):
             for t in times:
                 x = start + (end - start) * t / duration
                 canvas.create_oval(x-3, y-3, x+3, y+3, fill="#e8b178", outline="")
+        if self.loop_enabled.get():
+            for time_ms in (self.loop_region.start, self.loop_region.end):
+                x = min(end, start + (end - start) * time_ms / duration)
+                canvas.create_line(x, 3, x, 111, fill="#e8b178", dash=(2, 3))
         marker = start + (end - start) * self.position / duration
         canvas.create_line(marker, 3, marker, 112, fill="#f3efe8")
         canvas.create_text(start, 122, anchor="w", fill="#b9b5af", text="0 s")
@@ -349,7 +373,7 @@ class SceneEditor(ttk.Frame):
         key = self.selected()
         if key:
             values = {name: var.get() for name, var in self.values.items()}
-            values.update(scale=int(values["scale"]), depth=int(values["depth"]))
+            values.update(scale=int(values["scale"]), depth=int(values["depth"]), phase_ms=int(values["phase_ms"]))
             if not values["name"].strip() or not 1 <= values["scale"] <= 400:
                 raise ValueError("Enter a layer name and a scale between 1% and 400%")
             self.replace_layer(key, replace(self.model.layers[key], **values))
@@ -384,7 +408,9 @@ class SceneEditor(ttk.Frame):
             index = self.point_role.current()
             if index < 0:
                 raise ValueError("Choose an animation or object state")
-            self.put_waypoint(key, Waypoint(time_ms, (x, y), self.active_options[index][1]))
+            prior = next((p for p in self.model.layers[key].points if p.time == time_ms), None)
+            self.put_waypoint(key, Waypoint(time_ms, (x, y), self.active_options[index][1],
+                                           jump=bool(prior and prior.jump)))
             self.points.selection_set(str(time_ms))
             self.points.see(str(time_ms))
             self.seek(time_ms)
@@ -419,8 +445,8 @@ class SceneEditor(ttk.Frame):
         previous = next(p for p in reversed(layer.points[:-1]) if p.position != last.position)
         travel_time = next(p.time for p in layer.points if p.time > previous.time) - previous.time
         return_time = last.time + travel_time
-        if return_time >= self.model.duration:
-            raise ValueError(f"Increase the scene duration beyond {return_time} ms for the return")
+        if return_time > self.model.duration:
+            raise ValueError(f"Increase the scene duration to at least {return_time} ms for the return")
         index = self.point_role.current()
         role = self.active_options[index][1] if index >= 0 else previous.role
         points = [*layer.points[:-1], replace(last, role=role),
@@ -445,6 +471,71 @@ class SceneEditor(ttk.Frame):
             base = self.model.base
             self.update_model(replace(self.model, viewport_width=base.size[0], camera_points={0: base.camera}))
             self.camera_x.set(str(base.camera[0]))
+
+    def open_loop(self):
+        if self.scene:
+            if self.inspector is not None and self.inspector.winfo_exists():
+                self.inspector.lift()
+                self.inspector.refresh()
+            else:
+                self.inspector = LoopInspector(self)
+
+    def close_camera_path(self):
+        if self.model:
+            region = self.loop_region
+            points = dict(self.model.camera_points)
+            points[region.start] = self.scene.camera_at(region.start)
+            points[region.end] = points[region.start]
+            self.update_model(replace(self.model, camera_points=points))
+
+    def path_tools(self):
+        key = self.selected()
+        if not key:
+            raise ValueError("Select a layer to author its loop path")
+        layer = self.model.layers[key]
+        region = self.loop_region
+        start = self.scene.motion[key].at(region.start)
+        role = next(point.role for point in reversed(layer.points) if point.time <= region.start)
+        dialog = tk.Toplevel(self)
+        dialog.title(f"Loop path · {layer.name}")
+        dialog.transient(self.winfo_toplevel())
+        panel = ttk.Frame(dialog, padding=12)
+        panel.pack(fill="both", expand=True)
+        left, _ = self.scene.camera_at(region.start)
+        width, height = self.scene.size
+        entries = {}
+        fields = (("Left", min(left, start[0])), ("Top", max(0, min(height - 1, start[1] - 20))),
+                  ("Right", max(left + width - 1, start[0])),
+                  ("Bottom", max(start[1], min(height - 1, start[1] + 20))),
+                  ("Stops", 4), ("Seed", 1), ("Off-screen left X", left - width),
+                  ("Off-screen right X", left + width * 2))
+        for index, (label, default) in enumerate(fields):
+            var = entries[label] = tk.StringVar(value=str(default))
+            ttk.Label(panel, text=label).grid(row=index // 2, column=index % 2 * 2, sticky="w", padx=4)
+            ttk.Entry(panel, width=7, textvariable=var).grid(row=index // 2, column=index % 2 * 2 + 1, padx=4, pady=3)
+
+        def apply(mode):
+            # Capture the selected layer and region when opening the path controls.
+            if self.model.layers.get(key) is not layer or self.loop_region != region:
+                raise ValueError("The layer or loop region changed. Reopen Loop path tools.")
+            get = lambda key: int(entries[key].get())
+            if mode == "Close path":
+                points = self.scene.motion[key]
+                before = [p for p in layer.points if region.start < p.time < region.end]
+                path = [Waypoint(region.start, points.at(region.start), role), *before,
+                        Waypoint(region.end, points.at(region.start), role)]
+            elif mode == "Seeded wander":
+                bounds = tuple(get(name) for name in ("Left", "Top", "Right", "Bottom"))
+                path = seeded_route(start, role, region.start, region.end, bounds, get("Stops"), get("Seed"))
+            else:
+                path = circulation_route(start, role, region, get("Off-screen left X"), get("Off-screen right X"))
+            prefix = [p for p in layer.points if p.time < region.start]
+            suffix = [p for p in layer.points if p.time > region.end]
+            self.replace_layer(key, replace(layer, points=[*prefix, *path, *suffix]))
+            dialog.destroy()
+
+        for i, mode in enumerate(("Close path", "Seeded wander", "Off-screen circulation")):
+            ttk.Button(panel, text=mode, command=lambda mode=mode: apply(mode)).grid(row=4, column=i, padx=4, pady=(8, 0))
 
     def room_point(self, x, y):
         if not self.scene:
@@ -490,7 +581,7 @@ class SceneEditor(ttk.Frame):
             layer = self.model.layers[key]
             active = next(p for p in reversed(layer.points) if p.time <= self.position)
             self.put_waypoint(key, Waypoint(self.position, tuple(a+b-c for a,b,c in zip(current, point, start)),
-                                           active.role))
+                                           active.role, jump=active.time == self.position and active.jump))
 
     def seek(self, value):
         if self.scene:
@@ -522,6 +613,10 @@ class SceneEditor(ttk.Frame):
         if self.playing:
             self.stop()
         elif self.scene:
+            if self.loop_enabled.get() and self.position >= self.loop_region.end:
+                self.seek(self.loop_region.start)
+            elif not self.loop_enabled.get() and self.position >= self.scene.duration_ms - 1:
+                self.seek(0)
             self.playing = True
             self.play_start = time.monotonic() - self.position / 1000
             self.play_button.configure(text="Pause")
@@ -533,7 +628,14 @@ class SceneEditor(ttk.Frame):
     def tick(self):
         if self.playing:
             try:
-                self.seek((time.monotonic() - self.play_start) * 1000 % self.scene.duration_ms)
+                elapsed = (time.monotonic() - self.play_start) * 1000
+                if self.loop_enabled.get():
+                    self.seek(self.loop_region.wrap(elapsed))
+                elif elapsed >= self.scene.duration_ms:
+                    self.seek(self.scene.duration_ms - 1)
+                    self.stop()
+                else:
+                    self.seek(elapsed)
             except Exception as exc:
                 self.stop()
                 self.app.report_error("Play composed scene", exc)

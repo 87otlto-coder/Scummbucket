@@ -127,12 +127,14 @@ $costumeManifest = "$output\M4-costume-delivery\costume-media-c935d1f324bca7938d
 $bloodyLip = "$output\M4-Bloody-Lip-accepted-package"
 python -B -m scummbucket scene media-manifest "$output\M3-Room9-Crowd-Heads-5bd4521e-4d17-4522-a9b6-8fef5dba2ac7\scene.json" --catalogue $base --output-dir $bloodyLip
 $portable = "$output\M4-portable-delivery"
-python -B -m scummbucket.asset_media pack $base $graphicsManifest $previewManifest $costumeManifest "$output\M4-Woodtick-final\media.json" "$bloodyLip\media.json" "$output\M4-existing-audio-media-20261204.json" "$audio\media.json" --output $portable
+python -B -m scummbucket.asset_media pack $base $graphicsManifest $previewManifest $costumeManifest "$output\M4-Woodtick-final\media.json" "$bloodyLip\media.json" "$output\M4-accepted-media-20261204.json" "$audio\media.json" --output $portable
 python -B -m scummbucket.asset_media validate "$portable\catalogue.json"
 python -B -m scummbucket.asset_media inventory "$portable\catalogue.json"
 ```
 
-Use the reproduction directory in the pack command if you ran the Woodtick
+The accepted-media manifest preserves the earlier 17 WAVs, their evidence,
+and the original Bloody Lip review GIF. It is stored with the private
+exports. Use the reproduction directory in the pack command if you ran the Woodtick
 reproduction above. The packer deduplicates identical files by SHA-256.
 For a revised set of manifests choose a fresh package directory. Existing
 manifest inputs remain usable. Inventory thumbnails represent the selected

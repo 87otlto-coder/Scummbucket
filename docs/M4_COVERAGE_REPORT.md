@@ -1,9 +1,76 @@
 # M4 coverage report for review
 
-**Status: M4 acceptance remains open.** This report summarizes measurements
-from the Windows private fixture and the synthetic regression suite.
-The [M4 checkpoint log](M4_ASSET_COVERAGE.md) contains reproduction commands
-and details of each comparison.
+## M4 delivery on 4 December 2026
+
+The private asset library and portable catalogue are built and verified.
+Woodtick is ready for owner review. The preferred Bloody Lip Crowd Heads
+preview is accepted and was packaged from the existing compiled scene.
+PR [#30](https://github.com/87otlto-coder/Scummbucket/pull/30) remains
+open and unmerged. The branch contains the accepted M1-M3 engine baseline
+and the M4 delivery workflows. The delivery tools require no change to the
+optional BigR backend.
+
+| Deliverable | Verified private output |
+|---|---|
+| Room graphics | 110 room layers and 108 room masks. The layer count includes five fully transparent layers. |
+| Object graphics | 1,047 states and 929 masks across 595 objects with images. An additional 550 object records have no separate graphics. |
+| Bitmap fonts | Eight atlases, eight character-map files and 736 glyph PNGs. The maps preserve the glyph metrics for M5. |
+| Browse previews | 110 room thumbnails and 33 inventory-state thumbnails with static pickup evidence. The earlier runtime verification of eight inventory draws is separate evidence. |
+| Costumes | 3,205 playable selections across 161 costumes. The owner report records 3,719 empty slots, 257 cold starts with no drawable cels and 12 directions that reference the truncated Costume 129 cel. The previews use the explicitly selected Room 7 CLUT. |
+| Native WAVs | 407 of 409 renditions. AdLib 193/194, Roland MT-32 141/142, PC Speaker 65/65 and Sound Blaster PCM 8/8. |
+| Portable catalogue | 1,791 records, 7,157 validated media links and 6,335 unique files. The 167 script records carry metadata. |
+| Woodtick | A 784 × 144 authored scene, eight PNG stills, an eight-second looping GIF and a self-contained ZIP. The GIF stores 91 frames after identical samples are combined. |
+
+The audio batch reconciled the 17 earlier WAVs and added 390 verified
+sequenced renditions. The combined library contains 167 complete tracks,
+46 observed-loop captures, 186 bounded previews and eight native PCM
+samples. All 100 trace-derived capture budgets produced complete tracks.
+Sound 130 on AdLib and MT-32 completed the 24-second mixer run and emitted
+jump events, but its PCM was silent in the default path. Both attempts
+remain recorded with their console logs. A suitable saved context would
+be needed to check whether it produces audible music. The batch also
+flags renditions whose alternate contextual branches remain unverified.
+
+Woodtick uses the original Room 7 palette cycles, four costumes stored
+in Room 7, independent character timings and authored position and scale.
+Largo initializes before the later limb-inheriting selections. The
+compiled and portable packages matched across all eight stills. Every
+actor produced visible pixels across the 25 ms timeline samples. Placement
+and timing were authored for the panorama. Owner review of the visual
+composition remains open.
+
+### Private output locations
+
+Paths below are under `F:\Dev\SCUMMBUCKET\FIXTURE`.
+
+| Output | Path |
+|---|---|
+| Woodtick recipe, scene, stills and GIF | `OUTPUT\M4-Woodtick-final` |
+| Accepted Bloody Lip preview and package | `OUTPUT\M3-Room9-Crowd-Heads-5bd4521e-4d17-4522-a9b6-8fef5dba2ac7\review.gif` and `OUTPUT\M4-Bloody-Lip-accepted-package` |
+| Graphics and thumbnails | `OUTPUT\M4-graphics-delivery` and `OUTPUT\M4-asset-previews` |
+| Costume library, manifest and selection report | `OUTPUT\M4-costume-delivery` |
+| Native audio jobs, report and media manifest | `OUTPUT\M4-audio-delivery` |
+| Portable catalogue and media | `OUTPUT\M4-portable-delivery\catalogue.json` |
+| Pack, inventory and regression evidence | `REPORTS\M4-final-pack-20261204.json`, `REPORTS\M4-final-media-inventory-20261204-r2.json` and `REPORTS\M4-final-regression-with-private-20261204-r2.log` |
+
+Follow the exact [local reproduction commands](M4_LOCAL_EXPORTS.md) for
+Woodtick, graphics, audio, packaging and regression. The fixture, generated
+game media, renderer binaries, ROMs and private captures are kept locally.
+M5 can use the catalogue to browse already exported media and bitmap glyphs.
+Creative Workbench UI development and installable TTF and OTF conversion
+remain M5 work.
+
+The GitHub Python regression workflow passed at the original handover
+checkpoint `b1a5454` and the audio delivery checkpoint `412f078`.
+The final Windows private-archive suite ran 261 tests with three skips
+and no failures. The PR shows the latest pushed checkpoint and its
+workflow status.
+
+## Earlier coverage and verification checkpoints
+
+The tables and acceptance gates below record the evidence available before
+the delivery above. The [M4 checkpoint log](M4_ASSET_COVERAGE.md) contains
+details of the underlying comparisons.
 
 | Area | Baseline | Current evidence |
 |---|---|---|

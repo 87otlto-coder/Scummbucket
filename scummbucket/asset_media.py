@@ -236,11 +236,15 @@ def media_gaps(resources):
         for track in resource.get("tracks", []):
             archive_status = track["archive_status"]
             cold_status = track["cold_start_status"]
-            if archive_status == "direct_pose_supported" or cold_status == "drawable" or (
+            if cold_status == "tick_limit" and track["scene_roles"]:
+                status = "drawable_with_scene"
+            elif archive_status == "direct_pose_supported" or cold_status == "drawable" or (
                     cold_status == "long_cycle_decoded" and (track["drawable_cursors"] or 0) > 0):
                 status = "drawable_with_scene" if track["scene_roles"] else "drawable_without_scene"
             elif archive_status == "empty_slot":
                 status = "empty_slot"
+            elif cold_status == "no_drawable_cels":
+                status = "drawable_playback_unestablished"
             elif archive_status == "failed" or cold_status == "failed":
                 status = "archive_decode_failure"
             else:

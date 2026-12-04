@@ -11,7 +11,7 @@ import wave
 
 from scummbucket.asset_catalogue import build_catalogue
 from scummbucket.asset_coverage import main as coverage_main
-from scummbucket.asset_media import media_inventory, pack_media, pack_media_manifests, validate_media
+from scummbucket.asset_media import media_gaps, media_inventory, pack_media, pack_media_manifests, validate_media
 from scummbucket.audio_batch import run as run_audio_batch
 from scummbucket.audio_capture_checklist import capture_checklist
 from scummbucket.audio_media import export_audio_manifest
@@ -28,6 +28,18 @@ from test_mi2_dos_music import chunk as sound_chunk
 
 
 class MediaBatchTests(unittest.TestCase):
+    def test_costume_gaps_distinguish_playable_long_tracks_and_inherited_state(self):
+        cold = [("tick_limit", ["scene_preview"]), ("no_drawable_cels", []), ("failed", [])]
+        resource = {"tracks": [
+            {"archive_status": "failed", "cold_start_status": status, "scene_roles": roles}
+            for status, roles in cold
+        ]}
+        self.assertEqual(media_gaps([resource])["costume_tracks"], {
+            "drawable_with_scene": 1,
+            "drawable_playback_unestablished": 1,
+            "archive_decode_failure": 1,
+        })
+
     def test_batch_resumes_a_missing_media_file_and_rejects_plan_changes(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

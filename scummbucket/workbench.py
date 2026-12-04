@@ -1,0 +1,604 @@
+"""Windows Creative Workbench for existing ScummBucket portable libraries."""
+
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+import json
+import os
+from pathlib import Path
+import time
+import tkinter as tk
+from tkinter import filedialog, messagebox, simpledialog, ttk
+import wave
+import winsound
+
+from PIL import Image, ImageTk
+
+from .asset_library import AssetLibrary
+from .asset_semantics import CLASSIFICATIONS
+from .workbench_assets import CATEGORIES, Preferences, matches, media_options, open_preview
+
+BG = "#191a1e"
+PANEL = "#24252b"
+INK = "#f3efe8"
+MUTED = "#b9b5af"
+ACCENT = "#e8b178"
+GAMES = {"monkey": "The Secret of Monkey Island", "monkey2": "Monkey Island 2"}
+LEGACY_EDITIONS = {"monkey2": "dos-vga"}
+ZOOMS = ("Fit", "1×", "2×", "3×", "4×", "6×")
+STEP = 1000 / 30
+
+
+class Workbench:
+    def __init__(self, root, preferences, catalogues=()):
+        self.root = root
+        self.preferences = preferences
+        self.library = AssetLibrary()
+        self.paths = {}
+        self.records = {}
+        self.editions = {}
+        self.executor = ThreadPoolExecutor(max_workers=2)
+        self.jobs = []
+        self.generation = 0
+        self.asset_id = None
+        self.scene = self.image = self.photo = self.audio = None
+        self.position = 0.0
+        self.playing = False
+        self.rendered_ms = None
+        root.title("ScummBucket")
+        root.geometry(preferences.data.get("geometry", "1340x820"))
+        root.minsize(1050, 650)
+        root.configure(bg=BG)
+        root.protocol("WM_DELETE_WINDOW", self.close)
+        root.report_callback_exception = self.report_callback_exception
+        self.build()
+        paths = {row["path"]: row["edition"] for row in preferences.data["libraries"].values()}
+        for path in catalogues:
+            paths.setdefault(str(path), None)
+        errors = []
+        for path, edition in paths.items():
+            try:
+                self.mount(path, edition)
+            except (ValueError, OSError) as exc:
+                errors.append(f"{path}: {exc}")
+        active = preferences.data.get("active_library")
+        label = next((label for label, identity in self.editions.items()
+                      if str(self.paths[identity]) == active), None)
+        self.game.set(label or next(iter(self.editions), ""))
+        self.change_library()
+        if errors:
+            messagebox.showwarning("Library registration", "\n\n".join(errors), parent=root)
+        root.after(20, self.poll)
+        root.after(33, self.tick)
+
+    def build(self):
+        root = self.root
+        style = ttk.Style(root)
+        style.theme_use("clam")
+        style.configure(".", background=BG, foreground=INK, font=("Segoe UI", 10),
+                        bordercolor="#383940", lightcolor=PANEL, darkcolor=PANEL,
+                        troughcolor="#16171b", arrowcolor=MUTED)
+        style.configure("TNotebook.Tab", background=PANEL, padding=(13, 6))
+        style.map("TNotebook.Tab", background=[("selected", "#533e2e")],
+                  foreground=[("selected", ACCENT)])
+        style.map("TButton", background=[("disabled", PANEL), ("active", "#3a3431")],
+                  foreground=[("disabled", "#858389")])
+        style.map("Accent.TButton", background=[("disabled", PANEL), ("active", "#f6c79d")],
+                  foreground=[("disabled", "#858389")])
+        style.configure("TScrollbar", background=PANEL)
+        style.configure("TCheckbutton", indicatorbackground=PANEL)
+        style.configure("TButton", padding=(8, 5), background=PANEL)
+        style.configure("Accent.TButton", foreground="#1d1713", background=ACCENT)
+        style.configure("TCombobox", fieldbackground=PANEL, selectbackground=PANEL,
+                        selectforeground=INK, arrowcolor=INK, padding=5)
+        style.map("TCombobox", fieldbackground=[("readonly", PANEL)],
+                  foreground=[("readonly", INK)])
+        style.configure("TEntry", fieldbackground=PANEL, insertcolor=INK, padding=5)
+        style.configure("Treeview", background=PANEL, fieldbackground=PANEL,
+                        foreground=INK, rowheight=28, borderwidth=0)
+        style.map("Treeview", background=[("selected", "#634a37")])
+        root.option_add("*TCombobox*Listbox.background", PANEL)
+        root.option_add("*TCombobox*Listbox.foreground", INK)
+        header = ttk.Frame(root, padding=(18, 12))
+        header.pack(fill="x")
+        ttk.Label(header, text="ScummBucket", font=("Segoe UI Semibold", 20),
+                  foreground=ACCENT).pack(side="left")
+        self.game = tk.StringVar()
+        self.games = ttk.Combobox(header, textvariable=self.game, width=43, state="readonly")
+        self.games.pack(side="left", padx=22)
+        self.games.bind("<<ComboboxSelected>>", self.change_library)
+        ttk.Button(header, text="Register library…", command=self.register).pack(side="left")
+        self.verify_button = ttk.Button(header, text="Validate library", command=self.validate)
+        self.verify_button.pack(side="left", padx=8)
+        self.coverage_button = ttk.Button(header, text="Coverage", command=self.coverage)
+        self.coverage_button.pack(side="left")
+
+        tabs = ttk.Notebook(root)
+        tabs.pack(fill="both", expand=True, padx=14)
+        explore = ttk.Frame(tabs, padding=(4, 10))
+        tabs.add(explore, text="Explore")
+        for title, description in (
+            ("Create", "Scene composition arrives in M6.3."),
+            ("Export", "Use Export media in Explore to copy an existing library asset."),
+        ):
+            tab = ttk.Frame(tabs, padding=25)
+            tabs.add(tab, text=title)
+            ttk.Label(tab, text=description).pack(anchor="w")
+
+        filters = ttk.Frame(explore)
+        filters.pack(fill="x", pady=(0, 9))
+        ttk.Label(filters, text="Search").pack(side="left", padx=(0, 8))
+        self.search = tk.StringVar()
+        self.search_box = ttk.Entry(filters, textvariable=self.search, width=36)
+        self.search_box.pack(side="left")
+        self.search.trace_add("write", self.schedule_refresh)
+        root.bind("<Control-f>", lambda event: self.search_box.focus_set())
+        self.category = tk.StringVar(value="All assets")
+        self.categories = ttk.Combobox(filters, textvariable=self.category, state="readonly", width=23)
+        self.categories.pack(side="left", padx=8)
+        self.categories.bind("<<ComboboxSelected>>", self.refresh)
+        self.media_only = tk.BooleanVar()
+        ttk.Checkbutton(filters, text="Has packaged media", variable=self.media_only,
+                        command=self.refresh).pack(side="left")
+        self.count = ttk.Label(filters, foreground=MUTED)
+        self.count.pack(side="right")
+
+        panels = ttk.Panedwindow(explore, orient="horizontal")
+        panels.pack(fill="both", expand=True)
+        left = ttk.Frame(panels, width=270)
+        center = ttk.Frame(panels, width=680)
+        right = ttk.Frame(panels, width=300)
+        panels.add(left, weight=2)
+        panels.add(center, weight=6)
+        panels.add(right, weight=2)
+        inspector_visible = tk.BooleanVar(value=True)
+
+        def toggle_inspector():
+            if inspector_visible.get():
+                panels.add(right, weight=2)
+            else:
+                panels.forget(right)
+
+        ttk.Checkbutton(filters, text="Inspector", variable=inspector_visible,
+                        command=toggle_inspector).pack(side="right", padx=12)
+        self.tree = ttk.Treeview(left, show="tree", selectmode="browse")
+        scroll = ttk.Scrollbar(left, command=self.tree.yview)
+        scroll.pack(side="right", fill="y")
+        self.tree.configure(yscrollcommand=scroll.set)
+        self.tree.pack(fill="both", expand=True)
+        self.tree.bind("<<TreeviewSelect>>", self.select)
+
+        self.title = ttk.Label(center, text="Select an asset", font=("Segoe UI Semibold", 17))
+        self.title.pack(anchor="w", padx=8, pady=(0, 6))
+        controls = ttk.Frame(center, padding=(8, 0, 8, 8))
+        controls.pack(fill="x")
+        self.role = ttk.Combobox(controls, state="disabled", width=35)
+        self.role.pack(side="left", fill="x", expand=True)
+        self.role.bind("<<ComboboxSelected>>", self.choose_media)
+        self.zoom = ttk.Combobox(controls, values=ZOOMS, state="readonly", width=5)
+        self.zoom.set("Fit")
+        self.zoom.pack(side="left", padx=5)
+        self.zoom.bind("<<ComboboxSelected>>", self.draw)
+        self.export = ttk.Button(controls, text="Export media", command=self.export_media, state="disabled")
+        self.export.pack(side="left")
+        preview = ttk.Frame(center)
+        preview.pack(fill="both", expand=True, padx=8)
+        preview.rowconfigure(0, weight=1)
+        preview.columnconfigure(0, weight=1)
+        self.canvas = tk.Canvas(preview, bg="#111217", highlightthickness=0)
+        self.canvas.grid(row=0, column=0, sticky="nsew")
+        horizontal = ttk.Scrollbar(preview, orient="horizontal", command=self.canvas.xview)
+        vertical = ttk.Scrollbar(preview, command=self.canvas.yview)
+        horizontal.grid(row=1, column=0, sticky="ew")
+        vertical.grid(row=0, column=1, sticky="ns")
+        self.canvas.configure(xscrollcommand=horizontal.set, yscrollcommand=vertical.set)
+        self.canvas.bind("<Configure>", self.draw)
+        self.canvas.bind("<ButtonPress-1>", lambda event: self.canvas.scan_mark(event.x, event.y))
+        self.canvas.bind("<B1-Motion>", lambda event: self.canvas.scan_dragto(event.x, event.y, gain=1))
+        self.preview_note = tk.StringVar()
+        ttk.Label(center, textvariable=self.preview_note, foreground=MUTED).pack(anchor="w", padx=8)
+        transport = ttk.Frame(center, padding=8)
+        transport.pack(fill="x")
+        self.play = ttk.Button(transport, text="Play", command=self.toggle_play,
+                               style="Accent.TButton", state="disabled")
+        self.play.pack(side="left")
+        self.steps = []
+        for label, action in (("Restart", lambda: self.seek(0)),
+                              ("− Frame", lambda: self.seek(self.position - STEP)),
+                              ("+ Frame", lambda: self.seek(self.position + STEP))):
+            button = ttk.Button(transport, text=label, command=action, state="disabled")
+            button.pack(side="left", padx=(4, 0))
+            self.steps.append(button)
+        self.speed = ttk.Combobox(transport, values=("0.25", "0.5", "1", "2"), state="readonly", width=4)
+        self.speed.set("1")
+        self.speed.pack(side="left", padx=4)
+        self.time_value = tk.DoubleVar()
+        self.timebar = ttk.Scale(transport, from_=0, to=1, variable=self.time_value,
+                                 command=self.seek, state="disabled")
+        self.timebar.pack(side="left", fill="x", expand=True)
+
+        ttk.Label(right, text="Inspector", font=("Segoe UI Semibold", 14)).pack(anchor="w", padx=8)
+        actions = ttk.Frame(right)
+        actions.pack(fill="x", padx=8, pady=8)
+        self.edit = ttk.Button(actions, text="Edit annotation", command=self.edit_annotation, state="disabled")
+        self.edit.pack(side="left")
+        self.star = ttk.Button(actions, text="Favourite", command=self.favourite, state="disabled")
+        self.star.pack(side="left", padx=4)
+        self.details = tk.Text(right, width=32, wrap="word", bg=PANEL, fg=INK,
+                               bd=0, padx=10, pady=10, state="disabled")
+        details_scroll = ttk.Scrollbar(right, command=self.details.yview)
+        details_scroll.pack(side="right", fill="y")
+        self.details.configure(yscrollcommand=details_scroll.set)
+        self.details.pack(fill="both", expand=True, padx=(8, 0))
+        self.status = tk.StringVar()
+        ttk.Label(root, textvariable=self.status, foreground=MUTED, padding=(18, 8)).pack(fill="x")
+        self.refresh_after = None
+
+    def mount(self, path, edition=None):
+        path = Path(path).resolve()
+        document = json.loads(path.read_bytes())
+        edition = document.get("edition") or edition or LEGACY_EDITIONS.get(document.get("game"))
+        identity = document.get("game"), edition
+        self.library.register(path, edition=edition, replace=True)
+        self.paths[identity] = path
+        game, edition = identity
+        label = f"{GAMES.get(game, game)} / {edition}"
+        self.editions[label] = identity
+        self.games.configure(values=tuple(self.editions))
+        return label
+
+    def register(self):
+        path = filedialog.askopenfilename(parent=self.root, title="Register or replace catalogue",
+                                         filetypes=[("Catalogue JSON", "*.json")])
+        if not path:
+            return
+        document = json.loads(Path(path).read_bytes())
+        edition = document.get("edition") or LEGACY_EDITIONS.get(document.get("game"))
+        if not edition:
+            edition = simpledialog.askstring("Edition", "Edition identifier", parent=self.root)
+            if not edition:
+                return
+        self.game.set(self.mount(path, edition))
+        self.change_library()
+        self.save_settings()
+
+    def save_settings(self):
+        identity = self.editions.get(self.game.get())
+        self.preferences.save(dict(self.preferences.data, geometry=self.root.geometry(),
+                                   active_library=str(self.paths[identity]) if identity else "",
+                                   libraries={label: {"path": str(self.paths[identity]), "edition": identity[1]}
+                                              for label, identity in self.editions.items()}))
+
+    def change_library(self, event=None):
+        identity = self.editions.get(self.game.get())
+        for button in (self.verify_button, self.coverage_button):
+            button.configure(state="normal" if identity else "disabled")
+        self.asset_id = None
+        self.records = dict(self.library.query(*identity)) if identity else {}
+        self.status.set(str(self.paths[identity]) if identity else "Register a portable catalogue to begin.")
+        self.refresh()
+        if event is not None:
+            self.save_settings()
+
+    def submit(self, action, completed, current=lambda: True):
+        self.jobs.append((self.executor.submit(action), completed, current))
+
+    def poll(self):
+        for job in self.jobs[:]:
+            future, completed, current = job
+            if future.done():
+                self.jobs.remove(job)
+                if current():
+                    try:
+                        completed(future.result())
+                    except Exception as exc:
+                        self.status.set(str(exc))
+                        self.preview_note.set(str(exc))
+        self.root.after(20, self.poll)
+
+    def coverage(self):
+        identity = self.editions[self.game.get()]
+        dialog = tk.Toplevel(self.root)
+        dialog.title("Library coverage")
+        dialog.transient(self.root)
+        content = tk.Text(dialog, wrap="word", bg=PANEL, fg=INK, padx=12, pady=12)
+        scroll = ttk.Scrollbar(dialog, command=content.yview)
+        scroll.pack(side="right", fill="y")
+        content.configure(yscrollcommand=scroll.set)
+        content.pack(fill="both", expand=True)
+        content.insert("end", str(self.paths[identity]) + "\n\n")
+        content.insert("end", json.dumps(self.library.coverage(*identity), indent=2))
+        content.configure(state="disabled")
+
+    def validate(self):
+        identity = self.editions[self.game.get()]
+        path = self.paths[identity]
+        self.status.set(f"Validating {path.name}…")
+
+        def check():
+            library = AssetLibrary()
+            library.register(path, edition=identity[1])
+            return library.validate(*identity)
+
+        self.submit(check, lambda result: self.status.set(
+            f"{identity[0]} verified · {result['references']:,} media references · "
+            f"{result['unique_files']:,} unique files"),
+            lambda: self.paths.get(identity) == path)
+
+    def schedule_refresh(self, *_):
+        if self.refresh_after is not None:
+            self.root.after_cancel(self.refresh_after)
+        self.refresh_after = self.root.after(125, self.refresh)
+
+    def refresh(self, event=None):
+        if self.refresh_after is not None:
+            self.root.after_cancel(self.refresh_after)
+            self.refresh_after = None
+        collections = sorted({name for item in self.preferences.data["annotations"].values()
+                              for name in item.get("collections", [])}, key=str.casefold)
+        categories = ("All assets", *CATEGORIES, "Inventory", "Favourites",
+                      *(f"Collection · {name}" for name in collections))
+        self.categories.configure(values=categories)
+        if self.category.get() not in categories:
+            self.category.set("All assets")
+        self.tree.delete(*self.tree.get_children())
+        self.visible = {}
+        groups = set()
+        selected = None
+        for asset_id, record in self.records.items():
+            annotation = self.preferences.annotation(asset_id)
+            if not matches(record, annotation, self.category.get(), self.search.get(), self.media_only.get()):
+                continue
+            name = annotation.get("name") or record["semantics"].get("display_name") or asset_id.key
+            group = record["semantics"].get("character_group", {})
+            group_name = annotation.get("group") or group.get("name")
+            parent = ""
+            if group_name:
+                parent = ("user-group:" + annotation["group"] if annotation.get("group")
+                          else "source-group:" + group["id"])
+                if parent not in groups:
+                    self.tree.insert("", "end", iid=parent, text=group_name, open=True)
+                    groups.add(parent)
+            key = "asset:" + asset_id.key
+            text = ("★ " if annotation.get("favourite") else "") + name
+            if name != asset_id.key:
+                text += f" · {asset_id.key}"
+            self.tree.insert(parent, "end", iid=key, text=text)
+            self.visible[key] = asset_id
+            if asset_id == self.asset_id:
+                selected = key
+        self.count.configure(text=f"{len(self.visible):,} of {len(self.records):,} assets")
+        if selected:
+            self.tree.selection_set(selected)
+            self.tree.see(selected)
+            self.inspect()
+        else:
+            self.select()
+
+    def select(self, event=None):
+        selection = self.tree.selection()
+        asset_id = self.visible.get(selection[0]) if selection else None
+        if asset_id == self.asset_id and event is not None:
+            return
+        self.asset_id = asset_id
+        self.options = media_options(self.records[asset_id]) if asset_id else []
+        self.role.configure(values=[label for label, _, _ in self.options],
+                            state="readonly" if self.options else "disabled")
+        self.role.set("")
+        if self.options:
+            self.role.current(0)
+        self.inspect()
+        self.choose_media()
+
+    def inspect(self):
+        asset_id = self.asset_id
+        self.details.configure(state="normal")
+        self.details.delete("1.0", "end")
+        self.title.configure(text="Select an asset")
+        self.edit.configure(state="normal" if asset_id else "disabled")
+        self.star.configure(state="normal" if asset_id else "disabled")
+        if asset_id:
+            record = self.records[asset_id]
+            annotation = self.preferences.annotation(asset_id)
+            self.title.configure(text=annotation.get("name") or
+                                 record["semantics"].get("display_name") or asset_id.key)
+            self.star.configure(text="Unfavourite" if annotation.get("favourite") else "Favourite")
+            self.details.insert("end", f"{asset_id.game} / {asset_id.edition}\n{asset_id.key}\n\n")
+            for title, data in (("User annotation", annotation), ("Source semantics", record["semantics"]),
+                                ("Catalogue metadata", record["metadata"])):
+                self.details.insert("end", title + "\n" + json.dumps(data, indent=2, ensure_ascii=False) + "\n\n")
+        self.details.configure(state="disabled")
+
+    def favourite(self):
+        annotation = self.preferences.annotation(self.asset_id)
+        self.preferences.annotate(self.asset_id, dict(annotation, favourite=not annotation.get("favourite")))
+        self.refresh()
+
+    def edit_annotation(self):
+        asset_id = self.asset_id
+        annotation = self.preferences.annotation(asset_id)
+        dialog = tk.Toplevel(self.root)
+        dialog.title("Edit annotation")
+        dialog.transient(self.root)
+        dialog.configure(bg=BG)
+        dialog.grab_set()
+        form = ttk.Frame(dialog, padding=18)
+        form.pack(fill="both", expand=True)
+        fields = {}
+        for row, (name, label) in enumerate((
+            ("name", "Display name"), ("description", "Description"), ("tags", "Tags (comma-separated)"),
+            ("classification", "Classification"), ("group", "Character or cue group"),
+            ("collections", "Collections (comma-separated)"),
+        )):
+            value = annotation.get(name, "")
+            var = tk.StringVar(value=", ".join(value) if isinstance(value, list) else value)
+            fields[name] = var
+            ttk.Label(form, text=label).grid(row=row, column=0, sticky="w", padx=(0, 12), pady=5)
+            widget = (ttk.Combobox(form, textvariable=var, state="readonly",
+                                   values=("", *sorted(CLASSIFICATIONS)))
+                      if name == "classification" else ttk.Entry(form, textvariable=var, width=42))
+            widget.grid(row=row, column=1, sticky="ew")
+
+        def save():
+            update = {name: var.get().strip() for name, var in fields.items()}
+            for name in ("tags", "collections"):
+                update[name] = list(dict.fromkeys(
+                    item.strip() for item in update[name].split(",") if item.strip()))
+            self.preferences.annotate(asset_id, dict(annotation, **update))
+            dialog.destroy()
+            self.refresh()
+
+        ttk.Button(form, text="Save annotation", style="Accent.TButton", command=save).grid(
+            row=len(fields), column=1, sticky="e", pady=(12, 0))
+        dialog.bind("<Escape>", lambda event: dialog.destroy())
+
+    def choose_media(self, event=None):
+        self.generation += 1
+        generation = self.generation
+        self.stop()
+        self.scene = self.image = self.audio = None
+        self.position = 0.0
+        self.rendered_ms = None
+        self.draw()
+        self.canvas.xview_moveto(0)
+        self.canvas.yview_moveto(0)
+        self.set_transport()
+        index = self.role.current()
+        self.export.configure(state="disabled")
+        if index < 0:
+            self.preview_note.set("No packaged preview for this selection." if self.asset_id else "")
+            return
+        self.preview_note.set("Loading and checking media…")
+        asset_id, (_, role, _) = self.asset_id, self.options[index]
+        self.submit(lambda: open_preview(self.library, asset_id, role), self.show_media,
+                    lambda: generation == self.generation)
+
+    def show_media(self, result):
+        kind, payload = result
+        if kind == "scene":
+            self.scene = payload
+            self.seek(0)
+        elif kind == "image":
+            self.image = payload
+            self.draw()
+            self.preview_note.set(f"{payload.width} × {payload.height} px · decoded library image")
+        else:
+            self.audio, rendition = payload
+            provenance = "Verified native rendition" if rendition else "Packaged WAV"
+            self.preview_note.set(provenance + " · Windows audio playback")
+        self.set_transport()
+        self.export.configure(state="normal")
+
+    def set_transport(self):
+        self.play.configure(state="normal" if self.scene or self.audio else "disabled")
+        for widget in [*self.steps, self.timebar, self.speed]:
+            widget.configure(state=("readonly" if widget is self.speed else "normal")
+                             if self.scene else "disabled")
+        self.timebar.configure(to=max(1, self.scene.duration_ms - 1) if self.scene else 1)
+
+    def seek(self, position):
+        if not self.scene:
+            return
+        self.position = max(0, min(float(position), self.scene.duration_ms - 1))
+        ms = int(self.position)
+        self.time_value.set(ms)
+        if ms != self.rendered_ms:
+            self.image = self.scene.frame_at(ms)
+            self.rendered_ms = ms
+            self.draw()
+            self.preview_note.set(
+                f"{self.image.width} × {self.image.height} px · compiled playback · "
+                f"{ms / 1000:.2f} / {self.scene.duration_ms / 1000:.2f} s")
+
+    def toggle_play(self):
+        if self.playing:
+            self.stop()
+            return
+        if self.audio:
+            with wave.open(str(self.audio), "rb") as audio:
+                duration = audio.getnframes() / audio.getframerate()
+            winsound.PlaySound(str(self.audio), winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT)
+            self.audio_end = time.monotonic() + duration
+        elif not self.scene:
+            return
+        self.playing = True
+        self.last_tick = time.monotonic()
+        self.play.configure(text="Stop" if self.audio else "Pause")
+
+    def stop(self):
+        if self.audio and self.playing:
+            winsound.PlaySound(None, 0)
+        self.playing = False
+        self.play.configure(text="Play")
+
+    def tick(self):
+        try:
+            if self.playing:
+                now = time.monotonic()
+                if self.scene:
+                    elapsed = (now - self.last_tick) * 1000 * float(self.speed.get())
+                    self.last_tick = now
+                    self.seek((self.position + elapsed) % self.scene.duration_ms)
+                elif now >= self.audio_end:
+                    self.stop()
+        except Exception as exc:
+            self.stop()
+            self.preview_note.set(str(exc))
+        self.root.after(33, self.tick)
+
+    def draw(self, event=None):
+        self.canvas.delete("all")
+        if self.image is None:
+            self.photo = None
+            self.canvas.configure(scrollregion=(0, 0, 0, 0))
+            return
+        width, height = self.canvas.winfo_width(), self.canvas.winfo_height()
+        iw, ih = self.image.size
+        choice = self.zoom.get()
+        ratio = (min(width / iw, height / ih) if choice == "Fit" else int(choice[:-1]))
+        size = max(1, int(iw * ratio)), max(1, int(ih * ratio))
+        self.photo = ImageTk.PhotoImage(self.image.resize(size, Image.Resampling.NEAREST), master=self.root)
+        sw, sh = max(width, size[0]), max(height, size[1])
+        self.canvas.configure(scrollregion=(0, 0, sw, sh))
+        self.canvas.create_image(sw // 2, sh // 2, image=self.photo)
+
+    def export_media(self):
+        asset_id = self.asset_id
+        _, role, suffix = self.options[self.role.current()]
+        output = filedialog.asksaveasfilename(parent=self.root, defaultextension=suffix,
+                                             initialfile=asset_id.key.replace(":", "-") + "-" + role + suffix)
+        if output:
+            self.submit(lambda: self.library.export_media(asset_id, role, output),
+                        lambda _: self.status.set(f"Media saved to {output}"))
+
+    def report_callback_exception(self, kind, value, traceback):
+        self.status.set(f"{kind.__name__}: {value}")
+        messagebox.showerror("Workbench error", str(value), parent=self.root)
+
+    def close(self):
+        self.stop()
+        self.save_settings()
+        self.executor.shutdown(wait=False, cancel_futures=True)
+        self.root.destroy()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--catalogue", action="append", default=[], type=Path)
+    parser.add_argument("--settings", type=Path, default=Path(
+        os.environ.get("LOCALAPPDATA", Path.home())) / "ScummBucket" / "workbench.json")
+    args = parser.parse_args()
+    root = tk.Tk()
+    root.withdraw()
+    try:
+        Workbench(root, Preferences(args.settings), args.catalogue)
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        messagebox.showerror("ScummBucket could not start", str(exc), parent=root)
+        root.destroy()
+        return 1
+    root.deiconify()
+    root.mainloop()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

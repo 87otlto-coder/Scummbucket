@@ -41,7 +41,7 @@ class AssetLibrary:
             {"classification": "unclassified", "verification": "unverified", "tags": [], "evidence": []},
         ))
 
-    def register(self, path, *, edition=None):
+    def register(self, path, *, edition=None, replace=False):
         """Mount a catalogue. Legacy catalogues need an explicit edition."""
         path = Path(path).resolve(strict=True)
         document = json.loads(path.read_bytes())
@@ -52,10 +52,13 @@ class AssetLibrary:
         identity = document["game"], edition if edition is not None else declared
         if any(not isinstance(part, str) or not part.strip() for part in identity):
             raise ValueError("Catalogue requires a game and edition identifier")
-        if identity in self._catalogues:
+        if identity in self._catalogues and not replace:
             raise ValueError(f"Catalogue already registered for {identity}")
         self._catalogues[identity] = InstalledCatalogue(path, document)
         return identity
+
+    def coverage(self, game, edition):
+        return deepcopy(self._catalogues[game, edition].document.get("coverage", {}))
 
     def editions(self):
         return tuple(sorted(self._catalogues))

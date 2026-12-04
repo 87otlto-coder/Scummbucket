@@ -1,0 +1,53 @@
+# Creative Workbench on Windows
+
+From the M6 checkout, install the desktop extra using a Windows Python
+installation with Tcl/Tk enabled.
+
+```powershell
+python -m pip install -e '.[workbench]'
+python -m scummbucket.workbench
+```
+
+Choose **Register library** and open the existing portable `catalogue.json`.
+Register a second one to switch games from the top selector. Legacy MI2
+catalogues are registered as `dos-vga`. The application remembers registered
+paths, the active library, window geometry, and your annotations in
+`%LOCALAPPDATA%\ScummBucket\workbench.json`. Use `--settings` to select a
+separate profile or repeat `--catalogue` to supply catalogues at launch.
+
+## Explore
+
+- Search by asset key, name, tags, group, verification status, facing angle,
+  media role, or hardware. A space separates search terms. The category
+  selector includes semantic categories, favourites, and your collections.
+- Select a room for its native image. Zoom to an integer scale and drag the
+  image to pan. Choose a compiled room animation from the media menu when one
+  is packaged. Woodtick is MI2 `room:7`.
+- Open a costume group or search for a costume key. The media menu lists
+  packaged animation selections with their original facing angles. Use Play,
+  Restart, the 30 Hz preview step buttons, or the scrub bar. The existing
+  compiled scene renderer supplies the frame for the selected time.
+- Choose object states, depth-mask images, a font atlas, or individual glyph
+  PNGs from the media menu. Select a WAV rendition and use Play and Stop.
+- Edit a display name, description, classification, tags, group, or
+  comma-separated collections through **Edit annotation**. This metadata is
+  stored per game, edition, and stable asset key. The inspector shows the
+  installed catalogue's semantics and your annotations independently.
+  Tag audio `music` or `sound effect` to include it in the corresponding
+  category. Use **Audio** to browse all sound resources.
+- Use **Validate library** to verify packaged media hashes in the background,
+  **Coverage** for the installed catalogue's diagnostics, and **Export media**
+  to copy the selected portable file with hash verification.
+
+## Current coverage
+
+Playback uses the room and costume packages already present in the registered
+catalogues. Media availability depends on that catalogue. Room components are
+available through packaged layers and compiled scenes. Independent playback
+toggles for room components and original viewport framing remain pending.
+Costume playback uses the palette and initialization embedded in the package.
+Custom palette selection, initialization, anchor overlays, and authored
+object animation sequences remain pending. Audio uses the Windows WAV playback
+API. The Windows smoke check exercises that API without measuring audio
+device output. The Create tab marks the next milestone. The Export tab
+points to the available media copy workflow.

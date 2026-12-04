@@ -1,0 +1,120 @@
+"""Local Workbench preferences and portable preview selection."""
+
+import json
+from pathlib import Path
+import re
+from tempfile import NamedTemporaryFile
+
+from PIL import Image
+
+from .compiled_scene import load_scene
+
+DIRECTION = re.compile(r"scene_costume_(\d+)_(\d+)")
+CATEGORIES = {
+    "Unclassified": "unclassified", "Rooms": "room", "Objects": "object", "Fonts": "font", "Audio": "sound",
+    "Music": "music", "Sound effects": "sound effect",
+    "Characters": "character", "Creatures": "creature", "Animated props": "animated_prop",
+    "Environmental effects": "environmental_effect", "Special-purpose sprites": "special_purpose_sprite",
+}
+
+
+def identity_key(asset_id):
+    return json.dumps([asset_id.game, asset_id.edition, asset_id.key], separators=(",", ":"))
+
+
+class Preferences:
+    def __init__(self, path):
+        self.path = Path(path)
+        self.data = (json.loads(self.path.read_bytes()) if self.path.exists()
+                     else {"version": 1, "libraries": {}, "annotations": {}})
+        if self.data.get("version") != 1:
+            raise ValueError("Unsupported Workbench settings version")
+
+    def save(self, settings):
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with NamedTemporaryFile(dir=self.path.parent, delete=False) as stream:
+            temporary = Path(stream.name)
+            try:
+                stream.write(json.dumps(settings, indent=2, ensure_ascii=False).encode("utf-8"))
+                stream.close()
+                temporary.replace(self.path)
+            finally:
+                temporary.unlink(missing_ok=True)
+        self.data = settings
+
+    def annotation(self, asset_id):
+        return self.data["annotations"].get(identity_key(asset_id), {})
+
+    def annotate(self, asset_id, annotation):
+        annotations = dict(self.data["annotations"])
+        annotations[identity_key(asset_id)] = annotation
+        self.save(dict(self.data, annotations=annotations))
+
+
+def media_options(record):
+    options = []
+    for ref in record.get("media", []):
+        role = ref["role"]
+        suffix = Path(ref["path"]).suffix.lower()
+        match = DIRECTION.fullmatch(role)
+        if match and suffix == ".zip":
+            animation, facing = match.groups()
+            label = f"Animation {animation} · Facing {facing}°"
+        elif record["kind"] == "room" and suffix == ".zip" and role.startswith("scene_"):
+            label = "Compiled room animation · " + role.removeprefix("scene_")
+        elif suffix == ".png" and not role.endswith("thumbnail"):
+            label = {"room_layer": "Native room background", "atlas": "Glyph atlas"}.get(role, role)
+        elif suffix == ".wav":
+            label = role
+        else:
+            continue
+        options.append((label, role, suffix))
+    return sorted(options, key=lambda item: (
+        item[1] not in {"room_layer", "atlas"}, item[2] not in {".zip", ".wav"}, item[0]))
+
+
+def matches(record, annotation, category, search, exported=False):
+    semantic = record["semantics"]
+    group = semantic.get("character_group", {})
+    classification = annotation.get("classification") or semantic["classification"]
+    media = record.get("media", [])
+    tags = set(semantic["tags"]) | {tag.casefold() for tag in annotation.get("tags", [])}
+    categories = {record["kind"], classification}
+    if record["kind"] == "sound":
+        categories.update(tags & {"music", "sound effect"})
+    if any(ref["role"] == "inventory_art" for ref in media):
+        categories.add("Inventory")
+    if category == "Favourites" and not annotation.get("favourite"):
+        return False
+    if category.startswith("Collection · ") and category.removeprefix("Collection · ") not in annotation.get("collections", []):
+        return False
+    if category not in {"All assets", "Favourites"} and not category.startswith("Collection · "):
+        if CATEGORIES.get(category, category) not in categories:
+            return False
+    if exported and not media:
+        return False
+    if not search.strip():
+        return True
+    haystack = " ".join([
+        record["key"], str(record["metadata"].get("id", "")), record["kind"],
+        str(record["metadata"].get("status", "")),
+        classification, semantic["verification"], "user-authored" if annotation else "",
+        semantic.get("display_name", ""), group.get("name", ""),
+        annotation.get("name", ""), annotation.get("description", ""), annotation.get("group", ""),
+        *semantic["tags"], *annotation.get("tags", []),
+    ])
+    # Media labels carry direction, hardware and the available preview roles.
+    haystack += " " + " ".join(label for label, _, _ in media_options(record))
+    return all(term in haystack.casefold() for term in search.casefold().split())
+
+
+def open_preview(library, asset_id, role):
+    path = library.media_path(asset_id, role)
+    if path.suffix.lower() == ".zip":
+        return "scene", load_scene(path)
+    if path.suffix.lower() == ".wav":
+        inventory = library.capabilities(asset_id)["native_renditions"]
+        rendition = next((r for r in inventory if role in r["wav_roles"]), None)
+        return "audio", (path, rendition)
+    with Image.open(path, formats=["PNG"]) as image:
+        return "image", image.convert("RGBA")

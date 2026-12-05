@@ -1,4 +1,6 @@
 import copy
+import json
+from pathlib import Path
 import unittest
 
 from scummbucket.asset_intelligence import (
@@ -202,6 +204,37 @@ class AssetIntelligenceTests(unittest.TestCase):
         cannon = migrated["assets"][("monkey", "dos-vga-floppy", "costume:57")]
         cannon_claim = cannon["claims"][0]
         self.assertEqual((cannon_claim["value"], cannon_claim["status"]), ("animated_prop", "suggested"))
+
+
+    def test_bundled_v1_semantics_migrate_without_loss_or_status_change(self):
+        path = Path(__file__).parents[1] / "scummbucket" / "curated_semantics.json"
+        source = json.loads(path.read_text(encoding="utf-8"))
+        migrated = migrate_v1_overlay(source)
+        self.assertEqual(len(migrated["assets"]), len(source["assets"]))
+        self.assertEqual(migrated["relationships"], [])
+        all_legacy_text = {
+            evidence["observation"] for evidence in migrated["evidence"].values()
+        }
+        for row in source["assets"]:
+            identity = (row["game"], row["edition"], row["key"])
+            migrated_row = migrated["assets"][identity]
+            self.assertEqual(migrated_row.get("display_name"), row.get("display_name"))
+            self.assertEqual(migrated_row.get("description"), row.get("description"))
+            self.assertEqual(migrated_row["tags"], [tag.casefold() for tag in row.get("tags", [])])
+            class_claim = next(
+                claim for claim in migrated_row["claims"] if claim["facet"] == "semantic_class"
+            )
+            self.assertEqual(
+                (class_claim["value"], class_claim["status"]),
+                (row.get("classification", "unclassified"), row.get("verification", "unverified")),
+            )
+            self.assertTrue(set(row.get("evidence", [])).issubset(all_legacy_text))
+            if "character_group" in row:
+                group_claim = next(
+                    claim for claim in migrated_row["claims"] if claim["facet"] == "character_group"
+                )
+                self.assertEqual(group_claim["value"], row["character_group"]["id"])
+                self.assertEqual(group_claim["status"], row["character_group"]["verification"])
 
     def test_v1_migration_does_not_invent_a_classification_or_upgrade_status(self):
         v1 = {

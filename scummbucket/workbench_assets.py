@@ -26,7 +26,9 @@ def identity_key(asset_id):
 
 class Preferences:
     def __init__(self, path):
-        self.path = Path(path)
+        self.path = Path(path).resolve()
+        if any((parent / ".git").exists() for parent in self.path.parents):
+            raise ValueError("Keep Workbench settings outside Git worktrees")
         self.data = (json.loads(self.path.read_bytes()) if self.path.exists()
                      else {"version": 1, "libraries": {}, "annotations": {}})
         if self.data.get("version") != 1:

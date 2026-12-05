@@ -652,9 +652,14 @@ def load_room(library, asset, role, mask_role):
     else:
         image = read_image(path)
         base = Scene(image, (0, 0), image.size, 8000, ())
+    return base, load_room_mask(library, asset, base, mask_role)
+
+
+def load_room_mask(library, asset, base, mask_role):
     mask = None
-    if mask_role:
+    record = library.query(asset.game, asset.edition, key=asset.key)[0][1]
+    if mask_role and any(ref["role"] == mask_role for ref in record.get("media", [])):
         mask = read_image(library.media_path(asset, mask_role)).convert("L")
         if mask.size != base.background.size or any(mask.histogram()[1:255]):
             raise ValueError("Room depth mask must match the background and have binary alpha")
-    return base, mask
+    return mask

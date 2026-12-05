@@ -20,7 +20,7 @@ from .asset_library import AssetLibrary
 from .asset_semantics import CLASSIFICATIONS
 from .workbench_errors import record_error
 from .workbench_import import build_import, checked_archive, import_receipt
-from .workbench_editor import SceneEditor, load_room
+from .workbench_editor import SceneEditor, load_room, load_room_mask
 from .workbench_assets import (
     CATEGORIES, DIRECTION, GAMES, Preferences, inspector_sections, matches, media_options, open_preview,
 )
@@ -41,6 +41,7 @@ class Workbench:
         self.preferences = preferences
         self.library = AssetLibrary()
         self.paths = {}
+        self.libraries = {}
         self.import_info = {}
         self.import_cache = preferences.path.parent / "game-libraries"
         self.import_progress = SimpleQueue()
@@ -64,25 +65,23 @@ class Workbench:
         root.report_callback_exception = self.report_callback_exception
         self.build()
         for row in preferences.data["libraries"].values():
-            # Older profiles can contain milestone preview catalogues. Only local
-            # game-file imports are restored automatically.
-            if row.get("origin") != "game-files":
-                continue
             path = Path(row["path"]).resolve()
             try:
-                if not path.is_relative_to(self.import_cache.resolve()):
-                    raise ValueError("Imported catalogue is outside the local game-library cache")
-                self.mount(path, row["edition"], receipt=import_receipt(path))
+                receipt = None
+                if row.get("origin") == "game-files":
+                    if not path.is_relative_to(self.import_cache.resolve()):
+                        raise ValueError("Imported catalogue is outside the local game-library cache")
+                    receipt = import_receipt(path)
+                self.mount(path, row["edition"], receipt=receipt, verify=receipt is None)
             except (ValueError, OSError, TypeError, KeyError) as exc:
-                self.report_error(f"Restore imported game {path}", exc)
+                self.report_error(f"Restore local library {path}", exc)
         for path in catalogues:
             try:
                 self.mount(path)
             except (ValueError, OSError, TypeError, KeyError) as exc:
                 self.report_error(f"Open explicitly supplied catalogue {path}", exc)
         active = preferences.data.get("active_library")
-        label = next((label for label, identity in self.editions.items()
-                      if str(self.paths[identity]) == active), None)
+        label = next((label for label, path in self.paths.items() if str(path) == active), None)
         self.game.set(label or next(iter(self.editions), ""))
         self.change_library()
         crash_path = preferences.path.with_suffix(".crash.log")
@@ -130,7 +129,7 @@ class Workbench:
         self.games = ttk.Combobox(header, textvariable=self.game, width=43, state="readonly")
         self.games.pack(side="left", padx=22)
         self.games.bind("<<ComboboxSelected>>", self.change_library)
-        self.import_button = ttk.Button(header, text="Import game files…", command=self.choose_game_files)
+        self.import_button = ttk.Button(header, text="Import or register…", command=self.choose_game_files)
         self.import_button.pack(side="left")
         self.verify_button = ttk.Button(header, text="Validate library", command=self.validate)
         self.verify_button.pack(side="left", padx=8)
@@ -274,27 +273,80 @@ class Workbench:
         ttk.Label(root, textvariable=self.status, foreground=MUTED, padding=(18, 8)).pack(fill="x")
         self.refresh_after = None
 
-    def mount(self, path, edition=None, *, receipt=None):
+    def prepare_library(self, path, edition=None, *, verify=False):
+        document = json.loads(Path(path).read_bytes())
+        edition = edition or document.get("edition") or LEGACY_EDITIONS.get(document.get("game"))
+        library = AssetLibrary()
+        identity = library.register(path, edition=edition, verify=verify)
+        return library, identity
+
+    def mount(self, path, edition=None, *, receipt=None, verify=False, prepared=None):
         path = Path(path).resolve()
-        document = json.loads(path.read_bytes())
-        edition = document.get("edition") or edition or LEGACY_EDITIONS.get(document.get("game"))
-        identity = document.get("game"), edition
-        self.library.register(path, edition=edition, replace=True)
-        self.paths[identity] = path
-        if receipt:
-            self.import_info[identity] = receipt
-        else:
-            self.import_info.pop(identity, None)
+        library, identity = prepared or self.prepare_library(path, edition, verify=verify)
         game, edition = identity
-        label = f"{GAMES.get(game, game)} / {edition}"
+        label = next((key for key, value in self.paths.items() if value == path), None)
+        if label is None:
+            kind = "Game files" if receipt else "Portable"
+            base = f"{GAMES.get(game, game)} / {edition} · {kind}"
+            label = base
+            index = 2
+            while label in self.paths:
+                label = f"{base} ({index})"
+                index += 1
+        self.paths[label] = path
+        self.libraries[label] = library
         self.editions[label] = identity
+        if receipt:
+            self.import_info[label] = receipt
         self.games.configure(values=tuple(self.editions))
         return label
+
+    def register_portable(self):
+        path = filedialog.askopenfilename(parent=self.root, title="Register local portable catalogue",
+                                          filetypes=[("Catalogue JSON", "*.json")])
+        if not path:
+            return
+        self.status.set(f"Checking archive provenance and media hashes for {path}…")
+
+        def complete(prepared):
+            self.game.set(self.mount(path, prepared=prepared))
+            self.change_library()
+            self.save_settings()
+
+        self.submit(f"Register local catalogue {path}",
+                    lambda: self.prepare_library(path, verify=True), complete,
+                    failed=lambda exc: self.status.set("Catalogue registration failed. Open Error details."))
+
+    def import_scene(self):
+        label = self.game.get()
+        if label not in self.libraries:
+            raise ValueError("Select or register the library matching the scene's original game first")
+        path = filedialog.askopenfilename(parent=self.root, title="Open compiled scene package",
+                                          filetypes=[("Compiled scene ZIP", "*.zip")])
+        if not path or not self.confirm_scene_replacement():
+            return
+        library, identity = self.libraries[label], self.editions[label]
+        catalogue_path = self.paths[label]
+
+        def prepare():
+            asset, scene = library.open_scene_package(*identity, path)
+            return asset, scene, load_room_mask(library, asset, scene, "zp01")
+
+        def complete(result):
+            asset, scene, mask = result
+            self.editor.start_room(asset, scene, mask, library, catalogue_path)
+            self.tabs.select(self.editor)
+            self.status.set(f"Opened compiled scene {path}")
+
+        self.submit(f"Open compiled scene {path}", prepare, complete)
 
     def choose_game_files(self):
         menu = tk.Menu(self.root, tearoff=False)
         menu.add_command(label="Game folder…", command=self.choose_game_folder)
         menu.add_command(label="Game file or ZIP…", command=self.choose_game_archive)
+        menu.add_separator()
+        menu.add_command(label="Register portable catalogue…", command=self.register_portable)
+        menu.add_command(label="Open compiled scene ZIP…", command=self.import_scene)
         try:
             menu.tk_popup(self.import_button.winfo_rootx(),
                           self.import_button.winfo_rooty() + self.import_button.winfo_height())
@@ -340,24 +392,28 @@ class Workbench:
                     complete, failed=failed)
 
     def save_settings(self):
-        identity = self.editions.get(self.game.get())
+        label = self.game.get()
+        saved = {row["path"]: row for row in self.preferences.data["libraries"].values()}
+        saved.update({str(path): {"path": str(path), "edition": self.editions[key][1],
+                                  "origin": "game-files" if key in self.import_info else "portable"}
+                      for key, path in self.paths.items()})
         self.preferences.save(dict(self.preferences.data, geometry=self.root.geometry(),
-                                   active_library=str(self.paths[identity]) if identity else "",
-                                   libraries={label: {"path": str(self.paths[identity]), "edition": identity[1],
-                                                      "origin": "game-files"}
-                                              for label, identity in self.editions.items()
-                                              if identity in self.import_info}))
+                                   active_library=str(self.paths[label]) if label in self.paths else "",
+                                   libraries=saved))
 
     def change_library(self, event=None):
-        identity = self.editions.get(self.game.get())
+        label = self.game.get()
+        identity = self.editions.get(label)
         for button in (self.verify_button, self.coverage_button):
             button.configure(state="normal" if identity else "disabled")
         self.asset_id = None
+        if identity:
+            self.library = self.libraries[label]
         self.records = dict(self.library.query(*identity)) if identity else {}
-        receipt = self.import_info.get(identity)
+        receipt = self.import_info.get(label)
         self.status.set(f"Game files: {receipt['source']}" if receipt else
-                        str(self.paths[identity]) if identity else
-                        "Import your original DOS VGA game files to begin.")
+                        str(self.paths[label]) if identity else
+                        "Import your original DOS VGA game files or register a local portable catalogue.")
         self.refresh()
         if event is not None:
             self.save_settings()
@@ -389,7 +445,8 @@ class Workbench:
         self.poll_after = self.root.after(20, self.poll)
 
     def coverage(self):
-        identity = self.editions[self.game.get()]
+        label = self.game.get()
+        identity = self.editions[label]
         dialog = tk.Toplevel(self.root)
         dialog.title("Library coverage")
         dialog.transient(self.root)
@@ -398,8 +455,8 @@ class Workbench:
         scroll.pack(side="right", fill="y")
         content.configure(yscrollcommand=scroll.set)
         content.pack(fill="both", expand=True)
-        path = self.paths[identity]
-        receipt = self.import_info.get(identity)
+        path = self.paths[label]
+        receipt = self.import_info.get(label)
         if receipt:
             content.insert("end", f"Original game files: {receipt['source']}\n"
                            f"Local cache: {path.parent}\n\n")
@@ -410,9 +467,10 @@ class Workbench:
         content.configure(state="disabled")
 
     def validate(self):
-        identity = self.editions[self.game.get()]
-        path = self.paths[identity]
-        receipt = self.import_info.get(identity)
+        label = self.game.get()
+        identity = self.editions[label]
+        path = self.paths[label]
+        receipt = self.import_info.get(label)
         self.status.set(f"Validating {path.name}…")
 
         def check():
@@ -428,7 +486,7 @@ class Workbench:
         self.submit(f"Validate library {path}", check, lambda result: self.status.set(
             f"{identity[0]} verified · {result['references']:,} media references · "
             f"{result['unique_files']:,} unique files"),
-            lambda: self.paths.get(identity) == path)
+            lambda: self.game.get() == label)
 
     def schedule_refresh(self, *_):
         if self.refresh_after is not None:
@@ -529,9 +587,9 @@ class Workbench:
         dialog.configure(bg=BG)
         header = ttk.Frame(dialog, padding=10)
         header.pack(fill="x")
-        identity = asset_id.game, asset_id.edition
-        receipt = self.import_info.get(identity)
-        provenance = f"Game files: {receipt['source']}" if receipt else str(self.paths[identity])
+        label = self.game.get()
+        receipt = self.import_info.get(label)
+        provenance = f"Game files: {receipt['source']}" if receipt else str(self.paths[label])
         ttk.Label(header, text=provenance,
                   wraplength=540).pack(side="left", fill="x", expand=True)
         payload = json.dumps(record, indent=2, ensure_ascii=False)
@@ -614,8 +672,9 @@ class Workbench:
             return
         self.preview_note.set("Loading and checking media…")
         asset_id, (_, role, _) = self.asset_id, self.options[index]
+        library = self.library
         self.submit(f"Load preview for {asset_id.game}/{asset_id.edition}/{asset_id.key} ({role})",
-                    lambda: open_preview(self.library, asset_id, role), self.show_media,
+                    lambda: open_preview(library, asset_id, role), self.show_media,
                     lambda: generation == self.generation)
 
     def show_media(self, result):
@@ -647,26 +706,29 @@ class Workbench:
         else:
             self.stop()
 
+    def confirm_scene_replacement(self):
+        return (not self.editor.model or not self.editor.model.layers or messagebox.askyesno(
+            "Replace the current scene?", "Opening a room replaces your current composition.",
+            parent=self.root))
+
     def send_to_editor(self):
         asset = self.asset_id
         _, role, _ = self.options[self.role.current()]
         record = self.records[asset]
-        path = self.paths[asset.game, asset.edition]
+        path = self.paths[self.game.get()]
         if record["kind"] != "room":
             if self.editor.catalogue_path is not None and path != self.editor.catalogue_path:
                 raise ValueError("The current scene uses a different source library. Start a room from this import first.")
             self.editor.add_layer(asset, role)
             self.tabs.select(self.editor)
             return
-        if self.editor.model and self.editor.model.layers and not messagebox.askyesno(
-                "Replace the current scene?", "Opening a room replaces your current composition.",
-                parent=self.root):
+        if not self.confirm_scene_replacement():
             return
         mask = next((ref["role"] for ref in record.get("media", []) if ref["role"] == "zp01"), None)
 
+        library = self.library
+
         def prepare_room():
-            library = AssetLibrary()
-            library.register(path, edition=asset.edition)
             return (*load_room(library, asset, role, mask), library, path)
 
         def finished(result):
@@ -762,8 +824,9 @@ class Workbench:
         output = filedialog.asksaveasfilename(parent=self.root, defaultextension=suffix,
                                              initialfile=asset_id.key.replace(":", "-") + "-" + role + suffix)
         if output:
+            library = self.library
             self.submit(f"Export media to {output}",
-                        lambda: self.library.export_media(asset_id, role, output),
+                        lambda: library.export_media(asset_id, role, output),
                         lambda _: self.status.set(f"Media saved to {output}"))
 
     def report_error(self, operation, error):

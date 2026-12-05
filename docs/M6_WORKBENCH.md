@@ -8,7 +8,7 @@ python -m pip install -e '.[workbench]'
 python -m scummbucket.workbench
 ```
 
-Choose **Import game files** and select an original DOS VGA game folder,
+Under **Import or register**, choose **Game folder** or **Game file or ZIP** and select an original DOS VGA game folder,
 one of its resource files, or a ZIP containing the original game files.
 Monkey Island uses `000.LFL` and the matching disk files. Monkey Island 2
 uses `MONKEY2.000` and `MONKEY2.001`. Refer to **Coverage** for details
@@ -23,9 +23,20 @@ source. It remembers local imports, the active game, window geometry and
 annotations in `%LOCALAPPDATA%\ScummBucket\workbench.json`. Use
 `--settings` to select a separate profile.
 
-Earlier milestone preview catalogues are no longer restored automatically.
-Their private files and any user annotations are retained. Imports start
-from decoded room backgrounds, ready for you to create scenes.
+Under **Import or register**, choose **Register portable catalogue** to
+reuse a local catalogue and its associated media in place. Select the M4
+portable `catalogue.json` or the consolidated M5 `library/catalogue.json`
+under your private fixture output folder. The Workbench validates archive
+provenance, referenced media hashes, and linked room and audio evidence.
+The library selector distinguishes portable registrations from game-file
+imports, even for the same edition. Both kinds of reference persist in
+the local profile.
+
+Select the matching library and choose **Open compiled scene ZIP** to
+load a separate local package into Create. The package archive, room and
+costume fingerprints must match the selected library. A portable library
+works with its own provenance records and media when the original game
+installation has moved.
 
 ## Explore
 

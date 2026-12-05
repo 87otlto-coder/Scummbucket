@@ -41,7 +41,7 @@ class AssetLibrary:
             {"classification": "unclassified", "verification": "unverified", "tags": [], "evidence": []},
         ))
 
-    def register(self, path, *, edition=None, replace=False):
+    def register(self, path, *, edition=None, replace=False, verify=False):
         """Mount a catalogue. Legacy catalogues need an explicit edition."""
         path = Path(path).resolve(strict=True)
         document = json.loads(path.read_bytes())
@@ -54,8 +54,28 @@ class AssetLibrary:
             raise ValueError("Catalogue requires a game and edition identifier")
         if identity in self._catalogues and not replace:
             raise ValueError(f"Catalogue already registered for {identity}")
+        if verify:
+            source_fingerprints(document["sources"])
+            validate_media(document, path.parent)
+            checked = {}
+            for asset in document["assets"]:
+                if asset["kind"] == "sound":
+                    sound_rendition_inventory(asset, asset.get("media", []), path.parent)
+                if asset["kind"] != "room":
+                    continue
+                for ref in asset.get("media", []):
+                    if ref["role"].startswith("scene_") and Path(ref["path"]).suffix.lower() == ".zip":
+                        if ref["path"] not in checked:
+                            checked[ref["path"]], _ = read_scene_package(document, confined_path(path.parent, ref["path"]))
+                        if checked[ref["path"]] != asset["key"]:
+                            raise ValueError(f"Compiled scene provenance differs from linked room {asset['key']}")
         self._catalogues[identity] = InstalledCatalogue(path, document)
         return identity
+
+    def open_scene_package(self, game, edition, path):
+        catalogue = self._catalogues[game, edition].document
+        room, scene = read_scene_package(catalogue, path)
+        return AssetId(game, edition, room), scene
 
     def coverage(self, game, edition):
         return deepcopy(self._catalogues[game, edition].document.get("coverage", {}))
@@ -150,3 +170,41 @@ class AssetLibrary:
     def validate(self, game, edition):
         catalogue = self._catalogues[game, edition]
         return validate_media(catalogue.document, catalogue.path.parent)
+
+
+def source_fingerprints(sources):
+    """Validate archive provenance records and compare their content across locations."""
+    if not isinstance(sources, list) or not sources:
+        raise ValueError("Catalogue needs original archive provenance")
+    fingerprints = []
+    labels = set()
+    for source in sources:
+        if not isinstance(source, dict):
+            raise ValueError("Invalid archive provenance record")
+        label, size, checksum = source.get("label"), source.get("size"), source.get("sha256")
+        if (not isinstance(label, str) or not label.strip() or label.casefold() in labels or
+                type(size) is not int or size <= 0 or not isinstance(checksum, str)
+                or not DIGEST.fullmatch(checksum)):
+            raise ValueError("Invalid or duplicate archive provenance record")
+        labels.add(label.casefold())
+        fingerprints.append((size, checksum))
+    return sorted(fingerprints)
+
+
+def read_scene_package(catalogue, path):
+    from zipfile import ZipFile
+
+    from .compiled_scene import load_scene_spec, portable_member
+    from .scene_media import scene_catalogue_keys
+
+    with ZipFile(path) as package:
+        if len(set(package.namelist())) != len(package.namelist()):
+            raise ValueError("Compiled scene package has duplicate member names")
+        spec = json.loads(package.read("scene.json"))
+        source = spec["source"]
+        if source_fingerprints(source["archive"]) != source_fingerprints(catalogue["sources"]):
+            raise ValueError("Scene archive fingerprints differ from the selected library")
+        # Archive labels can change when a library is moved.
+        scene_catalogue_keys(dict(spec, source=dict(source, archive=catalogue["sources"])), catalogue)
+        scene = load_scene_spec(spec, lambda name: package.read(portable_member(name)))
+    return f"room:{source['room_id']}", scene

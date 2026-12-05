@@ -78,6 +78,7 @@ RELATIONSHIPS = frozenset({
     "stored_in",
     "directory_resolves_to",
     "image_state_of",
+    "image_of",
     "code_for",
     "component_of",
     "alternative_to",

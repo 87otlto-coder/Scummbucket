@@ -297,14 +297,14 @@ class AssetIntelligenceTests(unittest.TestCase):
         pilot_source = json.loads(pilot_path.read_text(encoding="utf-8"))
         pilot = parse_intelligence_overlay(pilot_source)
         self.assertEqual(len(pilot["assets"]), 18)
-        self.assertEqual(len(pilot["evidence"]), 24)
+        self.assertEqual(len(pilot["evidence"]), 27)
         self.assertIn(
             "source_code_reference",
             {row["type"] for row in pilot["evidence"].values()},
         )
         self.assertEqual(
             {row["predicate"] for row in pilot["relationships"]},
-            {"stored_in", "image_state_of", "code_for"},
+            {"stored_in", "image_of", "code_for"},
         )
         self.assertNotIn("component_of", {row["predicate"] for row in pilot["relationships"]})
 
@@ -332,13 +332,35 @@ class AssetIntelligenceTests(unittest.TestCase):
         self.assertEqual(
             (claim("object:39:539", "role")["value"],
              claim("object:39:539", "role")["status"]),
-            ("interactive_scenery", "suggested"),
+            ("interactive_scenery", "inferred"),
         )
         self.assertEqual(
             (claim("object:39:539", "behavior")["value"],
              claim("object:39:539", "behavior")["status"]),
             ("conditional_visibility", "inferred"),
+        )        object_claims = pilot["assets"][("monkey", "dos-vga-floppy", "object:39:539")]["claims"]
+        self.assertEqual(
+            next(c["status"] for c in object_claims
+                 if c["facet"] == "behavior" and c["value"] == "interaction_triggered"),
+            "inferred",
         )
+        verb_table = pilot["evidence"]["ev-object539-verb-table"]["source"]
+        self.assertEqual(
+            [(row["verb_id"], row["entrypoint_offset"]) for row in verb_table["verb_entries"]],
+            [(9, 58), (10, 65), (90, 52), (255, 66)],
+        )
+        script_candidates = pilot["evidence"]["ev-room39-script-byte-candidates"]["source"]["candidates"]
+        self.assertEqual(
+            [(row["script_id"], row["body_offset"]) for row in script_candidates],
+            [(200, 302), (200, 1264), (201, 347)],
+        )
+        image_child = pilot["assets"][("monkey", "dos-vga-floppy", "object:39:539/image:bitmap")]
+        self.assertEqual(image_child["parent"], ("monkey", "dos-vga-floppy", "object:39:539"))
+        self.assertEqual(
+            next(r["predicate"] for r in pilot["relationships"] if r["from"][2] == "object:39:539/image:bitmap"),
+            "image_of",
+        )
+        self.assertNotIn(("monkey", "dos-vga-floppy", "object:39:539/image:im01"), pilot["assets"])
         self.assertEqual(
             pilot["assets"][("monkey", "dos-vga-floppy", "object:39:539/state:initial")]["parent"],
             ("monkey", "dos-vga-floppy", "object:39:539"),

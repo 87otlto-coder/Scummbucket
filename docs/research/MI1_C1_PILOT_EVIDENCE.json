@@ -26,12 +26,14 @@
         {
           "facet": "role",
           "value": "interactive_scenery",
-          "status": "suggested",
+          "status": "inferred",
           "evidence_ids": [
             "ev-object539-strings",
-            "ev-object539-visual"
+            "ev-object539-visual",
+            "ev-object539-verb-table",
+            "ev-scummvm-v4-object-verbs"
           ],
-          "notes": "The embedded response string suggests an interaction handler, but the object code has not been disassembled and runtime use has not been observed."
+          "notes": "The visual and embedded response text are suggestive. The parsed v4 OBCD verb table contains three explicit verb entrypoints plus a fallback, and the pinned engine source shows that the v4 small-header interpreter resolves and runs these object handlers. The handler bytecode has not been disassembled and runtime invocation is not observed, so the role remains inferred."
         },
         {
           "facet": "behavior",
@@ -42,21 +44,31 @@
             "ev-scummvm-v4-object-state"
           ],
           "notes": "The archive initial state is 0, and ScummVM's standard v4 room-object draw pass filters objects by a nonzero low-nibble state. A room script may change state before drawing or explicitly draw the object; that has not been inspected."
+        },
+        {
+          "facet": "behavior",
+          "value": "interaction_triggered",
+          "status": "inferred",
+          "evidence_ids": [
+            "ev-object539-verb-table",
+            "ev-scummvm-v4-object-verbs"
+          ],
+          "notes": "A v4 object-verb table maps verbs 9, 10 and 90 plus a fallback to code offsets. Engine source resolves these offsets when running an object script. No particular handler body or runtime invocation has been verified."
         }
       ]
     },
     {
       "game": "monkey",
       "edition": "dos-vga-floppy",
-      "key": "object:39:539/image:im01",
+      "key": "object:39:539/image:bitmap",
       "parent": {
         "game": "monkey",
         "edition": "dos-vga-floppy",
         "key": "object:39:539"
       },
-      "display_name": "Object 539 image state",
+      "display_name": "Object 539 OI bitmap payload",
       "tags": [
-        "decoded-image-state"
+        "decoded-image"
       ],
       "claims": []
     },
@@ -370,9 +382,9 @@
       "from": {
         "game": "monkey",
         "edition": "dos-vga-floppy",
-        "key": "object:39:539/image:im01"
+        "key": "object:39:539/image:bitmap"
       },
-      "predicate": "image_state_of",
+      "predicate": "image_of",
       "to": {
         "game": "monkey",
         "edition": "dos-vga-floppy",
@@ -764,7 +776,7 @@
       "scope": {
         "game": "monkey",
         "edition": "dos-vga-floppy",
-        "key": "object:39:539/image:im01"
+        "key": "object:39:539/image:bitmap"
       }
     },
     {
@@ -805,7 +817,7 @@
       "scope": {
         "game": "monkey",
         "edition": "dos-vga-floppy",
-        "key": "object:39:539/image:im01"
+        "key": "object:39:539/image:bitmap"
       }
     },
     {
@@ -916,6 +928,125 @@
         "game": "monkey",
         "edition": "dos-vga-floppy",
         "key": "object:39:539/state:initial"
+      }
+    },
+    {
+      "id": "ev-object539-verb-table",
+      "type": "archive_structure",
+      "source": {
+        "archive_sha256": "8eccc094ed123c0015185bde6e2ba8b3e2d5f76ce711f1b18313c0fb0ab319b7",
+        "member": "DISK03.LEC",
+        "member_sha256": "200cdd63c19fbbc967c0fffa3d5838127ae38f12fe479adc778c7ae6703b583f",
+        "tag": "OC",
+        "resource_id": 539,
+        "room_id": 39,
+        "offset": 451029,
+        "length": 94,
+        "verb_table_offset": 19,
+        "verb_entries": [
+          {
+            "verb_id": 9,
+            "entrypoint_offset": 58
+          },
+          {
+            "verb_id": 10,
+            "entrypoint_offset": 65
+          },
+          {
+            "verb_id": 90,
+            "entrypoint_offset": 52
+          },
+          {
+            "verb_id": 255,
+            "entrypoint_offset": 66,
+            "fallback": true
+          }
+        ],
+        "terminator_offset": 31
+      },
+      "method": "Read-only v4 OBCD small-header verb-table parse, cross-checked against the pinned ScummVM v4 small-header tag mapping and getVerbEntrypoint implementation",
+      "observation": "The 94-byte OC chunk for object 539 contains a verb table at chunk-relative offset 19: verb 9 -> offset 58, verb 10 -> offset 65, verb 90 -> offset 52, and 0xFF fallback -> offset 66; a zero terminator follows at offset 31. This establishes the table structure, not instruction boundaries, handler semantics, or runtime invocation.",
+      "scope": {
+        "game": "monkey",
+        "edition": "dos-vga-floppy",
+        "key": "object:39:539"
+      }
+    },
+    {
+      "id": "ev-scummvm-v4-object-verbs",
+      "type": "source_code_reference",
+      "source": {
+        "repository": "scummvm/scummvm",
+        "commit": "30b11db12b7e68ee801e0a7f9ae54cd4196aae3",
+        "files": [
+          {
+            "path": "engines/scumm/script.cpp",
+            "lines": "129-155"
+          },
+          {
+            "path": "engines/scumm/script.cpp",
+            "lines": "169-260"
+          },
+          {
+            "path": "engines/scumm/resource.cpp",
+            "lines": "1548-1576"
+          },
+          {
+            "path": "engines/scumm/resource.cpp",
+            "lines": "1672-1688"
+          },
+          {
+            "path": "engines/scumm/scumm_v4.h",
+            "lines": "20-27"
+          }
+        ]
+      },
+      "method": "Pinned ScummVM v4 source inspection",
+      "observation": "For GF_SMALL_HEADER, ScummVM maps the OBCD tag to the two-byte OC tag. getVerbEntrypoint starts at object-code offset 19, reads three-byte verb/offset records, recognizes 0xFF as the fallback, and runObjectScript schedules the resolved code offset. This identifies the OC table as object-verb entrypoints; it does not establish the decoded instructions or whether a particular entry runs in Room 39.",
+      "scope": {
+        "game": "monkey",
+        "edition": "dos-vga-floppy",
+        "key": "object:39:539"
+      }
+    },
+    {
+      "id": "ev-room39-script-byte-candidates",
+      "type": "derived_inference",
+      "source": {
+        "archive_sha256": "8eccc094ed123c0015185bde6e2ba8b3e2d5f76ce711f1b18313c0fb0ab319b7",
+        "member": "DISK03.LEC",
+        "member_sha256": "200cdd63c19fbbc967c0fffa3d5838127ae38f12fe479adc778c7ae6703b583f",
+        "pattern_hex": "1b02",
+        "candidates": [
+          {
+            "script_id": 200,
+            "chunk_offset": 452480,
+            "chunk_length": 1566,
+            "body_offset": 302,
+            "source_offset": 452789
+          },
+          {
+            "script_id": 200,
+            "chunk_offset": 452480,
+            "chunk_length": 1566,
+            "body_offset": 1264,
+            "source_offset": 453751
+          },
+          {
+            "script_id": 201,
+            "chunk_offset": 454046,
+            "chunk_length": 1504,
+            "body_offset": 347,
+            "source_offset": 454400
+          }
+        ]
+      },
+      "method": "Unaligned byte-pattern scan of Room 39 local-script bodies for little-endian object ID 539; no opcode decoder or instruction-boundary verification",
+      "observation": "Three raw 1B 02 byte-pattern candidates occur in local scripts 200 and 201. These are investigation leads only: they may occur in operands, text or unreachable data and do not establish object references, script control or runtime execution.",
+      "scope": {
+        "game": "monkey",
+        "edition": "dos-vga-floppy",
+        "key": "room:39"
       }
     }
   ]

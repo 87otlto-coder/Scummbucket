@@ -355,7 +355,14 @@ Illustrative shape:
     {
       "game": "monkey",
       "edition": "dos-vga-floppy",
+      "key": "room:39",
+      "claims": []
+    },
+    {
+      "game": "monkey",
+      "edition": "dos-vga-floppy",
       "key": "object:39:638",
+      "display_name": "Example scenery component",
       "claims": [
         {
           "facet": "role",
@@ -364,6 +371,17 @@ Illustrative shape:
           "evidence_ids": ["ev-example-001"]
         }
       ]
+    },
+    {
+      "game": "monkey",
+      "edition": "dos-vga-floppy",
+      "key": "room:39/config:verified-layout",
+      "parent": {
+        "game": "monkey",
+        "edition": "dos-vga-floppy",
+        "key": "room:39"
+      },
+      "claims": []
     }
   ],
   "relationships": [
@@ -387,22 +405,41 @@ Illustrative shape:
   "evidence": [
     {
       "id": "ev-example-001",
-      "type": "archive_structure",
-      "source": {
-        "archive_sha256": "REPLACE_WITH_REAL_FINGERPRINT",
-        "tag": "OBIM",
-        "resource_id": 638,
-        "offset": 0,
-        "length": 0
-      },
-      "method": "Verified archive inventory",
-      "observation": "Example shape only; not a real finding."
+      "type": "reference_render",
+      "source": {"capture_id": "example-capture-a"},
+      "method": "Example reference comparison",
+      "observation": "Illustrative evidence for the role claim."
+    },
+    {
+      "id": "ev-example-002",
+      "type": "reference_render",
+      "source": {"capture_id": "example-capture-b"},
+      "method": "Example room composition comparison",
+      "observation": "Illustrative evidence for the component relationship."
     }
   ]
 }
 ```
 
 This example is schema illustration only. It is not a claim about MI1 object 638.
+
+### Experimental validator spike
+
+The isolated module `scummbucket/asset_intelligence.py` now implements the proposed v2 parser and validator. It is intentionally not wired into `AssetLibrary`, the generated catalogue or the Workbench.
+
+The current spike validates:
+- scoped asset identities and optional parent identities for subresources;
+- controlled values for semantic class, object role, behavior, timing origin and playback mode;
+- claim-level statuses and evidence references;
+- typed relationship predicates, endpoint existence and evidence;
+- duplicate asset, claim, evidence and relationship records;
+- optional display names, descriptions and normalized tags.
+
+The v1 migration helper preserves display names, descriptions, tags, character-group metadata and the original classification status. Existing evidence strings are copied verbatim into `legacy_text` evidence records. No status is upgraded, and legacy text is explicitly marked as not independently normalized. The migration does not invent relationships that v1 did not record.
+
+Synthetic tests cover the schema and migration. The first Windows CI attempt exposed a test-fixture issue: a deliberately dangling relationship endpoint was also referenced by an evidence scope, so the earlier evidence-scope check correctly failed first. The fixture was corrected to isolate the intended relationship check. The corrected checkpoint passed **329 tests with 10 skips**. A further test now exercises migration of the complete bundled v1 semantics file; its latest CI run is pending at the time of this document update.
+
+This remains a schema experiment. Do not wire it into the Workbench or migrate production overlays until the pilot and owner review establish that the facets and relationship vocabulary are useful.
 
 ### Compatibility and migration
 

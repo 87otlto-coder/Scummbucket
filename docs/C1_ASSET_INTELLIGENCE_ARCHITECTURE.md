@@ -1,0 +1,646 @@
+# C1 — Asset Intelligence and Classification Architecture
+
+**Status:** Research / architecture checkpoint  
+**Date:** 2026-12-05  
+**Repository:** https://github.com/87otlto-coder/Scummbucket  
+**Branch:** `feature/c1-asset-intelligence`  
+**Parent baseline:** `d950e3b49d0b2b39e2c7fd111b1fb3dd4dd9ea33` on `feature/m6-creative-workbench`  
+**Related work:** Draft PR [#32](https://github.com/87otlto-coder/Scummbucket/pull/32), intentionally left open and unmerged.
+
+This document is the durable handoff for C1. It defines the proposed model and the MI1-first research sequence. It is not a claim that the full catalogue has been classified, and it does not authorize a mass rewrite of existing annotations.
+
+---
+
+## 1. Mission
+
+Build a reliable, evidence-backed understanding of what extracted resources represent and how they work together in the original games.
+
+ScummBucket currently identifies and exports technical resources. The next step is to make those resources meaningfully discoverable:
+
+- identify characters, creatures, props and special-purpose sprites;
+- identify object roles in the environment;
+- identify animation selections and mechanisms;
+- assemble relationships between assets, rooms, scripts, palettes and audio;
+- distinguish a complete environment from the individual resources stored in an archive;
+- make the results useful in Explore and Create.
+
+The user specifically wants classification to investigate objects that appear to form part of room animation or scenery, rather than treating every object as an unrelated standalone asset.
+
+**Primary research target:** The Secret of Monkey Island, original DOS VGA floppy edition.  
+**Secondary application:** Monkey Island 2, original DOS VGA.
+
+ScummBucket remains an extraction, reconstruction and creative asset toolkit. It is not a general-purpose SCUMM interpreter.
+
+## 2. Verified repository baseline
+
+The following was inspected directly on the M6 branch at the parent checkpoint:
+
+- `docs/PROJECT_INSTRUCTIONS.md`
+- `docs/M5_IDENTIFICATION.md`
+- `docs/M5_ASSET_CLASSIFICATION.md`
+- `docs/M4_ASSET_COVERAGE.md`
+- `docs/M6_WORKBENCH.md`
+- `scummbucket/asset_semantics.py`
+- `scummbucket/asset_library.py`
+- `scummbucket/asset_catalogue.py`
+- `scummbucket/scene_inventory.py`
+- `scummbucket/workbench_assets.py`
+- `scummbucket/curated_semantics.json`
+- `tests/test_asset_library.py`
+
+### Existing implementation
+
+1. The technical catalogue has resource kinds `room`, `object`, `costume`, `font`, `script` and `sound`.
+2. Stable asset identity is scoped by game, edition and existing catalogue key: `AssetId(game, edition, key)`.
+3. Object keys are room-scoped; other resource keys use their resource kind and ID.
+4. The catalogue stores technical metadata, source provenance, media references and a limited set of resource relationships. It must remain the authoritative technical inventory.
+5. Semantic annotations are stored separately in `scummbucket-semantic-overlay/1`. The current six values are `character`, `creature`, `animated_prop`, `environmental_effect`, `special_purpose_sprite` and `unclassified`.
+6. Character groups are optional and game/edition-scoped.
+7. Workbench personal annotations are persisted separately in local settings. They must not be confused with source-backed catalogue facts.
+8. Explore already has semantic categories, batch classification, directional animation labels, contact-sheet review and semantic overlay import/export.
+
+The bundled semantic overlay currently has 17 records: 5 marked verified and 12 suggested. It contains 12 character classifications, one creature, one animated prop, one special-purpose sprite and two entries which default to unclassified because no explicit classification is supplied. This is a small curated seed, not representative whole-game coverage.
+
+### Existing evidence discipline worth preserving
+
+`scene_inventory.py` deliberately distinguishes an object linked by matching decoded `IMHD` / `CDHD` headers from resources merely stored in the same room bundle. Multiple `IMxx` image states are recorded as animation candidates, not as observed animation. Room-local scripts and costumes stored in a room bundle are contextual storage associations, not proof that the room uses or animates them.
+
+That distinction is essential. Do not weaken it.
+
+### Supplied MI1 archive identity check
+
+The uploaded `monkey.zip` was checked during this C1 session. Its SHA-256 is `8eccc094ed123c0015185bde6e2ba8b3e2d5f76ce711f1b18313c0fb0ab319b7`, matching the M5 identification report exactly. The ZIP contains 12 entries and passes its CRC check. This confirms the same MI1 DOS VGA floppy source fingerprint used by M5; it does not itself provide new classification evidence. The archive remains private and outside Git.
+
+### MI1 semantic seed coverage
+
+A direct count of the bundled `curated_semantics.json` shows only six MI1 costume annotations against the 120-costume MI1 inventory: costumes 1, 2, 57, 75, 89 and 101. Costume 1 is verified; the other five are suggested. The other 114 MI1 costumes have no bundled semantic entry yet. The overlay also contains nine MI2 costume entries and two MI1 sound entries.
+
+The two MI1 sound entries identify sounds 110 and 160 as the opening-credits theme, with verified boot-script evidence, but their semantic classification remains `unclassified`. This demonstrates that the v1 classification vocabulary is too costume-centric to describe the full catalogue. An asset can have a verified descriptive identity while lacking a suitable kind-specific role.
+
+The current Costume 57 annotation is especially important: its evidence refers to animation 3 facing 180 only. It is a suggested cannon identity, not proof that every selection in costume 57 depicts a cannon or that the original game uses it as a cannon in a particular room. The v2 model must be able to scope this claim to the reviewed selection.
+
+Costume 89 is described as a suggested text expression based on visual review. Do not equate a text-like costume sprite with a decoded font resource. The eventual Font Studio must distinguish bitmap fonts and glyph mappings from decorative or special-purpose sprites.
+
+### MI1 inventory baseline
+
+The M5 identification report records 83 room records, 170 global scripts, 376 local scripts, 83 entry scripts, 83 exit scripts, 120 costumes, four font resources and 939 object-code plus 939 object-image records. The first sound scan found 90 SO resources; recognition of direct Roland RO chunks raised the located sound count to 109.
+
+The first graphics delivery emitted 81 room backgrounds, 606 object images and 593 object masks. Five object masks could not be decoded and must remain visible as failures. These counts measure different stages and must not be collapsed into one coverage denominator.
+
+These are inventory and delivery facts, not a completed semantic classification.
+
+### MI2 comparison baseline
+
+The M4 coverage report records 162 costumes opened, 1,145 object records, 595 object records with separate images and 158 objects with multiple stored image states. The 158 are multi-state candidates, not 158 proven animations.
+
+---
+
+## 3. Core architectural decision: classify on multiple axes
+
+A single classification string cannot describe an asset's identity, function, behavior and context.
+
+For example, a room object may be:
+- technically an `object` resource;
+- functionally structural scenery;
+- drawn in the foreground;
+- interactive under a verb handler;
+- one component of an assembled room configuration;
+- visually affected by a palette cycle.
+
+Calling it only an `animated_prop` would lose most of that information.
+
+C1 therefore proposes six independent layers:
+
+1. **Technical identity** — what the archive and catalogue actually contain.
+2. **Semantic identity** — what the asset represents.
+3. **Functional roles** — what purpose it serves in the game or scene.
+4. **Behavior and animation** — how it changes, and what evidence establishes that behavior.
+5. **Relationships** — how it connects to other resources and scene configurations.
+6. **Evidence and provenance** — why each claim is believed.
+
+User annotations remain a separate seventh layer. They are useful for personal organization but cannot silently upgrade an evidence status.
+
+## 4. Taxonomy proposal
+
+The taxonomy is deliberately extensible. A resource may have one primary semantic identity and several simultaneous functional roles.
+
+### 4.1 Costume semantic identity
+
+Retain the existing six values for compatibility:
+
+| Value | Meaning |
+|---|---|
+| `character` | A person or game actor represented by the costume |
+| `creature` | An animal, monster or other non-human living/animated entity |
+| `animated_prop` | A non-character object represented as an animated entity |
+| `environmental_effect` | A visual environmental phenomenon or effect |
+| `special_purpose_sprite` | A cursor, text-like sprite, UI graphic or other special-purpose image |
+| `unclassified` | Insufficient evidence to assign an identity |
+
+A COST resource is a technical container, not proof that it represents a character. The whole costume must not be classified from one attractive cel or one animation selection.
+
+Costume identity and character-group membership are separate claims. Two visually similar costumes are not automatically the same character or variant.
+
+### 4.2 Object and scenery roles
+
+Roles are multi-valued. An object may be both structural and interactive, or decorative and foregrounded.
+
+| Role | Meaning |
+|---|---|
+| `structural_scenery` | Architecture or geometry required to construct the environment: walls, floors, platforms, paths, bridges, cave entrances |
+| `decorative_scenery` | Environmental detail that contributes to appearance but is not structural |
+| `foreground_scenery` | Scenery drawn in front of actors or other layers |
+| `interactive_scenery` | A room component whose state or behavior responds to an interaction |
+| `inventory_item` | An object demonstrably collectible, owned or carried |
+| `navigation_object` | An exit, entrance, hotspot or other navigation-related component |
+| `logic_only` | A nonvisual or invisible resource used for game logic |
+| `room_variant_component` | A component used in one or more alternative room configurations |
+| `environmental_animation_component` | A component that participates in a room-level environmental animation |
+| `occlusion_or_mask_component` | A mask or depth component used to control visual overlap |
+
+Do not force these roles into a single mutually exclusive dropdown. Preserve the technical object resource and attach one or more evidence-backed role claims.
+
+### 4.3 Room and location concepts
+
+Keep these concepts distinct:
+
+- **Physical room:** the archive/runtime room resource.
+- **Logical location:** a game location that may map to a physical room.
+- **Room configuration:** a verified set of objects, positions, states, masks and other components for a logical location or observed state.
+- **Room component:** an asset that contributes to a particular configuration.
+- **Room transition:** an observed or script-supported transition between locations.
+
+MI1 Room 58 is an important regression example: logical locations 201, 202 and 220 share physical room 58. Do not flatten these identities into one generic room label.
+
+### 4.4 Behavior and animation mechanisms
+
+Behavior is independent of semantic identity and object role. Candidate values include:
+
+- `static`
+- `object_state_change`
+- `frame_sequence`
+- `costume_animation`
+- `palette_cycle`
+- `script_controlled`
+- `interaction_triggered`
+- `conditional_visibility`
+- `randomized`
+- `scrolling_or_camera_dependent`
+- `one_shot`
+- `looping`
+- `unknown`
+
+These are not all mutually exclusive. A pump may be interactive, script-controlled and associated with a palette effect. A room may have a palette cycle while its objects remain static.
+
+Store timing evidence separately. Possible timing origins include source-defined, runtime-observed, inferred, authored-for-preview and unknown. An authored preview cadence must never be presented as original game timing.
+
+**Multiple image states do not prove animation.** They may be mutually exclusive puzzle states, alternate artwork, interaction results or layout variants. An animation claim needs evidence of ordering and behavior.
+
+### 4.5 Audio and fonts
+
+The same architecture must eventually cover sound and fonts without forcing them into costume terminology.
+
+Potential sound roles include music, sound effect, ambience, speech and interface feedback. Music cue identity, hardware rendition and iMUSE control behavior should remain separate.
+
+Font resources, glyphs, glyph metrics, text mappings and text-like costume sprites must remain distinct.
+
+The user explicitly requires eventual **installable TTF/OTF export** in Font Studio. Preserve this as a roadmap requirement. Classic DOS resources are bitmap fonts: a TTF/OTF deliverable may require embedded bitmap glyphs or a vectorization step. The implementation must retain the original glyph bitmap and metrics, label the conversion method, and never claim that an approximate outline is the original native font. Evaluate actual target-application compatibility before choosing the export method.
+
+---
+
+## 5. Asset granularity
+
+Classification must support more than one level of an asset.
+
+### Costume resources
+
+Support claims at:
+- costume resource level;
+- animation selection;
+- facing/direction;
+- initialization variant;
+- relevant limb or cel where needed to explain an incomplete pose.
+
+A classification based on animation 3 facing 180 must not automatically classify every other selection and direction as the same semantic subject.
+
+### Objects
+
+Support claims at:
+- room-scoped object resource;
+- individual image state;
+- decoded mask plane;
+
+For formats such as MI1 v4 that expose one bitmap per OI resource, model the decoded bitmap as an `image_of` child (for example `image:bitmap`). Reserve `image_state_of` for formats with distinct, source-backed alternate image states such as a verified IMxx set.
+- relationship to a room configuration;
+- participation in an animation or interaction group.
+
+### Rooms
+
+Support claims at:
+- physical room;
+- logical location;
+- configuration;
+- individual component relationship.
+
+### Fonts and audio
+
+Support claims at:
+- font resource and individual glyph;
+- sound resource and individual hardware rendition/cue where supported.
+
+Subresource identities should be deterministic and scoped to their parent. They must not replace or mutate existing catalogue asset keys.
+
+---
+
+## 6. Relationship graph
+
+The next model must describe how resources relate without confusing archive storage with runtime use.
+
+Proposed relationship predicates:
+
+| Predicate | Meaning |
+|---|---|
+| `stored_in` | A resource is physically stored in a room or archive bundle |
+| `directory_resolves_to` | A directory entry resolves to a resource at a verified source offset |
+| `image_state_of` | An image state belongs to an object |
+| `image_of` | A single decoded image/bitmap payload belongs to an object when the source format does not encode alternate image states |
+| `code_for` | Object code belongs to an object resource |
+| `component_of` | A resource is part of a verified room/configuration composition |
+| `alternative_to` | Two components/configurations are mutually exclusive alternatives |
+| `animation_component_of` | A resource participates in an assembled animation |
+| `controlled_by` | A script contains a verified static reference or control operand |
+| `triggered_by` | A runtime-observed event triggers a state or animation |
+| `actor_uses_costume` | A runtime or script-supported actor/costume association |
+| `member_of_character_group` | A costume or selection belongs to a character identity group |
+| `affected_by_palette` | A component is affected by a particular palette mechanism |
+| `occludes` / `occluded_by` | A verified depth or mask relationship |
+| `logical_location_maps_to` | A logical location maps to a physical room |
+| `uses_sound` / `uses_font` | A verified asset dependency |
+
+Every relationship has its own evidence and status. Do not infer `component_of` from `stored_in`. Do not infer `triggered_by` from an opcode-shaped byte pattern. Do not infer an animation group from adjacency or matching resource IDs.
+
+Static script evidence can establish that an instruction and its operands exist. It does not by itself establish that the branch executes in a particular playthrough.
+
+---
+
+## 7. Evidence model
+
+Evidence is attached to individual claims and relationships, not merely to the asset as a whole.
+
+### 7.1 Evidence types
+
+| Type | What it can establish |
+|---|---|
+| `archive_structure` | Resource tag, ID, boundaries, directory link, chunk structure and source bytes |
+| `decoded_output` | Decoder output, dimensions, palette, alpha, mask or glyph data and output hash |
+| `static_disassembly` | Verified instruction boundary, opcode, operands and source offsets |
+| `source_code_reference` | A documented engine mechanism in a particular source revision |
+| `runtime_trace` | Observed engine state, executed script, actor/object state, palette or timing |
+| `reference_render` | Comparison with an identified native capture, including pixel/mask/frame checks |
+| `visual_review` | Human inspection of a preview/contact sheet; useful for suggestions, not proof of runtime role |
+| `owner_observation` | A specific observation supplied by the project owner |
+| `derived_inference` | A reproducible conclusion derived from identified parent evidence and a documented rule |
+| `legacy_text` | A v1 evidence string preserved verbatim during migration; it is not independently normalized or upgraded proof |
+
+### 7.2 Claim status
+
+Use a status per claim:
+
+- **verified** — direct, reproducible evidence establishes this specific claim.
+- **inferred** — the claim follows from explicit evidence and a documented inference; it has not been directly observed.
+- **suggested** — a plausible visual or heuristic candidate awaiting confirmation.
+- **unverified** — no adequate evidence has been collected.
+- **rejected** — retained for audit because evidence contradicts the claim.
+
+Keep the current v1 values readable. Map v1 `verified`, `suggested` and `unverified` without silently promoting any record.
+
+### 7.3 Evidence rules
+
+1. A verified claim must identify supporting evidence.
+2. Archive structure verifies archive facts, not semantic identity.
+3. Static disassembly verifies instructions and operands, not necessarily execution or visible behavior.
+4. ScummVM source code explains engine mechanisms; it does not prove a particular game resource's role.
+5. Visual resemblance can suggest identity but cannot prove original usage.
+6. Runtime observations must identify game, edition, archive fingerprint, engine build and relevant state/capture.
+7. Reference comparisons must identify the reference and the comparison domain (pixels, palette, mask, placement, timing).
+8. Inferences must identify their parent evidence and reasoning.
+9. Contradictory evidence must be retained and investigated, not overwritten.
+10. Missing or unsupported evidence must remain visible.
+
+Avoid arbitrary confidence percentages. A clear status and traceable evidence are more useful than a false sense of numerical precision.
+
+---
+
+## 8. Provenance and identity requirements
+
+Preserve the current scoped identity:
+
+`(game, edition, key)`
+
+Each source-backed evidence item should record as applicable:
+
+- game and edition;
+- original archive label and SHA-256;
+- source resource tag and resource ID;
+- source offset and byte length;
+- source chunk hash where available;
+- decoder/tool name, version and code commit;
+- derived media role and SHA-256;
+- script ID, instruction offset and disassembler identity;
+- runtime engine build and capture ID;
+- room, logical location, configuration and observed state.
+
+Do not put original archives or copyrighted extracted media into Git. Keep full private captures, generated previews and local paths under FIXTURE. Public manifests may reference fingerprints and non-sensitive identifiers, not private media bytes.
+
+---
+
+## 9. Proposed v2 overlay direction
+
+Do not change the current schema during the initial research pass. The following is a design target for a later implementation spike, not a final locked API.
+
+Use a versioned overlay with three top-level collections:
+
+- `assets`: scoped asset identities and claims;
+- `relationships`: typed, evidence-backed edges between scoped identities;
+- `evidence`: reusable evidence records.
+
+Illustrative shape:
+
+```json
+{
+  "schema": "scummbucket-asset-intelligence/2",
+  "assets": [
+    {
+      "game": "monkey",
+      "edition": "dos-vga-floppy",
+      "key": "room:39",
+      "claims": []
+    },
+    {
+      "game": "monkey",
+      "edition": "dos-vga-floppy",
+      "key": "object:39:638",
+      "display_name": "Example scenery component",
+      "claims": [
+        {
+          "facet": "role",
+          "value": "structural_scenery",
+          "status": "inferred",
+          "evidence_ids": ["ev-example-001"]
+        }
+      ]
+    },
+    {
+      "game": "monkey",
+      "edition": "dos-vga-floppy",
+      "key": "room:39/config:verified-layout",
+      "parent": {
+        "game": "monkey",
+        "edition": "dos-vga-floppy",
+        "key": "room:39"
+      },
+      "claims": []
+    }
+  ],
+  "relationships": [
+    {
+      "from": {
+        "game": "monkey",
+        "edition": "dos-vga-floppy",
+        "key": "object:39:638"
+      },
+      "predicate": "component_of",
+      "to": {
+        "game": "monkey",
+        "edition": "dos-vga-floppy",
+        "key": "room:39/config:verified-layout"
+      },
+      "status": "verified",
+      "evidence_ids": ["ev-example-002"],
+      "attributes": {}
+    }
+  ],
+  "evidence": [
+    {
+      "id": "ev-example-001",
+      "type": "reference_render",
+      "source": {"capture_id": "example-capture-a"},
+      "method": "Example reference comparison",
+      "observation": "Illustrative evidence for the role claim."
+    },
+    {
+      "id": "ev-example-002",
+      "type": "reference_render",
+      "source": {"capture_id": "example-capture-b"},
+      "method": "Example room composition comparison",
+      "observation": "Illustrative evidence for the component relationship."
+    }
+  ]
+}
+```
+
+This example is schema illustration only. It is not a claim about MI1 object 638.
+
+Subresources such as costume animation selections, object image states and room configurations are represented as their own scoped identities with an optional `parent` identity. The parent must also be present in `assets`. Every relationship endpoint must resolve to an asset identity in the same overlay. An evidence record may include an optional `scope` identity, which must also resolve. Evidence records require a nonempty source locator, a method and an observation.
+
+### Experimental validator spike
+
+The isolated module `scummbucket/asset_intelligence.py` now implements the proposed v2 parser and validator. It is intentionally not wired into `AssetLibrary`, the generated catalogue or the Workbench.
+
+The current spike validates:
+- scoped asset identities and optional parent identities for subresources;
+- controlled values for semantic class, object role, room role, sound role, font role, behavior, timing origin and playback mode;
+- claim-level statuses and evidence references;
+- typed relationship predicates, endpoint existence and evidence;
+- duplicate asset, claim, evidence and relationship records;
+- optional display names, descriptions and normalized tags.
+
+The v1 migration helper preserves display names, descriptions, tags, character-group metadata and the original classification status. Existing evidence strings are copied verbatim into `legacy_text` evidence records. No status is upgraded, and legacy text is explicitly marked as not independently normalized. The migration does not invent relationships that v1 did not record.
+
+Synthetic tests cover the schema and migration, including separate room, sound and font facets. The first Windows CI attempt exposed a test-fixture issue: a deliberately dangling relationship endpoint was also referenced by an evidence scope, so the earlier evidence-scope check correctly failed first. The fixture was corrected to isolate the intended relationship check. The corrected checkpoint passed **329 tests with 10 skips**. A further test exercises migration of the complete bundled v1 semantics file; GitHub Actions run [#498](https://github.com/87otlto-coder/Scummbucket/actions/runs/47530293496) passed **330 tests with 10 skips**. The kind-specific room, sound and font facets and their synthetic regression passed in run [#504](https://github.com/87otlto-coder/Scummbucket/actions/runs/47530702047): **331 tests passed, 10 skipped, zero failures**.
+
+This remains a schema experiment. Do not wire it into the Workbench or migrate production overlays until the pilot and owner review establish that the facets and relationship vocabulary are useful.
+
+### Compatibility and migration
+
+- Keep `mi2-asset-catalogue/1` and existing stable asset keys unchanged.
+- Keep `scummbucket-semantic-overlay/1` readable.
+- Map v1 classification into a `semantic_class` claim; map v1 character groups into a separate `character_group` claim carrying the original group name, status and evidence. Do not convert this into a graph edge until group entities and membership semantics are explicitly modeled.
+- Preserve v1 evidence strings as legacy evidence text until they are normalized. Do not discard them or treat an unstructured string as stronger proof than it contains.
+- Keep Workbench personal annotations in local settings, separate from curated/source-backed claims.
+- Provide deterministic validation and migration tests before the Workbench consumes v2.
+- Do not rewrite the existing curated semantics file in place. Generate a new candidate overlay and compare it with the old one.
+
+The v2 proposal should be tested against a small mixed pilot before being finalized. If it makes simple browsing or editing cumbersome, simplify it before implementation.
+
+---
+
+## 10.1 MI1 pilot observations
+
+The archive-backed pilot is documented in [`docs/research/C1_MI1_PILOT.md`](research/C1_MI1_PILOT.md), with a metadata-only v2 evidence register at [`docs/research/MI1_C1_PILOT_EVIDENCE.json`](research/MI1_C1_PILOT_EVIDENCE.json). The register contains 18 scoped assets, 28 evidence records and three verified relationships. It contains no extracted game media or original archive bytes.
+
+The supplied archive SHA-256 matches the M5 baseline and its ZIP CRC check passes. A read-only v4 directory parse reproduced 83 rooms, 170 global scripts, 109 located sounds, 120 located costumes, four fonts and 47 unresolved offsets.
+
+| MI1 asset | Archive-backed finding | Classification decision |
+|---|---|---|
+| `costume:1` | 45 populated and 7 empty selection slots; prior boot-script and native Room 39 evidence retained | Existing Guybrush / `character` claim remains verified; private runtime evidence was not rerun |
+| `costume:57` | 9 populated and 22 empty slots; animation 3 facing 180 contains two limb ranges, the longer with 15 cursor positions and hold-last | Cannon-like identity remains suggested; selection-level `frame_sequence` is verified from COST data |
+| `costume:89` | 13 populated and 46 empty slots; animation 6 facing 180 contains three limb ranges | Text-like `special_purpose_sprite` remains suggested; it is a CO resource, not a font |
+| `font:4` | Standalone `904.LFL`; 2 bpp, 15-pixel font height, 100 decoded glyphs from 256 slots | Font resource verified; specific font usage role left unassigned |
+| `sound:110` / `sound:160` | Direct WA/AD hardware chunks for 110 (plus nested and malformed wrapper data); direct RO for 160 | Existing opening-credits music identities retained as verified; no playback was rerun |
+| `room:39` / `object:39:539` | Matching OI and OC chunks; 40×24 bitmap, one ZP01 mask, embedded strings, a v4 verb table (9, 10, 90 and fallback) whose first opcodes map to startScript, stopObjectCode, variable assignment and printEgo, and initial global state 0 | Storage, bitmap and code links verified; `interactive_scenery` and `interaction_triggered` inferred; `conditional_visibility` inferred from the v4 draw filter |
+
+The object 539 relationships are `stored_in`, `image_of` and `code_for`. The bitmap child is `object:39:539/image:bitmap`, not an IMxx image state. There is deliberately no `component_of` relationship: storage in a room bundle does not prove runtime visibility or active composition.
+
+### MI1 v4 single-bitmap object representation
+
+The planned multi-image-state OI case is not directly applicable to MI1 v4. ScummVM's pinned `ScummEngine_v4` source states that `GF_SMALL_HEADER` is always set. The `getObjectImage` path for that format skips the 8-byte OI header and returns the single bitmap payload; it does not select an `IMxx` image by global object state. A scan of all 83 room bundles also found no duplicate OI object IDs within a single room. For this edition, the verified model is therefore one bitmap per OI resource, with logical object-state values handled separately. Do not manufacture multi-image states for MI1 v4.
+
+### Remaining C1 pilot gap
+
+Object state still matters to room composition. ScummVM copies the global object state into room-local object state and the standard `drawRoomObjects` pass draws only objects with a nonzero low-nibble state. Room 39 object 539 has initial global state 0 in the archive, so its `conditional_visibility` behavior is recorded as inferred; a room script may change its state before drawing or explicitly draw it. The object's v4 verb table and first opcode byte at each entrypoint are parsed; `interactive_scenery` / `interaction_triggered` remain inferred. Handler operands, subsequent instructions and runtime behavior are not yet verified.
+
+C1 remains open until `descumm -4` verifies Object 539's handler operands/full instruction streams and a suitable runtime trace establishes one assembled room configuration and clarifies state changes. Three raw object-ID byte matches in local scripts 200/201 are recorded as unaligned search candidates only. The initial pilot demonstrates that the model can keep identity, selection behavior, archive storage, verb-handler structure and inferred visibility separate; it does not classify the remaining MI1 inventory.
+
+## 10. Classification workflow
+
+Every resource follows the same review sequence:
+
+1. **Inventory:** confirm the resource exists and record its technical identity and provenance.
+2. **Decode:** inspect all available media and preserve decode failures.
+3. **Enumerate variants:** inspect all relevant image states, animation selections, facings and initialization modes rather than one attractive sample.
+4. **Generate candidates:** use archive structure, headers and static script references to suggest possible identities and relationships. Candidates remain unverified.
+5. **Visual review:** inspect contact sheets and playback previews. Record the exact selection and direction reviewed.
+6. **Script investigation:** verify instruction boundaries and operands; distinguish static references from runtime execution.
+7. **Runtime validation:** capture representative native behavior where the claim depends on timing, visibility, interaction or composition.
+8. **Relationship validation:** establish room membership, alternatives, layers, animation groups and dependencies independently.
+9. **Classify:** record the semantic class, roles, behaviors and relationships with separate evidence and status.
+10. **Audit:** check for contradictions, missing variants, unsupported media and unexplained unclassified records.
+
+Never reduce the number of unclassified assets by guessing.
+
+### Contact-sheet and preview requirements
+
+A costume review must expose animation number, facing, initialization state and preview sampling. It must not hide empty or failed selections.
+
+**The existing `costume_contact_sheet.py` is not exhaustive enough for classification.** It samples at most 12 numerically distributed animation/direction packages per costume, checks five times per package, and chooses the frame with the greatest nontransparent pixel count. This is a useful browsing aid, not a complete classification record. It can miss uncommon selections, one-shot actions, inherited-limb differences, partial poses and direction-specific evidence.
+
+C2 must produce an exhaustive review manifest for every available costume selection and direction, including playable, empty and failed entries; initialization variants; frame/pose counts; timing provenance; and known omissions. Contact-sheet pages must show all selected entries or explicitly identify any pagination/filtering. A maximum-alpha representative frame must never stand in for the complete selection.
+
+An object review must expose each decoded image state and mask. A multi-state object must not be labeled animated until behavior is established.
+
+Room reviews should show raw background, verified assembled configurations and their individual components separately.
+
+---
+
+## 11. MI1-first implementation sequence
+
+### C1 — Architecture and pilot
+
+- Agree the facets, role vocabulary, evidence types and relationship rules.
+- Design a v2 overlay validator and a deterministic v1 compatibility mapping.
+- Build synthetic tests for duplicate identities, dangling relationships, missing evidence, contradictory claims, unsupported enum values and edition collisions.
+- Completed the initial real MI1 archive pilot for a verified actor, suggested cannon-like costume, text-like costume sprite versus a real font resource, two opening-credits sound resources, and a Room 39 object with image/code/storage relationships.
+- Remaining before C1 acceptance: investigate how MI1 v4 represents alternate object states and establish one assembled room configuration using script/runtime evidence. If the format does not support the planned multi-image-state case in this edition, document the verified limitation rather than inventing an equivalent.
+- Do not classify the full inventory until these gaps are resolved or explicitly bounded.
+
+### C2 — MI1 characters and costumes
+
+The MI1 DOS VGA floppy inventory contains 120 costume resources. Inspect all available animation selections, directions and initialization variants. Identify characters, creatures, animated props, environmental effects and special-purpose sprites. Establish character groups only where evidence supports membership.
+
+### C3 — MI1 animation identification
+
+Classify selections individually. Determine static poses, looping sequences, one-shots, inherited-limb selections, environmental costume effects and script-triggered actions. Record source timing separately from authored preview timing.
+
+### C4 — MI1 objects and environmental relationships
+
+Investigate the object inventory comprehensively. Prioritize objects that participate in room construction, animation, palette effects, foreground composition, interaction and alternate configurations.
+
+Use Rooms 39 and 58 as known reconstruction regression cases, but do not assume that their currently verified entry configurations explain every object or every runtime state.
+
+### C5–C6 — MI2 application
+
+Apply the validated model to MI2 characters/costumes/animations and then objects/scenery. Reuse the same taxonomy and validators. Do not fork the semantics by game.
+
+### C7 — Audio and fonts
+
+Classify music, sound effects, hardware renditions, cues, fonts and glyphs. Preserve the TTF/OTF requirement for Font Studio.
+
+### C8–C9 — Workbench integration and full audit
+
+Expose the new facets and relationships in Explore and Create. Add filters, evidence inspection, room-component browsing and relationship navigation. Produce per-game and per-edition coverage reports with explicit denominators and failure categories.
+
+---
+
+## 12. Acceptance criteria for C1
+
+C1 is complete only when:
+
+- the technical catalogue, semantic classification, behavior, relationships and personal annotations are clearly separated;
+- the six existing costume classifications remain compatible;
+- object roles support multiple simultaneous functions;
+- asset classification can be scoped to a costume selection, object state or room configuration;
+- storage association is never mistaken for runtime use;
+- multiple image states are never automatically treated as animation;
+- claims and relationships can each carry evidence and status;
+- evidence records retain enough provenance to reproduce the finding;
+- v1 semantics can be read and migrated without data loss or status promotion;
+- synthetic tests cover invalid and contradictory relationships;
+- the representative pilot can be classified without inventing identities;
+- the MI1-first C2–C4 work can proceed without redesigning the schema.
+
+No whole-game classification coverage claim is part of C1.
+
+---
+
+## 13. ScummVM research references
+
+The following upstream source snapshot was inspected on 2026-12-05:
+
+**ScummVM commit:** `30b11db12b7e68ee801e0a7f9ae54cd4196aae3f`
+
+These sources explain engine mechanisms. They are not, by themselves, evidence that a particular MI1/MI2 resource performs a particular role.
+
+- [object.cpp — object ownership, state, room drawing and draw queues](https://github.com/scummvm/scummvm/blob/30b11db12b7e68ee801e0a7f9ae54cd4196aae3f/engines/scumm/object.cpp)
+- [actor.cpp — actor initialization, movement, walk animation and facing](https://github.com/scummvm/scummvm/blob/30b11db12b7e68ee801e0a7f9ae54cd4196aae3f/engines/scumm/actor.cpp)
+- [costume.cpp — costume loading, directional selection, limb decoding and animation cursor advancement](https://github.com/scummvm/scummvm/blob/30b11db12b7e68ee801e0a7f9ae54cd4196aae3f/engines/scumm/costume.cpp)
+- [resource.cpp — typed resources, directory loading and charset loading](https://github.com/scummvm/scummvm/blob/30b11db12b7e68ee801e0a7f9ae54cd4196aae3f/engines/scumm/resource.cpp)
+- [charset.cpp — glyph lookup, dimensions, advances and classic charset drawing](https://github.com/scummvm/scummvm/blob/30b11db12b7e68ee801e0a7f9ae54cd4196aae3f/engines/scumm/charset.cpp)
+
+Edition-specific behavior must still be checked against the DOS VGA archives and suitable runtime observations.
+
+---
+
+## 14. GitHub continuation instructions
+
+If the current chat reaches its usage or context limit, continue from this document and the linked MI1 pilot report.
+
+1. Repository: `87otlto-coder/Scummbucket`.
+2. C1 branch: `feature/c1-asset-intelligence`.
+3. Parent: `d950e3b49d0b2b39e2c7fd111b1fb3dd4dd9ea33`.
+4. M6 baseline branch: `feature/m6-creative-workbench`.
+5. C1 draft PR #33 is open and targets M6. PR #32 remains open and unmerged. Do not merge either PR without the owner's approval.
+6. This branch is for C1 architecture and research. Do not modify M6 code or private game fixtures.
+7. Keep original archives, extracted game media, screenshots and private captures under FIXTURE and outside Git. The committed MI1 evidence register is metadata-only: offsets, hashes, decoder observations and statuses; it contains no game media bytes.
+8. Read [`docs/research/C1_MI1_PILOT.md`](research/C1_MI1_PILOT.md) and validate [`docs/research/MI1_C1_PILOT_EVIDENCE.json`](research/MI1_C1_PILOT_EVIDENCE.json) before continuing.
+9. Commit and push meaningful checkpoints. Report actual commit IDs and test results.
+10. Do not begin mass MI1 classification until the v4 object-state and assembled-room evidence gaps below are resolved or explicitly bounded.
+
+**Verified source archive:** SHA-256 `8eccc094ed123c0015185bde6e2ba8b3e2d5f76ce711f1b18313c0fb0ab319b7`. The M5 fingerprint matches. Keep the supplied archive read-only and outside Git.
+
+**Latest validated code/evidence checkpoint:** commit `0e774c30da0f767b22ca61d4c0317dccb15e20d3`; Windows CI run [#534](https://github.com/87otlto-coder/Scummbucket/actions/runs/47537582254) passed 332 tests with 10 skips. This validates the 18-asset / 28-evidence MI1 register, the `image_of` predicate for MI1 v4's single bitmap, Object 539's v4 verb table and first-opcode mappings, and the inferred `interactive_scenery` / `interaction_triggered` claims. The v1 production overlay and M6 implementation remain unchanged. Verify the live PR #33 head and CI status before continuing.
+
+**Next concrete task:** run official ScummVM Tools `descumm -4` against Object 539's four v4 verb entrypoints (chunk-relative offsets 58, 65, 52 and 66) and Room 39 local scripts 200/201. The first opcode bytes are mapped: `startScript`, `stopObjectCode`, `o5_move` (variable assignment, not actor movement) and `printEgo`. Decode operands and full handler bodies. The raw `1B 02` hits at script-body offsets 302, 1264 and 347 are unaligned search candidates only; verify instruction boundaries before asserting script references. Then obtain a ScummVM runtime trace/native capture to establish whether Object 539 is drawn, under which state, and whether a verb handler executes. Keep `interactive_scenery`, `interaction_triggered` and `conditional_visibility` inferred until that evidence exists; do not add `component_of` without direct composition evidence. After the Room 39 case is bounded, complete C1 review and build the exhaustive per-selection manifest before C2 classifies all 120 MI1 costumes.
+
+
+### Known local Windows disassembly handoff
+
+- Working tree: `F:\Dev\SCUMMBUCKET\SOURCE\ScummBucket-M5`.
+- Original MI1 archive: `D:\old\monkey.zip` (read-only; fingerprint above).
+- Known ScummVM Tools executable: `F:\Dev\SCUMMBUCKET\TOOLS\scummmmmm\descumm.exe`.
+- Previously used invocation: `descumm -4 -o -h -i <temporary-script.bin>`.
+- Use `V4Archive.open(r"D:\old\monkey.zip")` from `scummbucket.archive_v4`; select the `object_code` entry with `room == 39` and `id == 539`, plus `room_script` entries for Room 39 IDs 200 and 201. Slice each decrypted chunk from `archive.data[entry["source"]][entry["offset"]:entry["offset"] + entry["size"]]` into a unique temporary directory before invoking descumm.
+- Preserve stdout, stderr and exit codes for all three inputs. Record the descumm executable SHA-256 because its version/build has not yet been captured. Do not write temporary chunks or disassembly output into Git, and do not modify the original archive.
+- The object-code table has entrypoint offsets 58, 65, 52 and 66 (fallback), relative to the 94-byte OC chunk. Their first opcodes map to `startScript`, `stopObjectCode`, variable assignment (`o5_move`) and `printEgo` respectively; only those first bytes are decoded. Use descumm to verify operands and full handler bodies, and do not assume the three raw `1B 02` script byte matches are valid object references.
+
+The priority is evidence quality, not the number of labels assigned.

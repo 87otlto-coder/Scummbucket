@@ -8,7 +8,7 @@ from scummbucket.asset_intelligence import (
     migrate_v1_overlay,
     parse_intelligence_overlay,
 )
-from scummbucket.asset_semantics import SCHEMA as V1_SCHEMA
+from scummbucket.asset_semantics import SCHEMA as V1_SCHEMA, parse_overlay
 
 
 class AssetIntelligenceTests(unittest.TestCase):
@@ -289,6 +289,67 @@ class AssetIntelligenceTests(unittest.TestCase):
                 )
                 self.assertEqual(group_claim["value"], row["character_group"]["id"])
                 self.assertEqual(group_claim["status"], row["character_group"]["verification"])
+
+
+    def test_real_mi1_pilot_evidence_register_validates_without_promoting_claims(self):
+        root = Path(__file__).parents[1]
+        pilot_path = root / "docs" / "research" / "MI1_C1_PILOT_EVIDENCE.json"
+        pilot_source = json.loads(pilot_path.read_text(encoding="utf-8"))
+        pilot = parse_intelligence_overlay(pilot_source)
+        self.assertEqual(len(pilot["assets"]), 17)
+        self.assertEqual(len(pilot["evidence"]), 22)
+        self.assertEqual(
+            {row["predicate"] for row in pilot["relationships"]},
+            {"stored_in", "image_state_of", "code_for"},
+        )
+        self.assertNotIn("component_of", {row["predicate"] for row in pilot["relationships"]})
+
+        def claim(asset_key, facet):
+            row = pilot["assets"][("monkey", "dos-vga-floppy", asset_key)]
+            return next(item for item in row["claims"] if item["facet"] == facet)
+
+        self.assertEqual(
+            (claim("costume:57", "semantic_class")["value"],
+             claim("costume:57", "semantic_class")["status"]),
+            ("animated_prop", "suggested"),
+        )
+        self.assertEqual(
+            (claim("costume:57/animation:3/facing:180", "behavior")["value"],
+             claim("costume:57/animation:3/facing:180", "behavior")["status"]),
+            ("frame_sequence", "verified"),
+        )
+        self.assertEqual(
+            (claim("costume:89", "semantic_class")["value"],
+             claim("costume:89", "semantic_class")["status"]),
+            ("special_purpose_sprite", "suggested"),
+        )
+        self.assertEqual(claim("sound:110", "sound_role")["value"], "music")
+        self.assertEqual(claim("sound:160", "sound_role")["value"], "music")
+        self.assertEqual(
+            (claim("object:39:539", "role")["value"],
+             claim("object:39:539", "role")["status"]),
+            ("interactive_scenery", "suggested"),
+        )
+
+        font = pilot["assets"][("monkey", "dos-vga-floppy", "font:4")]
+        text_sprite = pilot["assets"][("monkey", "dos-vga-floppy", "costume:89")]
+        self.assertNotEqual(font, text_sprite)
+        self.assertEqual(
+            pilot["assets"][("monkey", "dos-vga-floppy", "font:4/glyph:65")]["parent"],
+            ("monkey", "dos-vga-floppy", "font:4"),
+        )
+
+        legacy_path = root / "scummbucket" / "curated_semantics.json"
+        legacy = parse_overlay(json.loads(legacy_path.read_text(encoding="utf-8")))
+        for key in ("costume:1", "costume:57", "costume:89"):
+            identity = ("monkey", "dos-vga-floppy", key)
+            previous = legacy[identity]
+            current = claim(key, "semantic_class")
+            self.assertEqual(
+                (current["value"], current["status"]),
+                (previous["classification"], previous["verification"]),
+            )
+        self.assertEqual(claim("costume:1", "character_group")["status"], "verified")
 
     def test_v1_migration_does_not_invent_a_classification_or_upgrade_status(self):
         v1 = {

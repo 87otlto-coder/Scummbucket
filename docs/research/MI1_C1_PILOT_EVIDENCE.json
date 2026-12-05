@@ -824,6 +824,35 @@
         "edition": "dos-vga-floppy",
         "key": "object:39:539"
       }
+    },
+    {
+      "id": "ev-scummvm-v4-object-state",
+      "type": "source_code_reference",
+      "source": {
+        "repository": "scummvm/scummvm",
+        "commit": "30b11db12b7e68ee801e0a7f9ae54cd4196aae3f",
+        "files": [
+          {
+            "path": "engines/scumm/resource_v4.cpp",
+            "lines": "241-268"
+          },
+          {
+            "path": "engines/scumm/object.cpp",
+            "lines": "316-333"
+          },
+          {
+            "path": "engines/scumm/object.cpp",
+            "lines": "454-520"
+          }
+        ]
+      },
+      "method": "Review of the pinned ScummVM v4 global-object table parser and object-state access paths",
+      "observation": "ScummVM v4 readGlobalObjects maps the high nibble of each global-object flags byte into _objectStateTable; getState returns that table value. In getObjectXYPos, state-indexed IMHD hotspot lookup is used only for game versions 6 and later; the v4 branch uses walk_x and walk_y. Therefore the v4 0O state nibble is an object-state value, not evidence of an image-state count. This source review does not establish how MI1 scripts use that state value or whether a logical object has alternate visual resources.",
+      "scope": {
+        "game": "monkey",
+        "edition": "dos-vga-floppy",
+        "key": "room:39"
+      }
     }
   ]
 }

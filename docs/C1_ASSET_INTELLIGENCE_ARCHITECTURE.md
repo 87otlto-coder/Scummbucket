@@ -474,20 +474,26 @@ The v2 proposal should be tested against a small mixed pilot before being finali
 
 ## 10.1 MI1 pilot observations
 
-The existing curated entries provide a small real-data pilot for the proposed facets. These are existing annotations, not new confirmations:
+The first archive-backed pilot is documented in [`docs/research/C1_MI1_PILOT.md`](research/C1_MI1_PILOT.md), with a metadata-only v2 evidence register at [`docs/research/MI1_C1_PILOT_EVIDENCE.json`](research/MI1_C1_PILOT_EVIDENCE.json). The register contains 17 scoped assets, 22 evidence records and three verified relationships. It contains no extracted game media or original archive bytes.
 
-| MI1 asset | Existing annotation | Status | C1 interpretation |
-|---|---|---|---|
-| `costume:1` | Guybrush / character | Verified | Strong identity evidence from boot script 1 at offset `0x07E3`, where actor 1 receives costume 1 and the name Guybrush; a native Room 39 actor comparison also matched 524 changed pixels |
-| `costume:57` | Possible cannon / animated prop | Suggested | Evidence is limited to animation 3 facing 180. Revisit at selection level; do not propagate the label to all costume selections |
-| `costume:2` | Muscular man / character | Suggested | Contact-sheet visual review only; original identity and use remain unverified |
-| `costume:75` | Pirate / character | Suggested | Contact-sheet visual review only; original identity and use remain unverified |
-| `costume:89` | Text expression / special-purpose sprite | Suggested | Keep distinct from actual font and glyph resources |
-| `costume:101` | Possible Guybrush variant / character | Suggested | Character-group membership is also suggested, not established |
+The supplied archive SHA-256 matches the M5 baseline and its ZIP CRC check passes. A read-only v4 directory parse reproduced 83 rooms, 170 global scripts, 109 located sounds, 120 located costumes, four fonts and 47 unresolved offsets.
 
-Sounds 110 and 160 have verified opening-credits identity evidence in the same overlay, but need a sound-specific role facet rather than a costume semantic class.
+| MI1 asset | Archive-backed finding | Classification decision |
+|---|---|---|
+| `costume:1` | 45 populated and 7 empty selection slots; prior boot-script and native Room 39 evidence retained | Existing Guybrush / `character` claim remains verified; private runtime evidence was not rerun |
+| `costume:57` | 9 populated and 22 empty slots; animation 3 facing 180 contains two limb ranges, the longer with 15 cursor positions and hold-last | Cannon-like identity remains suggested; selection-level `frame_sequence` is verified from COST data |
+| `costume:89` | 13 populated and 46 empty slots; animation 6 facing 180 contains three limb ranges | Text-like `special_purpose_sprite` remains suggested; it is a CO resource, not a font |
+| `font:4` | Standalone `904.LFL`; 2 bpp, 15-pixel font height, 100 decoded glyphs from 256 slots | Font resource verified; specific font usage role left unassigned |
+| `sound:110` / `sound:160` | Direct WA/AD hardware chunks for 110 (plus nested and malformed wrapper data); direct RO for 160 | Existing opening-credits music identities retained as verified; no playback was rerun |
+| `room:39` / `object:39:539` | Matching OI and OC chunks; 40×24 bitmap, one ZP01 mask, embedded object label and response text | Room storage and image/code links verified; `interactive_scenery` remains suggested |
 
-This pilot demonstrates why identity, role, behavior, selection scope and evidence status must be independent. It does not classify the remaining MI1 inventory.
+The object 539 relationships are `stored_in`, `image_state_of` and `code_for`. There is deliberately no `component_of` relationship: storage in a room bundle does not prove runtime visibility or active composition.
+
+### Remaining C1 pilot gap
+
+The initial pilot does not yet satisfy the planned case of an object with multiple image states and a verified assembled room configuration. A scan of all 83 room bundles found no duplicate OI object IDs within a single room. The v4 global-object table contains two entries with a nonzero state nibble, but no mapping from those entries to alternate image resources has been established. Do not infer multi-state behavior from that table alone.
+
+C1 remains open until this v4 state representation is investigated or its limitation is explicitly established, and one assembled room configuration is supported by suitable script/runtime evidence. The initial pilot demonstrates that the model can keep identity, selection behavior, archive storage and runtime use separate; it does not classify the remaining MI1 inventory.
 
 ## 10. Classification workflow
 
@@ -527,8 +533,9 @@ Room reviews should show raw background, verified assembled configurations and t
 - Agree the facets, role vocabulary, evidence types and relationship rules.
 - Design a v2 overlay validator and a deterministic v1 compatibility mapping.
 - Build synthetic tests for duplicate identities, dangling relationships, missing evidence, contradictory claims, unsupported enum values and edition collisions.
-- Pilot the model on a small representative set: a verified actor, a suggested costume/prop, a special-purpose sprite, an object with multiple image states, and one assembled room configuration.
-- Do not classify the full inventory until the pilot demonstrates that the model captures the distinctions without ambiguity.
+- Completed the initial real MI1 archive pilot for a verified actor, suggested cannon-like costume, text-like costume sprite versus a real font resource, two opening-credits sound resources, and a Room 39 object with image/code/storage relationships.
+- Remaining before C1 acceptance: investigate how MI1 v4 represents alternate object states and establish one assembled room configuration using script/runtime evidence. If the format does not support the planned multi-image-state case in this edition, document the verified limitation rather than inventing an equivalent.
+- Do not classify the full inventory until these gaps are resolved or explicitly bounded.
 
 ### C2 — MI1 characters and costumes
 

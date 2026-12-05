@@ -297,7 +297,11 @@ class AssetIntelligenceTests(unittest.TestCase):
         pilot_source = json.loads(pilot_path.read_text(encoding="utf-8"))
         pilot = parse_intelligence_overlay(pilot_source)
         self.assertEqual(len(pilot["assets"]), 17)
-        self.assertEqual(len(pilot["evidence"]), 22)
+        self.assertEqual(len(pilot["evidence"]), 23)
+        self.assertIn(
+            "source_code_reference",
+            {row["type"] for row in pilot["evidence"].values()},
+        )
         self.assertEqual(
             {row["predicate"] for row in pilot["relationships"]},
             {"stored_in", "image_state_of", "code_for"},

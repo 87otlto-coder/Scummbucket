@@ -36,7 +36,7 @@ A read-only reproduction of the v4 index and disk-offset parsing produced:
 
 The 47 unresolved directory offsets remain unresolved. This pilot does not alter or repair them.
 
-**Execution qualification:** The current chat runtime did not contain the ScummBucket Windows worktree or the external `descumm` executable. The archive and selected resource structures were parsed read-only in Python by reproducing the bounded format logic in the checked-in source. The implementation references below identify the source algorithms used. This is not a claim that the Windows CLI or descumm was executed in this session.
+**Execution qualification:** The current chat runtime did not contain the ScummBucket Windows worktree or the external `descumm` executable, so neither was executed here. The user supplied descumm outputs for Object 539's OC chunk and Room 39 local scripts 200, 201, 210 and 213. All five corresponding binary chunks were independently matched byte-for-byte against their exact slices in the decrypted, fingerprinted archive. The descumm executable SHA-256 was not supplied, so its build provenance remains incomplete.
 
 ## 2. Costume 1 — verified Guybrush reference
 
@@ -159,44 +159,92 @@ Object 539 has matching room-bundle resources:
 
 The OI payload decodes to one 40×24 bitmap with one ZP01 mask plane. The OC chunk contains the strings `cluster of eyeballs` at decoded source offset 451,061 and `I'd rather not touch it.` at offset 451,097.
 
-The OC small-header object record has a 19-byte header followed by a verb-entry table at chunk-relative offset 19:
+### Full object-code handler disassembly
 
-| Verb entry | Code offset |
-|---|---:|
-| 9 | 58 |
-| 10 | 65 |
-| 90 | 52 |
-| `0xFF` fallback | 66 |
+The v4 small-header object record has a 19-byte header followed by its verb-entry table at chunk-relative offset 19. The full supplied descumm disassembly now establishes the complete handlers:
 
-A zero terminator follows at relative offset 31. The pinned ScummVM source maps the four-byte OBCD tag to the archive's two-byte OC tag, reads the v4 verb table at object-code offset 19, and resolves the selected entrypoint before running an object script. This confirms the table's structural purpose; it does not decode the handler instructions or prove that any handler ran in the observed Room 39 scene.
+| Verb entry | Entry point | Decoded handler |
+|---|---:|---|
+| 9 | 58 | `startScript(210,[VAR_ME]); stopObjectCode()` |
+| 10 | 65 | `stopObjectCode()` |
+| 90 | 52 | `Var[181] = 9; stopObjectCode()` |
+| `0xFF` fallback | 66 | Guybrush says `I'd rather not touch it.`, then stops |
 
-I also decoded the first opcode byte at each resolved entrypoint using ScummVM's opcode table inherited by v4:
+The fallback is a default response, not the verb-9 response. Verb 9 explicitly dispatches to local script 210 and passes the invoking object ID. Verb 90 writes Var[181] but its downstream meaning remains unresolved; scripts 210 and 213 do not read Var[181].
 
-| Verb entry | Entry point | First opcode | Engine handler |
-|---|---:|---|---|
-| 9 | 58 | `0x0A` | `o5_startScript` |
-| 10 | 65 | `0x00` | `o5_stopObjectCode` |
-| 90 | 52 | `0x1A` | `o5_move` (a variable assignment, not actor movement) |
-| `0xFF` fallback | 66 | `0xD8` | `o5_printEgo` |
+### Verified Room 39 local-script inputs
 
-The fallback `printEgo` opcode is followed by the embedded response text beginning at source offset 451,097. The `o5_move` handler is a variable assignment, not a character movement command. This is a one-opcode static decode only. No operands, subsequent instructions, branch structure or runtime execution are claimed.
+All four supplied local-script chunks were independently matched byte-for-byte against the decrypted, fingerprinted `DISK03.LEC`. The offsets below point to the start of each complete `LS` chunk, including its chunk header.
 
-A raw scan for little-endian object ID `1B 02` found three unaligned candidates in Room 39 local scripts: script 200 at body offsets 302 and 1,264, and script 201 at body offset 347. These are investigation leads only. No instruction boundary, operand meaning, branch reachability or runtime execution is asserted.
+| Script | Archive offset | Length | SHA-256 |
+|---|---:|---:|---|
+| 200 | 452,480 | 1,566 | `62de695e4255c9c19899dc54e57e86fc19c002610c051bba144d12cb141dab8b` |
+| 201 | 454,046 | 1,504 | `7c1d0b9bf70c219c64a2e8a19a38d8cb1eadabf6acec7c9b0bba7046353457eb` |
+| 210 | 456,795 | 960 | `a4b6796e6659641abd9cdf39c003a76c930222868e18699fa1413f692b81c8b5` |
+| 213 | 457,804 | 59 | `4ad299b4027b4114242ef0563aba3bac49017e6a5d4a924667785731f9aa2f17` |
 
-**Classification decision:**
+The earlier three unaligned `1B 02` byte-pattern hits are now resolved as actual instruction operands:
+
+- Script 200 offset `0x012B`: Object 539 argument to `startScript(213,[539,0])`.
+- Script 200 offset `0x04EF`: object argument to `drawObject(539,11,13)`.
+- Script 201 offset `0x0158`: Object 539 argument to `startScript(213,[539,1])`.
+
+These are verified static references, not proof that a particular randomized branch ran.
+
+### Script 210 — interaction response sequence
+
+Object 539's verb-9 handler starts script 210 with `VAR_ME`. Script 210:
+
+1. Updates Var[169] to Local[0] when the object ID differs.
+2. Increments Var[290].
+3. Selects a Guybrush response by the resulting Var[290] value.
+
+The response sequence progresses from disgust (for example, “Gross.”, “Yuck.” and “Creepy.”) through eventual approval (“Actually, this one's not so bad.”, “Neat!”, “Cool!” and “Gnarly!”). Values 1–25 have explicit branches; values not matched by those branches fall through to “If I don't get out of here soon, I think I'm going to lose my mind.” The initial value of Var[290] is not established by these scripts.
+
+**Disassembly defect:** the branch at code offset `0x020C` tests Var[290] == 18, prints “Gratuitous and morbid.” and jumps to the end. The next branch at `0x022F` tests Var[290] == 18 again. It is unreachable: if the value is 18, the earlier branch has already exited; if it is anything else, the second test fails. The embedded line “This really makes my skin crawl.” is therefore never selected by this control flow. Preserve this as an original-script quirk; do not silently repair it.
+
+Both Room 39 layout scripts later test `getState(Var[169]) == 0` and clear Var[169] to zero. Together with script 210's object-ID assignment, this shows that Var[169] is used as an object reference which is cleared when that referenced object is inactive. Its wider use elsewhere in the game has not been traced.
+
+### Script 213 — side-selective object cleanup, not animation
+
+Script 213 receives Local[0] as an object ID and Local[1] as a side selector. It obtains the object's X coordinate and applies this logic:
+
+| Local[1] | Condition | Action |
+|---:|---|---|
+| 0 | X < 320 | `drawObject(Local[0],100,0)`, then `setState(Local[0],0)` |
+| 0 | X ≥ 320 | Stop without changing the object |
+| 1 | X ≥ 320 | `drawObject(Local[0],100,0)`, then `setState(Local[0],0)` |
+| 1 | X < 320 | Stop without changing the object |
+
+Although descumm names the opcode `getActorX`, ScummVM's inherited `o5_getActorX` handler calls `getObjX`, which supports both actors and room objects. Here Local[0] is Object 539, so the script tests the room object's X coordinate; it is not treating object 539 as an actor.
+
+For v4 small-header games, `drawObject` scales the supplied coordinates by eight and queues the object for drawing. Thus `(100,0)` places it at `(800,0)`, beyond Room 39's 640-pixel width; the following `setState(...,0)` hides it. This is a side-selective cleanup/filter. Script 213 contains no animation, frame sequence, timing or palette instructions.
+
+The ordering is also established by the pinned ScummVM source: `runScript` enters `runScriptNested`, which executes the child and resumes the caller. Script 213 has no wait instruction, so each call completes before script 200/201 continues into its layout-selection code. This explains how a later layout-specific `drawObject` can reposition and re-enable an object after the cleanup helper has run.
+
+### Room-layout role and composition
+
+- Script 200 invokes script 213 for Object 539 with `[539,0]`, then selects among randomized layouts 1–10.
+- Object 539 is drawn only in script 200's layout 8 branch, at `(11,13)`.
+- Script 201 invokes script 213 with `[539,1]`, then selects among layouts 11–18. None of those branches draws Object 539.
+- Both scripts clear Var[169] when the object referenced by it has state 0.
+
+The explicit `drawObject(539,11,13)` instruction is direct composition evidence. Object 539 is therefore a verified room-variant component of Room 39, specifically included in one randomized layout branch. The `component_of` relationship to Room 39 is now supported by script evidence rather than inferred from archive co-storage.
+
+### Classification decision
 
 - Room 39 is a verified physical-room resource.
-- Object 539's storage in the Room 39 bundle is verified.
-- Its single OI bitmap and OC code associations are verified by matching object IDs.
-- `interactive_scenery` is **inferred** from the object-specific verb table, its engine interpretation and the visual/text evidence.
-- `interaction_triggered` is separately **inferred** from the verb-entry table and the v4 object-script dispatch path.
-- The global `0O` table records object 539's initial state value as 0.
-- A separate `conditional_visibility` behavior claim is **inferred** from that state value and the pinned ScummVM v4 room-object draw filter.
-- No `component_of` relationship is asserted.
+- Object 539's storage, single OI bitmap and OC code association are verified.
+- `interactive_scenery` is verified at the static-code level: verb 9 dispatches to a response script. Runtime invocation is not captured.
+- `interaction_triggered` is verified at the static-code level.
+- `room_variant_component` is verified: script 200 draws Object 539 in layout 8 at (11,13).
+- `randomized` is verified: script 200 selects among layouts 1–10 and Object 539 is present only in layout 8.
+- `conditional_visibility` is verified as an encoded mechanism: script 213 conditionally moves the object off-room and sets its state to zero based on its X coordinate and side parameter. The branch taken in a live session is not observed.
+- The global `0O` table records Object 539's initial state value as 0.
+- No animation claim is made. The OI contains one bitmap, and scripts 210/213 do not animate it. This does not rule out an unexamined animation mechanism elsewhere.
+- No runtime capture has yet established the selected layout, actual object X, script-213 branch or final visible state.
 
-The object header and verb-entry table have been parsed, but the handler bytecode has not been disassembled in this session. The strings are raw embedded text; their exact instruction and branch context remains unverified. The engine's standard room-object draw pass filters out an object while its low-nibble state is zero, but a room script may change that state before drawing or explicitly draw the object. Whether Room 39 does so for object 539 remains unverified.
-
-### MI1 v4 object-state and visibility semantics
+### MI1 v4 object-state and image semantics
 
 A bounded scan across all 83 room bundles found no duplicate OI object IDs within a single room. The v4 archive layout therefore does not expose multiple same-ID OI chunks in a room in the way a v5 IMxx state set does.
 
@@ -207,32 +255,27 @@ A pinned ScummVM source review narrows the interpretation:
 - `scumm_v4.h` states that `GF_SMALL_HEADER` is always set for version 4 games.
 - `resource_v4.cpp` maps the high nibble of the global-object flags byte into `_objectStateTable`; `object.cpp`'s `getState` returns that value.
 - `object.cpp`'s `getObjectImage` takes the `GF_SMALL_HEADER` path, skips the 8-byte OI header and returns the single bitmap payload. It does not select an `IMxx` image based on the object state.
-- `object.cpp`'s `updateObjectStates` copies the global state to the room-local object, and `drawRoomObjects` draws only when the low-nibble state mask is nonzero.
+- `object.cpp`'s `updateObjectStates` copies the global state to the room-local object, and `drawRoomObjects` draws only when the object's low-nibble state mask is nonzero.
 - `script_v4.cpp` implements `ifState` / `ifNotState`; the v4 pickup handler sets an object's state to 1.
 
-Therefore, the global state nibble is a logical object-state value, not an image-state count. MI1 v4's OI resource path is a single bitmap per object resource. A state change can affect whether a room object is drawn, but this source review does not establish which MI1 scripts change object 539's state or whether another resource is substituted.
+Therefore, the global state nibble is a logical object-state value, not an image-state count. MI1 v4's OI resource path is a single bitmap per object resource. For Object 539, the newly decoded script 213 provides an explicit state-zero cleanup path, while a later layout `drawObject` can restore the selected object. This is state/visibility behavior, not evidence of alternate image states.
 
 Pinned references:
 - [`scumm_v4.h`, line 32](https://github.com/scummvm/scummvm/blob/30b11db12b7e68ee801e0a7f9ae54cd4196aae3/engines/scumm/scumm_v4.h#L32) — v4 inherits the v5 engine opcode implementation
-- [`script_v5.cpp`, lines 40–74 and 311–313](https://github.com/scummvm/scummvm/blob/30b11db12b7e68ee801e0a7f9ae54cd4196aae3/engines/scumm/script_v5.cpp#L40-L74) — opcode mappings for 0x00, 0x0A, 0x1A and 0xD8
-- [`script_v5.cpp`, lines 2078–2083](https://github.com/scummvm/scummvm/blob/30b11db12b7e68ee801e0a7f9ae54cd4196aae3/engines/scumm/script_v5.cpp#L2078-L2083) — `o5_printEgo` calls the string decoder
-- [`script.cpp`, lines 129–155 and 169–260](https://github.com/scummvm/scummvm/blob/30b11db12b7e68ee801e0a7f9ae54cd4196aae3/engines/scumm/script.cpp#L129-L260) — object-script dispatch and v4 small-header verb entrypoint lookup
-- [`resource.cpp`, lines 1548–1576 and 1672–1688](https://github.com/scummvm/scummvm/blob/30b11db12b7e68ee801e0a7f9ae54cd4196aae3/engines/scumm/resource.cpp#L1548-L1688) — small-header resource iteration and OBCD-to-OC tag mapping
-- [`scumm_v4.h`, GF_SMALL_HEADER statement](https://github.com/scummvm/scummvm/blob/30b11db12b7e68ee801e0a7f9ae54cd4196aae3f/engines/scumm/scumm_v4.h)
-- [`resource_v4.cpp`, lines 241–268](https://github.com/scummvm/scummvm/blob/30b11db12b7e68ee801e0a7f9ae54cd4196aae3f/engines/scumm/resource_v4.cpp#L241-L268)
-- [`object.cpp`, lines 316–333](https://github.com/scummvm/scummvm/blob/30b11db12b7e68ee801e0a7f9ae54cd4196aae3f/engines/scumm/object.cpp#L316-L333)
-- [`object.cpp`, lines 708–730](https://github.com/scummvm/scummvm/blob/30b11db12b7e68ee801e0a7f9ae54cd4196aae3f/engines/scumm/object.cpp#L708-L730)
-- [`object.cpp`, lines 1249–1265](https://github.com/scummvm/scummvm/blob/30b11db12b7e68ee801e0a7f9ae54cd4196aae3f/engines/scumm/object.cpp#L1249-L1265)
-- [`object.cpp`, lines 1490–1510](https://github.com/scummvm/scummvm/blob/30b11db12b7e68ee801e0a7f9ae54cd4196aae3f/engines/scumm/object.cpp#L1490-L1510)
-- [`script_v4.cpp`, lines 85–113](https://github.com/scummvm/scummvm/blob/30b11db12b7e68ee801e0a7f9ae54cd4196aae3f/engines/scumm/script_v4.cpp#L85-L113)
+- [`script_v5.cpp`, lines 40–74 and 311–313](https://github.com/scummvm/scummvm/blob/30b11db12b7e68ee801e0a7f9ae54cd4196aae3/engines/scumm/script_v5.cpp#L40-L74) — opcode mappings for object handlers
+- [`script_v5.cpp`, lines 1031–1127](https://github.com/scummvm/scummvm/blob/30b11db12b7e68ee801e0a7f9ae54cd4196aae3/engines/scumm/script_v5.cpp#L1031-L1127) — `drawObject` coordinate scaling and draw queue
+- [`script_v5.cpp`, lines 1347–1358](https://github.com/scummvm/scummvm/blob/30b11db12b7e68ee801e0a7f9ae54cd4196aae3/engines/scumm/script_v5.cpp#L1347-L1358) — `getActorX` dispatches through `getObjX`
+- [`script_v5.cpp`, lines 2731–2749](https://github.com/scummvm/scummvm/blob/30b11db12b7e68ee801e0a7f9ae54cd4196aae3/engines/scumm/script_v5.cpp#L2731-L2749) — object-state assignment
+- [`script.cpp`, lines 38–110 and 346–387](https://github.com/scummvm/scummvm/blob/30b11db12b7e68ee801e0a7f9ae54cd4196aae3/engines/scumm/script.cpp#L38-L110) — nested script execution and caller resumption
+- [`object.cpp`, lines 414–441 and 1706–1738](https://github.com/scummvm/scummvm/blob/30b11db12b7e68ee801e0a7f9ae54cd4196aae3/engines/scumm/object.cpp#L414-L441) — object/actor coordinate resolution
 
-**Do not infer multi-state images from the global state nibble alone.** C1 follow-up must compare v4 object-code references and runtime object-state changes before assigning `alternative_to`, `room_variant_component` or animation claims. If MI1 v4 represents alternate object appearances through another mechanism, document that mechanism with source/runtime evidence.
-
+**Do not infer multi-state images from the global state nibble alone.** No `alternative_to` or animation relationship is established for Object 539.
 ## 7. C1 model validation
 
-The metadata-only v2 evidence register contains 18 scoped assets, 28 evidence records and three verified relationships:
+The metadata-only v2 evidence register contains 18 scoped assets, 33 evidence records and four verified relationships:
 
 - object 539 `stored_in` Room 39;
+- object 539 `component_of` Room 39, supported by the explicit layout-8 draw instruction;
 - object 539 bitmap `image_of` object 539;
 - object 539 code `code_for` object 539.
 
@@ -254,8 +297,8 @@ These references explain the source algorithms; they are not claims that the ful
 
 ## 9. Remaining work before full MI1 classification
 
-1. Run `descumm -4` against Room 39 object 539's four verb entrypoints and local scripts 200/201. The first opcode at each object entrypoint is mapped, but operands and handler bodies remain undecoded. Verify full instruction boundaries and the three raw object-ID candidates; do not treat the unaligned byte hits as script references.
-2. Obtain a ScummVM runtime trace or native capture for Room 39 to establish whether object 539 is actually drawn, whether a verb handler runs, and under which state/position.
+1. Obtain a ScummVM runtime trace or native capture for Room 39. Record the selected layout, Object 539's X coordinate, which script-213 branch runs, whether the later layout-8 draw restores it, its final state/visibility, and a verb-9 interaction.
+2. Trace Var[181] reads/writes across the relevant MI1 scripts to establish the meaning of the verb-90 assignment; scripts 210 and 213 do not reference it.
 3. Trace Costume 57 references in global/local/object scripts and capture its in-game use before upgrading the cannon identity or adding `script_controlled`.
 4. Investigate Costume 89's exact text and selection purpose. Keep it separate from Font 4 unless evidence shows a real relationship.
 5. Preserve sound 110's malformed-wrapper diagnostics and rerun native audio capture only when the relevant renderer is available.

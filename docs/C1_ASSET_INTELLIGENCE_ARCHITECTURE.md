@@ -477,7 +477,7 @@ The v2 proposal should be tested against a small mixed pilot before being finali
 
 ## 10.1 MI1 pilot observations
 
-The archive-backed pilot is documented in [`docs/research/C1_MI1_PILOT.md`](research/C1_MI1_PILOT.md), with a metadata-only v2 evidence register at [`docs/research/MI1_C1_PILOT_EVIDENCE.json`](research/MI1_C1_PILOT_EVIDENCE.json). The register contains 18 scoped assets, 28 evidence records and three verified relationships. It contains no extracted game media or original archive bytes.
+The archive-backed pilot is documented in [`docs/research/C1_MI1_PILOT.md`](research/C1_MI1_PILOT.md), with a metadata-only v2 evidence register at [`docs/research/MI1_C1_PILOT_EVIDENCE.json`](research/MI1_C1_PILOT_EVIDENCE.json). The register contains 18 scoped assets, 33 evidence records and four verified relationships. It contains no extracted game media or original archive bytes.
 
 The supplied archive SHA-256 matches the M5 baseline and its ZIP CRC check passes. A read-only v4 directory parse reproduced 83 rooms, 170 global scripts, 109 located sounds, 120 located costumes, four fonts and 47 unresolved offsets.
 
@@ -488,9 +488,9 @@ The supplied archive SHA-256 matches the M5 baseline and its ZIP CRC check passe
 | `costume:89` | 13 populated and 46 empty slots; animation 6 facing 180 contains three limb ranges | Text-like `special_purpose_sprite` remains suggested; it is a CO resource, not a font |
 | `font:4` | Standalone `904.LFL`; 2 bpp, 15-pixel font height, 100 decoded glyphs from 256 slots | Font resource verified; specific font usage role left unassigned |
 | `sound:110` / `sound:160` | Direct WA/AD hardware chunks for 110 (plus nested and malformed wrapper data); direct RO for 160 | Existing opening-credits music identities retained as verified; no playback was rerun |
-| `room:39` / `object:39:539` | Matching OI and OC chunks; 40×24 bitmap, one ZP01 mask, embedded strings, a v4 verb table (9, 10, 90 and fallback) whose first opcodes map to startScript, stopObjectCode, variable assignment and printEgo, and initial global state 0 | Storage, bitmap and code links verified; `interactive_scenery` and `interaction_triggered` inferred; `conditional_visibility` inferred from the v4 draw filter |
+| `room:39` / `object:39:539` | Matching OI/OC chunks; full verb handlers; LS 210 reaction sequence; LS 213 side-selective cleanup; scripts 200/201 call 213 with complementary selectors; script 200 draws object 539 only in randomized layout 8 at (11,13) | Storage, bitmap, code, `interactive_scenery`, `interaction_triggered`, `room_variant_component`, `randomized` and script-coded `conditional_visibility` verified statically; runtime branch and visibility remain unobserved |
 
-The object 539 relationships are `stored_in`, `image_of` and `code_for`. The bitmap child is `object:39:539/image:bitmap`, not an IMxx image state. There is deliberately no `component_of` relationship: storage in a room bundle does not prove runtime visibility or active composition.
+The object 539 relationships are `stored_in`, `component_of`, `image_of` and `code_for`. The `component_of` edge is now supported by the explicit `drawObject(539,11,13)` instruction in Room 39 script 200's layout-8 branch; it is not inferred from archive co-storage. The bitmap child is `object:39:539/image:bitmap`, not an IMxx image state.
 
 ### MI1 v4 single-bitmap object representation
 
@@ -498,9 +498,9 @@ The planned multi-image-state OI case is not directly applicable to MI1 v4. Scum
 
 ### Remaining C1 pilot gap
 
-Object state still matters to room composition. ScummVM copies the global object state into room-local object state and the standard `drawRoomObjects` pass draws only objects with a nonzero low-nibble state. Room 39 object 539 has initial global state 0 in the archive, so its `conditional_visibility` behavior is recorded as inferred; a room script may change its state before drawing or explicitly draw it. The object's v4 verb table and first opcode byte at each entrypoint are parsed; `interactive_scenery` / `interaction_triggered` remain inferred. Handler operands, subsequent instructions and runtime behavior are not yet verified.
+The full Object 539 OC handlers and Room 39 local scripts 200/201/210/213 are now statically disassembled and their binary chunks match the original archive. The earlier three raw `1B 02` candidates are confirmed instruction operands. Script 210 supplies the verb-9 reaction sequence; script 213 performs side-selective object cleanup, not animation; script 200 draws Object 539 only in randomized layout 8. The `interactive_scenery`, `interaction_triggered`, `room_variant_component`, `randomized` and script-coded `conditional_visibility` claims are therefore verified at the static-code level. The `component_of` edge is supported by the explicit layout draw instruction.
 
-C1 remains open until `descumm -4` verifies Object 539's handler operands/full instruction streams and a suitable runtime trace establishes one assembled room configuration and clarifies state changes. Three raw object-ID byte matches in local scripts 200/201 are recorded as unaligned search candidates only. The initial pilot demonstrates that the model can keep identity, selection behavior, archive storage, verb-handler structure and inferred visibility separate; it does not classify the remaining MI1 inventory.
+A runtime trace is still required to establish the selected layout, Object 539's live X coordinate, which script-213 branch runs, whether layout 8 restores the object after cleanup, its final visible state, and whether the verb-9 handler executes in gameplay. Var[181]'s downstream meaning also remains unresolved. No animation claim is supported by these scripts. C1 remains open; the rest of the MI1 inventory has not been classified.
 
 ## 10. Classification workflow
 
@@ -630,7 +630,7 @@ If the current chat reaches its usage or context limit, continue from this docum
 
 **Latest validated code/evidence checkpoint:** commit `0e774c30da0f767b22ca61d4c0317dccb15e20d3`; Windows CI run [#534](https://github.com/87otlto-coder/Scummbucket/actions/runs/47537582254) passed 332 tests with 10 skips. This validates the 18-asset / 28-evidence MI1 register, the `image_of` predicate for MI1 v4's single bitmap, Object 539's v4 verb table and first-opcode mappings, and the inferred `interactive_scenery` / `interaction_triggered` claims. The v1 production overlay and M6 implementation remain unchanged. Verify the live PR #33 head and CI status before continuing.
 
-**Next concrete task:** run official ScummVM Tools `descumm -4` against Object 539's four v4 verb entrypoints (chunk-relative offsets 58, 65, 52 and 66) and Room 39 local scripts 200/201. The first opcode bytes are mapped: `startScript`, `stopObjectCode`, `o5_move` (variable assignment, not actor movement) and `printEgo`. Decode operands and full handler bodies. The raw `1B 02` hits at script-body offsets 302, 1264 and 347 are unaligned search candidates only; verify instruction boundaries before asserting script references. Then obtain a ScummVM runtime trace/native capture to establish whether Object 539 is drawn, under which state, and whether a verb handler executes. Keep `interactive_scenery`, `interaction_triggered` and `conditional_visibility` inferred until that evidence exists; do not add `component_of` without direct composition evidence. After the Room 39 case is bounded, complete C1 review and build the exhaustive per-selection manifest before C2 classifies all 120 MI1 costumes.
+**Next concrete task:** obtain a ScummVM runtime trace/native capture for Room 39. Record the selected layout, Object 539's X coordinate, the script-213 branch taken, whether layout 8 subsequently restores the object, its final state/visibility, and a verb-9 interaction. Trace Var[181] reads/writes before assigning meaning to the verb-90 write. The static classifications and `component_of` edge are now supported by disassembly; do not add an animation claim. Then complete C1 review and build the exhaustive per-selection manifest before C2 classifies all 120 MI1 costumes.
 
 
 ### Known local Windows disassembly handoff
@@ -639,8 +639,8 @@ If the current chat reaches its usage or context limit, continue from this docum
 - Original MI1 archive: `D:\old\monkey.zip` (read-only; fingerprint above).
 - Known ScummVM Tools executable: `F:\Dev\SCUMMBUCKET\TOOLS\scummmmmm\descumm.exe`.
 - Previously used invocation: `descumm -4 -o -h -i <temporary-script.bin>`.
-- Use `V4Archive.open(r"D:\old\monkey.zip")` from `scummbucket.archive_v4`; select the `object_code` entry with `room == 39` and `id == 539`, plus `room_script` entries for Room 39 IDs 200 and 201. Slice each decrypted chunk from `archive.data[entry["source"]][entry["offset"]:entry["offset"] + entry["size"]]` into a unique temporary directory before invoking descumm.
-- Preserve stdout, stderr and exit codes for all three inputs. Record the descumm executable SHA-256 because its version/build has not yet been captured. Do not write temporary chunks or disassembly output into Git, and do not modify the original archive.
-- The object-code table has entrypoint offsets 58, 65, 52 and 66 (fallback), relative to the 94-byte OC chunk. Their first opcodes map to `startScript`, `stopObjectCode`, variable assignment (`o5_move`) and `printEgo` respectively; only those first bytes are decoded. Use descumm to verify operands and full handler bodies, and do not assume the three raw `1B 02` script byte matches are valid object references.
+- Use `V4Archive.open(r"D:\old\monkey.zip")` from `scummbucket.archive_v4`; select Object 539's `object_code` entry and Room 39 `room_script` entries 200, 201, 210 and 213. Slice each decrypted chunk from `archive.data[entry["source"]][entry["offset"]:entry["offset"] + entry["size"]]` into a unique temporary directory before invoking descumm.
+- The five relevant binary chunks (Object 539 OC plus LS 200/201/210/213) have now been independently matched to the archive; exact offsets, lengths and SHA-256 values are in `docs/research/C1_MI1_PILOT.md` and the evidence register. The descumm executable SHA-256 is still not captured. Do not write temporary chunks or disassembly output into Git, and do not modify the original archive.
+- The object-code table has entrypoint offsets 58, 65, 52 and 66 (fallback), relative to the 94-byte OC chunk. Full handler bodies are now decoded. The three earlier raw `1B 02` hits are confirmed as instruction operands in scripts 200/201. Script 210 contains the interaction response sequence; script 213 is a side-selective visibility cleanup routine, not an animation controller.
 
 The priority is evidence quality, not the number of labels assigned.

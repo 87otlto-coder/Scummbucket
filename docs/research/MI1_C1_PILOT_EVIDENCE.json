@@ -26,36 +26,61 @@
         {
           "facet": "role",
           "value": "interactive_scenery",
-          "status": "inferred",
+          "status": "verified",
           "evidence_ids": [
             "ev-object539-strings",
             "ev-object539-visual",
             "ev-object539-verb-table",
             "ev-scummvm-v4-object-verbs",
-            "ev-object539-entrypoint-opcodes"
+            "ev-object539-entrypoint-opcodes",
+            "ev-object539-handler-disassembly",
+            "ev-object539-script210"
           ],
-          "notes": "The visual and embedded response text are suggestive. The parsed v4 OBCD verb table contains three explicit verb entrypoints plus a fallback, and the pinned engine source shows that the v4 small-header interpreter resolves and runs these object handlers. The handler bytecode has not been disassembled and runtime invocation is not observed, so the role remains inferred."
+          "notes": "Object 539's verb 9 handler statically dispatches script 210 with the invoking object ID; that script emits a counter-selected Guybrush response. This verifies an interaction handler, not a runtime invocation in a captured session."
         },
         {
           "facet": "behavior",
           "value": "conditional_visibility",
-          "status": "inferred",
+          "status": "verified",
           "evidence_ids": [
             "ev-object539-initial-state",
-            "ev-scummvm-v4-object-state"
+            "ev-scummvm-v4-object-state",
+            "ev-object539-script213",
+            "ev-room39-layout-scripts",
+            "ev-scummvm-v4-script-object-semantics"
           ],
-          "notes": "The archive initial state is 0, and ScummVM's standard v4 room-object draw pass filters objects by a nonzero low-nibble state. A room script may change state before drawing or explicitly draw the object; that has not been inspected."
+          "notes": "Scripts 200/201 invoke script 213 with complementary side selectors. The helper conditionally moves Object 539 to x=800 and sets its state to 0 based on its current X coordinate. The branch taken in a particular playthrough remains unobserved."
         },
         {
           "facet": "behavior",
           "value": "interaction_triggered",
-          "status": "inferred",
+          "status": "verified",
           "evidence_ids": [
             "ev-object539-verb-table",
             "ev-scummvm-v4-object-verbs",
-            "ev-object539-entrypoint-opcodes"
+            "ev-object539-entrypoint-opcodes",
+            "ev-object539-handler-disassembly",
+            "ev-object539-script210"
           ],
-          "notes": "A v4 object-verb table maps verbs 9, 10 and 90 plus a fallback to code offsets. Engine source resolves these offsets when running an object script. No particular handler body or runtime invocation has been verified."
+          "notes": "The object verb table dispatches verb 9 to a response script. This is statically verified behavior; runtime execution has not been captured."
+        },
+        {
+          "facet": "role",
+          "value": "room_variant_component",
+          "status": "verified",
+          "evidence_ids": [
+            "ev-room39-layout-scripts"
+          ],
+          "notes": "Room 39 script 200 draws Object 539 only in randomized layout 8 at (11,13); script 201 does not draw it in layouts 11–18."
+        },
+        {
+          "facet": "behavior",
+          "value": "randomized",
+          "status": "verified",
+          "evidence_ids": [
+            "ev-room39-layout-scripts"
+          ],
+          "notes": "Object 539 is drawn in layout 8 only; script 200 chooses among layouts 1–10 using random selection. Its inclusion in that script's selected configuration is therefore randomized."
         }
       ]
     },
@@ -413,6 +438,30 @@
       "evidence_ids": [
         "ev-object539-code"
       ]
+    },
+    {
+      "from": {
+        "game": "monkey",
+        "edition": "dos-vga-floppy",
+        "key": "object:39:539"
+      },
+      "predicate": "component_of",
+      "to": {
+        "game": "monkey",
+        "edition": "dos-vga-floppy",
+        "key": "room:39"
+      },
+      "status": "verified",
+      "evidence_ids": [
+        "ev-room39-layout-scripts"
+      ],
+      "attributes": {
+        "configuration": "Room 39 script 200 layout 8",
+        "position": [
+          11,
+          13
+        ]
+      }
     }
   ],
   "evidence": [
@@ -1119,6 +1168,171 @@
       },
       "method": "Decode the first byte at each verb-table-resolved entrypoint and map it through the pinned ScummVM v4-inherited v5 opcode table; no operands or full handler bodies decoded",
       "observation": "The four entrypoint first bytes map to startScript (0x0A), stopObjectCode (0x00), move (0x1A) and printEgo (0xD8) respectively. The inherited o5_move handler is a variable assignment (getResultPos followed by setResult), not an actor movement command. The fallback printEgo entry is followed by the embedded response string beginning at source offset 451097. This is a one-opcode static decode only; operands, subsequent instructions, branch structure and runtime execution remain unverified.",
+      "scope": {
+        "game": "monkey",
+        "edition": "dos-vga-floppy",
+        "key": "object:39:539"
+      }
+    },
+    {
+      "id": "ev-object539-handler-disassembly",
+      "type": "static_disassembly",
+      "source": {
+        "archive_sha256": "8eccc094ed123c0015185bde6e2ba8b3e2d5f76ce711f1b18313c0fb0ab319b7",
+        "member": "DISK03.LEC",
+        "member_sha256": "200cdd63c19fbbc967c0fffa3d5838127ae38f12fe479adc778c7ae6703b583f",
+        "tag": "OC",
+        "resource_id": 539,
+        "room_id": 39,
+        "offset": 451029,
+        "length": 94,
+        "chunk_sha256": "22d9403c763080a3e0a8ac26c26fd342f1c3e8fb97aa9d6607a11dc8d57131d0",
+        "verb_entries": [
+          {
+            "verb_id": 9,
+            "entrypoint_offset": 58,
+            "disassembly": "startScript(210,[VAR_ME]); stopObjectCode()"
+          },
+          {
+            "verb_id": 10,
+            "entrypoint_offset": 65,
+            "disassembly": "stopObjectCode()"
+          },
+          {
+            "verb_id": 90,
+            "entrypoint_offset": 52,
+            "disassembly": "Var[181] = 9; stopObjectCode()"
+          },
+          {
+            "verb_id": 255,
+            "entrypoint_offset": 66,
+            "fallback": true,
+            "disassembly": "printEgo(\"I'd rather not touch it.\"); stopObjectCode()"
+          }
+        ]
+      },
+      "method": "User-supplied descumm -4 -o -h -i disassembly of the exact OC chunk, independently matched against the decrypted archive slice",
+      "observation": "The complete verb handlers are decoded. Verb 9 starts local script 210 and passes VAR_ME; verb 10 stops; verb 90 assigns Var[181] = 9; the 0xFF fallback prints \"I'd rather not touch it.\" and stops. Var[181]'s downstream meaning is not established by this object handler or scripts 210/213.",
+      "scope": {
+        "game": "monkey",
+        "edition": "dos-vga-floppy",
+        "key": "object:39:539"
+      }
+    },
+    {
+      "id": "ev-object539-script210",
+      "type": "static_disassembly",
+      "source": {
+        "archive_sha256": "8eccc094ed123c0015185bde6e2ba8b3e2d5f76ce711f1b18313c0fb0ab319b7",
+        "member": "DISK03.LEC",
+        "member_sha256": "200cdd63c19fbbc967c0fffa3d5838127ae38f12fe479adc778c7ae6703b583f",
+        "tag": "LS",
+        "resource_id": 210,
+        "room_id": 39,
+        "offset": 456795,
+        "length": 960,
+        "chunk_sha256": "a4b6796e6659641abd9cdf39c003a76c930222868e18699fa1413f692b81c8b5"
+      },
+      "method": "User-supplied descumm -4 -o -h -i disassembly; the complete LS chunk was independently matched byte-for-byte against decrypted DISK03.LEC",
+      "observation": "Script 210 updates Var[169] to Local[0] when the object ID changes, increments Var[290], then selects a Guybrush response by Var[290]. The response cases cover values 1–25. The second test for Var[290] == 18 at code offset 0x022F is unreachable: the earlier == 18 branch at 0x020C prints \"Gratuitous and morbid.\" and jumps to the end; all other values fail the second == 18 test. Thus \"This really makes my skin crawl.\" is embedded but unreachable. Script 210 does not reference Var[181]. The initial value of Var[290] is not established here.",
+      "scope": {
+        "game": "monkey",
+        "edition": "dos-vga-floppy",
+        "key": "object:39:539"
+      }
+    },
+    {
+      "id": "ev-object539-script213",
+      "type": "static_disassembly",
+      "source": {
+        "archive_sha256": "8eccc094ed123c0015185bde6e2ba8b3e2d5f76ce711f1b18313c0fb0ab319b7",
+        "member": "DISK03.LEC",
+        "member_sha256": "200cdd63c19fbbc967c0fffa3d5838127ae38f12fe479adc778c7ae6703b583f",
+        "tag": "LS",
+        "resource_id": 213,
+        "room_id": 39,
+        "offset": 457804,
+        "length": 59,
+        "chunk_sha256": "4ad299b4027b4114242ef0563aba3bac49017e6a5d4a924667785731f9aa2f17"
+      },
+      "method": "User-supplied descumm -4 -o -h -i disassembly; the complete LS chunk was independently matched byte-for-byte against decrypted DISK03.LEC",
+      "observation": "Script 213 receives Local[0] as an object ID and Local[1] as a side selector. When Local[1] == 0, it moves the object off-room and sets state 0 if its X coordinate is below 320. When Local[1] != 0, it performs the same cleanup if X is at least 320. Otherwise it stops without changing the object. The script contains no animation, frame sequencing or timing instructions.",
+      "scope": {
+        "game": "monkey",
+        "edition": "dos-vga-floppy",
+        "key": "object:39:539"
+      }
+    },
+    {
+      "id": "ev-room39-layout-scripts",
+      "type": "static_disassembly",
+      "source": {
+        "archive_sha256": "8eccc094ed123c0015185bde6e2ba8b3e2d5f76ce711f1b18313c0fb0ab319b7",
+        "member": "DISK03.LEC",
+        "member_sha256": "200cdd63c19fbbc967c0fffa3d5838127ae38f12fe479adc778c7ae6703b583f",
+        "room_id": 39,
+        "scripts": [
+          {
+            "script_id": 200,
+            "offset": 452480,
+            "length": 1566,
+            "chunk_sha256": "62de695e4255c9c19899dc54e57e86fc19c002610c051bba144d12cb141dab8b"
+          },
+          {
+            "script_id": 201,
+            "offset": 454046,
+            "length": 1504,
+            "chunk_sha256": "7c1d0b9bf70c219c64a2e8a19a38d8cb1eadabf6acec7c9b0bba7046353457eb"
+          }
+        ]
+      },
+      "method": "User-supplied descumm disassemblies of Room 39 LS 200/201; both full chunks independently matched byte-for-byte against decrypted DISK03.LEC",
+      "observation": "Script 200 calls script 213 with [539,0] and script 201 calls it with [539,1]. Script 200 selects among randomized layouts 1–10 and draws Object 539 only in layout 8, at (11,13). Script 201 selects among layouts 11–18 and does not draw Object 539 in any listed layout. Both scripts clear Var[169] when getState(Var[169]) == 0. The three earlier unaligned 1B 02 candidates are now resolved at instruction boundaries: script 200 offset 0x012B is the Object 539 argument to startScript(213); script 200 offset 0x04EF is the object argument to drawObject(539,11,13); script 201 offset 0x0158 is the Object 539 argument to startScript(213).",
+      "scope": {
+        "game": "monkey",
+        "edition": "dos-vga-floppy",
+        "key": "object:39:539"
+      }
+    },
+    {
+      "id": "ev-scummvm-v4-script-object-semantics",
+      "type": "source_code_reference",
+      "source": {
+        "repository": "scummvm/scummvm",
+        "commit": "30b11db12b7e68ee801e0a7f9ae54cd4196aae3",
+        "files": [
+          {
+            "path": "engines/scumm/script.cpp",
+            "lines": "38-110"
+          },
+          {
+            "path": "engines/scumm/script.cpp",
+            "lines": "346-387"
+          },
+          {
+            "path": "engines/scumm/script_v5.cpp",
+            "lines": "1031-1127"
+          },
+          {
+            "path": "engines/scumm/script_v5.cpp",
+            "lines": "1347-1358"
+          },
+          {
+            "path": "engines/scumm/script_v5.cpp",
+            "lines": "2731-2749"
+          },
+          {
+            "path": "engines/scumm/object.cpp",
+            "lines": "414-441"
+          },
+          {
+            "path": "engines/scumm/object.cpp",
+            "lines": "1706-1738"
+          }
+        ]
+      },
+      "method": "Review of the pinned ScummVM v4-inherited v5 script handlers and object-coordinate helpers",
+      "observation": "runScript enters runScriptNested, which executes the child script and resumes the caller; script 213 has no wait opcode, so each invocation completes before scripts 200/201 continue into their layout branches. o5_getActorX calls getObjX, which resolves either actor or non-actor object coordinates; it is not limited to actor IDs. In the small-header path o5_drawObject scales coordinates by 8 and queues the object for drawing; (100,0) therefore places it at (800,0), beyond Room 39's 640-pixel width. The following setState(...,0) hides it. A later layout drawObject can restore the selected object by repositioning it and setting its state to 1.",
       "scope": {
         "game": "monkey",
         "edition": "dos-vga-floppy",

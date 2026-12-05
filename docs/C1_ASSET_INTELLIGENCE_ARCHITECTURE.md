@@ -229,6 +229,8 @@ Support claims at:
 - room-scoped object resource;
 - individual image state;
 - decoded mask plane;
+
+For formats such as MI1 v4 that expose one bitmap per OI resource, model the decoded bitmap as an `image_of` child (for example `image:bitmap`). Reserve `image_state_of` for formats with distinct, source-backed alternate image states such as a verified IMxx set.
 - relationship to a room configuration;
 - participation in an animation or interaction group.
 
@@ -261,6 +263,7 @@ Proposed relationship predicates:
 | `stored_in` | A resource is physically stored in a room or archive bundle |
 | `directory_resolves_to` | A directory entry resolves to a resource at a verified source offset |
 | `image_state_of` | An image state belongs to an object |
+| `image_of` | A single decoded image/bitmap payload belongs to an object when the source format does not encode alternate image states |
 | `code_for` | Object code belongs to an object resource |
 | `component_of` | A resource is part of a verified room/configuration composition |
 | `alternative_to` | Two components/configurations are mutually exclusive alternatives |
@@ -474,7 +477,7 @@ The v2 proposal should be tested against a small mixed pilot before being finali
 
 ## 10.1 MI1 pilot observations
 
-The first archive-backed pilot is documented in [`docs/research/C1_MI1_PILOT.md`](research/C1_MI1_PILOT.md), with a metadata-only v2 evidence register at [`docs/research/MI1_C1_PILOT_EVIDENCE.json`](research/MI1_C1_PILOT_EVIDENCE.json). The register contains 18 scoped assets, 24 evidence records and three verified relationships. It contains no extracted game media or original archive bytes.
+The archive-backed pilot is documented in [`docs/research/C1_MI1_PILOT.md`](research/C1_MI1_PILOT.md), with a metadata-only v2 evidence register at [`docs/research/MI1_C1_PILOT_EVIDENCE.json`](research/MI1_C1_PILOT_EVIDENCE.json). The register contains 18 scoped assets, 27 evidence records and three verified relationships. It contains no extracted game media or original archive bytes.
 
 The supplied archive SHA-256 matches the M5 baseline and its ZIP CRC check passes. A read-only v4 directory parse reproduced 83 rooms, 170 global scripts, 109 located sounds, 120 located costumes, four fonts and 47 unresolved offsets.
 
@@ -485,19 +488,19 @@ The supplied archive SHA-256 matches the M5 baseline and its ZIP CRC check passe
 | `costume:89` | 13 populated and 46 empty slots; animation 6 facing 180 contains three limb ranges | Text-like `special_purpose_sprite` remains suggested; it is a CO resource, not a font |
 | `font:4` | Standalone `904.LFL`; 2 bpp, 15-pixel font height, 100 decoded glyphs from 256 slots | Font resource verified; specific font usage role left unassigned |
 | `sound:110` / `sound:160` | Direct WA/AD hardware chunks for 110 (plus nested and malformed wrapper data); direct RO for 160 | Existing opening-credits music identities retained as verified; no playback was rerun |
-| `room:39` / `object:39:539` | Matching OI and OC chunks; 40×24 bitmap, one ZP01 mask, embedded object label and response text; initial global state 0 | Storage and image/code links verified; `interactive_scenery` suggested; `conditional_visibility` inferred from the v4 draw filter |
+| `room:39` / `object:39:539` | Matching OI and OC chunks; 40×24 bitmap, one ZP01 mask, embedded strings, a v4 verb table (9, 10, 90 and fallback), and initial global state 0 | Storage, bitmap and code links verified; `interactive_scenery` and `interaction_triggered` inferred; `conditional_visibility` inferred from the v4 draw filter |
 
-The object 539 relationships are `stored_in`, `image_state_of` and `code_for`. There is deliberately no `component_of` relationship: storage in a room bundle does not prove runtime visibility or active composition.
+The object 539 relationships are `stored_in`, `image_of` and `code_for`. The bitmap child is `object:39:539/image:bitmap`, not an IMxx image state. There is deliberately no `component_of` relationship: storage in a room bundle does not prove runtime visibility or active composition.
 
-### MI1 v4 image-state limitation
+### MI1 v4 single-bitmap object representation
 
 The planned multi-image-state OI case is not directly applicable to MI1 v4. ScummVM's pinned `ScummEngine_v4` source states that `GF_SMALL_HEADER` is always set. The `getObjectImage` path for that format skips the 8-byte OI header and returns the single bitmap payload; it does not select an `IMxx` image by global object state. A scan of all 83 room bundles also found no duplicate OI object IDs within a single room. For this edition, the verified model is therefore one bitmap per OI resource, with logical object-state values handled separately. Do not manufacture multi-image states for MI1 v4.
 
 ### Remaining C1 pilot gap
 
-Object state still matters to room composition. ScummVM copies the global object state into room-local object state and the standard `drawRoomObjects` pass draws only objects with a nonzero low-nibble state. Room 39 object 539 has initial global state 0 in the archive, so its `conditional_visibility` behavior is recorded as inferred; a room script may change its state before drawing or explicitly draw it. The relevant MI1 scripts have not yet been disassembled, and no runtime capture confirms its actual Room 39 visibility.
+Object state still matters to room composition. ScummVM copies the global object state into room-local object state and the standard `drawRoomObjects` pass draws only objects with a nonzero low-nibble state. Room 39 object 539 has initial global state 0 in the archive, so its `conditional_visibility` behavior is recorded as inferred; a room script may change its state before drawing or explicitly draw it. The object's v4 verb table is now parsed and `interactive_scenery` / `interaction_triggered` are inferred, but the handler bytecode has not been disassembled and no runtime capture confirms its actual Room 39 visibility or interaction.
 
-C1 remains open until `descumm -4` and a suitable runtime trace establish one assembled room configuration and clarify the state changes for a representative object. The initial pilot demonstrates that the model can keep identity, selection behavior, archive storage and inferred visibility separate; it does not classify the remaining MI1 inventory.
+C1 remains open until `descumm -4` verifies Object 539's handler instruction boundaries and a suitable runtime trace establishes one assembled room configuration and clarifies state changes. Three raw object-ID byte matches in local scripts 200/201 are recorded as unaligned search candidates only. The initial pilot demonstrates that the model can keep identity, selection behavior, archive storage, verb-handler structure and inferred visibility separate; it does not classify the remaining MI1 inventory.
 
 ## 10. Classification workflow
 

@@ -23,6 +23,8 @@ The supplied `monkey.zip` was read without modification.
 
 The archive SHA-256 matches the fingerprint recorded in `docs/M5_IDENTIFICATION.md`. The four disk-member SHA-256 values are recorded in the evidence register where relevant.
 
+I independently rechecked the ZIP, the `000.LFL` fingerprint, all four encrypted disk-member SHA-256 values, and the eight selected resource-chunk hashes in this session. The resource slices match after applying the documented v4 XOR decryption (`0x69`); hashing the encrypted ZIP member slices directly does not produce the same values. The eight verified slices are Costume 1, Costume 57, Costume 89, Sound 110, Sound 160, Room 39, Object 539's OI chunk and Object 539's OC chunk.
+
 A read-only reproduction of the v4 index and disk-offset parsing produced:
 
 | Directory | Slots | Located | Unused | Unresolved |
@@ -155,19 +157,33 @@ Object 539 has matching room-bundle resources:
 | OI image | 413,886 | 760 | `980d47bd0ed502ad1de213dca02dbeda017a5cff6b2034e22cb7c1e43d0214f8` |
 | OC code | 451,029 | 94 | `22d9403c763080a3e0a8ac26c26fd342f1c3e8fb97aa9d6607a11dc8d57131d0` |
 
-The OI payload decodes to one 40×24 image with one ZP01 mask plane. The OC chunk contains the strings `cluster of eyeballs` at decoded source offset 451,061 and `I'd rather not touch it.` at offset 451,097.
+The OI payload decodes to one 40×24 bitmap with one ZP01 mask plane. The OC chunk contains the strings `cluster of eyeballs` at decoded source offset 451,061 and `I'd rather not touch it.` at offset 451,097.
+
+The OC small-header object record has a 19-byte header followed by a verb-entry table at chunk-relative offset 19:
+
+| Verb entry | Code offset |
+|---|---:|
+| 9 | 58 |
+| 10 | 65 |
+| 90 | 52 |
+| `0xFF` fallback | 66 |
+
+A zero terminator follows at relative offset 31. The pinned ScummVM source maps the four-byte OBCD tag to the archive's two-byte OC tag, reads the v4 verb table at object-code offset 19, and resolves the selected entrypoint before running an object script. This confirms the table's structural purpose; it does not decode the handler instructions or prove that any handler ran in the observed Room 39 scene.
+
+A raw scan for little-endian object ID `1B 02` found three unaligned candidates in Room 39 local scripts: script 200 at body offsets 302 and 1,264, and script 201 at body offset 347. These are investigation leads only. No instruction boundary, operand meaning, branch reachability or runtime execution is asserted.
 
 **Classification decision:**
 
 - Room 39 is a verified physical-room resource.
 - Object 539's storage in the Room 39 bundle is verified.
-- Its OI image-state and OC code associations are verified by matching object IDs.
-- `interactive_scenery` remains **suggested**, based on the image and embedded response text.
+- Its single OI bitmap and OC code associations are verified by matching object IDs.
+- `interactive_scenery` is **inferred** from the object-specific verb table, its engine interpretation and the visual/text evidence.
+- `interaction_triggered` is separately **inferred** from the verb-entry table and the v4 object-script dispatch path.
 - The global `0O` table records object 539's initial state value as 0.
 - A separate `conditional_visibility` behavior claim is **inferred** from that state value and the pinned ScummVM v4 room-object draw filter.
 - No `component_of` relationship is asserted.
 
-The object code has not been disassembled in this session. The strings are raw embedded text, not verified verb-handler boundaries. The engine's standard room-object draw pass filters out an object while its low-nibble state is zero, but a room script may change that state before drawing or explicitly draw the object. Whether Room 39 does so for object 539 remains unverified.
+The object header and verb-entry table have been parsed, but the handler bytecode has not been disassembled in this session. The strings are raw embedded text; their exact instruction and branch context remains unverified. The engine's standard room-object draw pass filters out an object while its low-nibble state is zero, but a room script may change that state before drawing or explicitly draw the object. Whether Room 39 does so for object 539 remains unverified.
 
 ### MI1 v4 object-state and visibility semantics
 
@@ -186,6 +202,8 @@ A pinned ScummVM source review narrows the interpretation:
 Therefore, the global state nibble is a logical object-state value, not an image-state count. MI1 v4's OI resource path is a single bitmap per object resource. A state change can affect whether a room object is drawn, but this source review does not establish which MI1 scripts change object 539's state or whether another resource is substituted.
 
 Pinned references:
+- [`script.cpp`, lines 129–155 and 169–260](https://github.com/scummvm/scummvm/blob/30b11db12b7e68ee801e0a7f9ae54cd4196aae3/engines/scumm/script.cpp#L129-L260) — object-script dispatch and v4 small-header verb entrypoint lookup
+- [`resource.cpp`, lines 1548–1576 and 1672–1688](https://github.com/scummvm/scummvm/blob/30b11db12b7e68ee801e0a7f9ae54cd4196aae3/engines/scumm/resource.cpp#L1548-L1688) — small-header resource iteration and OBCD-to-OC tag mapping
 - [`scumm_v4.h`, GF_SMALL_HEADER statement](https://github.com/scummvm/scummvm/blob/30b11db12b7e68ee801e0a7f9ae54cd4196aae3f/engines/scumm/scumm_v4.h)
 - [`resource_v4.cpp`, lines 241–268](https://github.com/scummvm/scummvm/blob/30b11db12b7e68ee801e0a7f9ae54cd4196aae3f/engines/scumm/resource_v4.cpp#L241-L268)
 - [`object.cpp`, lines 316–333](https://github.com/scummvm/scummvm/blob/30b11db12b7e68ee801e0a7f9ae54cd4196aae3f/engines/scumm/object.cpp#L316-L333)
@@ -198,10 +216,10 @@ Pinned references:
 
 ## 7. C1 model validation
 
-The metadata-only v2 evidence register contains 17 scoped assets, 22 evidence records and three verified relationships:
+The metadata-only v2 evidence register contains 18 scoped assets, 27 evidence records and three verified relationships:
 
 - object 539 `stored_in` Room 39;
-- object 539 image `image_state_of` object 539;
+- object 539 bitmap `image_of` object 539;
 - object 539 code `code_for` object 539.
 
 It deliberately does **not** invent a `component_of` edge. Costume 57 and Costume 89 have selection-level child identities, and Sound 110 / Sound 160 have hardware-rendition child identities. Font 4 has a glyph-level child identity.
@@ -222,8 +240,8 @@ These references explain the source algorithms; they are not claims that the ful
 
 ## 9. Remaining work before full MI1 classification
 
-1. Run `descumm -4` against Room 39 object 539 and its relevant local scripts. Establish verb table boundaries and operands before upgrading `interactive_scenery`.
-2. Obtain a ScummVM runtime trace or native capture for Room 39 to establish whether object 539 is actually drawn and under which state/position.
+1. Run `descumm -4` against Room 39 object 539's four verb entrypoints and local scripts 200/201. Verify handler instruction boundaries and the three raw object-ID candidates; do not treat the unaligned byte hits as script references.
+2. Obtain a ScummVM runtime trace or native capture for Room 39 to establish whether object 539 is actually drawn, whether a verb handler runs, and under which state/position.
 3. Trace Costume 57 references in global/local/object scripts and capture its in-game use before upgrading the cannon identity or adding `script_controlled`.
 4. Investigate Costume 89's exact text and selection purpose. Keep it separate from Font 4 unless evidence shows a real relationship.
 5. Preserve sound 110's malformed-wrapper diagnostics and rerun native audio capture only when the relevant renderer is available.

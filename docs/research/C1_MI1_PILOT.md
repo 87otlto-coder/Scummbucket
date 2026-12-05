@@ -279,7 +279,7 @@ The metadata-only v2 evidence register contains 18 scoped assets, 33 evidence re
 - object 539 bitmap `image_of` object 539;
 - object 539 code `code_for` object 539.
 
-It deliberately does **not** invent a `component_of` edge. Costume 57 and Costume 89 have selection-level child identities, and Sound 110 / Sound 160 have hardware-rendition child identities. Font 4 has a glyph-level child identity.
+The Object 539 `component_of` edge is supported by the explicit layout-8 draw instruction; no other `component_of` edge is inferred from archive co-storage alone. Costume 57 and Costume 89 have selection-level child identities, and Sound 110 / Sound 160 have hardware-rendition child identities. Font 4 has a glyph-level child identity.
 
 The register preserves the existing v1 semantic status for Costume 1, Costume 57 and Costume 89. New archive-backed sequence claims are separate from the semantic identity claims. The font role is left unassigned.
 

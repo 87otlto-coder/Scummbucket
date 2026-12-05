@@ -78,6 +78,10 @@ class AssetLibrary:
     def open_scene_package(self, game, edition, path):
         catalogue = self._catalogues[game, edition].document
         room, scene = read_scene_package(catalogue, path)
+        if "catalogue_sha256" in scene.source and (
+                scene.source["catalogue_sha256"] != self.catalogue_digest(game, edition)
+                or (scene.source.get("game"), scene.source.get("edition")) != (game, edition)):
+            raise ValueError("Compiled scene belongs to a different room library")
         return AssetId(game, edition, room), scene
 
     def catalogue_digest(self, game, edition):

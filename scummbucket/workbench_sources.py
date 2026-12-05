@@ -69,6 +69,9 @@ class SourceLibrary:
             if not isinstance(sequence, CostumeSequence) or (f"costume:{provenance['costume_id']}",
                         provenance["animation"], sequence.facing) != (asset.key, int(match[1]), int(match[2])):
                 raise ValueError(f"Costume provenance differs from {asset.key} / {role}")
+            if (provenance.get("facing") != sequence.facing
+                    or sha256(sequence.costume.data).hexdigest() != provenance["sha256"]):
+                raise ValueError(f"Costume bytes or facing differ from {asset.key} / {role} provenance")
             if sequence.animated_palette:
                 raise ValueError("A standalone costume must supply an independent source palette")
             context["selection"] = provenance

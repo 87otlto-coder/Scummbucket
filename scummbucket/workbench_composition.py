@@ -29,6 +29,7 @@ class Layer:
     occlude: bool = False
     auto_face: bool = False
     phase_ms: int = 0
+    locked: bool = False
 
 
 @dataclass

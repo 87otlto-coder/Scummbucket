@@ -19,6 +19,9 @@ from PIL import Image, ImageTk
 from .asset_library import AssetId, AssetLibrary
 from .asset_media import digest_file
 from .asset_semantics import CLASSIFICATIONS
+from .workbench_classify import ClassificationReview
+from .workbench_project import project_document, read_project, reference, restore_recipe, restore_view, write_project
+from .workbench_tooltips import tooltips
 from .workbench_errors import record_error
 from .workbench_playback import MODES, ROOM_TRACKS, filter_room
 from .workbench_import import build_import, checked_archive, import_receipt
@@ -54,6 +57,7 @@ class Workbench:
         self.errors = []
         self.log_path = preferences.path.with_suffix(".errors.log")
         self.generation = 0
+        self.preview_future = None
         self.asset_id = None
         self.scene = self.image = self.photo = self.audio = None
         self.timing = self.unfiltered_scene = None
@@ -67,6 +71,7 @@ class Workbench:
         root.protocol("WM_DELETE_WINDOW", self.close)
         root.report_callback_exception = self.report_callback_exception
         self.build()
+        tooltips(self.root)
         for row in preferences.data["libraries"].values():
             path = Path(row["path"]).resolve()
             try:
@@ -95,6 +100,7 @@ class Workbench:
             self.report_error(f"Check crash diagnostics at {crash_path}", exc)
         self.poll_after = root.after(20, self.poll)
         self.tick_after = root.after(33, self.tick)
+        self.autosave_after = root.after(15000, self.autosave)
 
     def build(self):
         root = self.root
@@ -143,8 +149,23 @@ class Workbench:
         tabs.pack(fill="both", expand=True, padx=14)
         explore = ttk.Frame(tabs, padding=(4, 10))
         tabs.add(explore, text="Explore")
-        self.editor = SceneEditor(tabs, self)
-        tabs.add(self.editor, text="Create")
+        self.create_tab = ttk.Frame(tabs)
+        tabs.add(self.create_tab, text="Create")
+        project_bar = ttk.Frame(self.create_tab, padding=4)
+        project_bar.pack(fill="x")
+        for name, command in (("New from room", self.new_from_room), ("Open project…", self.open_project),
+                              ("Recent / recover…", self.project_menu), ("Save", self.save_project),
+                              ("Save As…", lambda: self.save_project(save_as=True)), ("Close scene", self.close_scene),
+                              ("Undo", lambda: self.editor.restore_history("undo")),
+                              ("Redo", lambda: self.editor.restore_history("redo")),
+                              ("Shortcuts", self.show_shortcuts)):
+            ttk.Button(project_bar, text=name, command=command).pack(side="left", padx=2)
+        self.document_tabs = ttk.Notebook(self.create_tab)
+        self.document_tabs.pack(fill="both", expand=True)
+        self.documents = {}
+        self.editor = self.new_document()
+        self.document_tabs.bind("<<NotebookTabChanged>>", self.switch_document)
+        self.bind_shortcuts()
         output = ttk.Frame(tabs, padding=25)
         tabs.add(output, text="Export")
         ttk.Label(output, text="Use Export media in Explore to copy an existing library asset.").pack(anchor="w")
@@ -158,6 +179,8 @@ class Workbench:
         self.search_box.pack(side="left")
         self.search.trace_add("write", self.schedule_refresh)
         root.bind("<Control-f>", lambda event: self.search_box.focus_set())
+        ttk.Button(filters, text="Review classifications…",
+                   command=lambda: ClassificationReview(self) if self.game.get() in self.editions else None).pack(side="right", padx=4)
         self.category = tk.StringVar(value="All assets")
         self.categories = ttk.Combobox(filters, textvariable=self.category, state="readonly", width=23)
         self.categories.pack(side="left", padx=8)
@@ -249,6 +272,7 @@ class Workbench:
         modes.pack(fill="x")
         self.play_mode = ttk.Combobox(modes, values=MODES, state="disabled", width=22)
         self.play_mode.set(MODES[0])
+        self.play_mode.bind("<<ComboboxSelected>>", self.change_play_mode)
         self.play_mode.pack(side="left")
         self.room_mode = ttk.Combobox(modes, values=("Static", "Animated", "Layers"), width=10, state="disabled")
         self.room_mode.pack(side="left", padx=5)
@@ -289,7 +313,7 @@ class Workbench:
         ttk.Button(self.error_banner, text="Error details", command=self.show_errors).pack(side="left", padx=4)
         ttk.Button(self.error_banner, text="Dismiss", command=self.error_banner.pack_forget).pack(side="left")
         self.status = tk.StringVar()
-        ttk.Label(root, textvariable=self.status, foreground=MUTED, padding=(18, 8)).pack(fill="x")
+        ttk.Label(root, textvariable=self.status, foreground=MUTED, padding=(18, 8)).pack(before=self.tabs, side="bottom", fill="x")
         self.refresh_after = None
 
     def prepare_library(self, path, edition=None, *, verify=False):
@@ -342,19 +366,20 @@ class Workbench:
             raise ValueError("Select or register the library matching the scene's original game first")
         path = filedialog.askopenfilename(parent=self.root, title="Open compiled scene package",
                                           filetypes=[("Compiled scene ZIP", "*.zip")])
-        if not path or not self.confirm_scene_replacement():
+        if not path:
             return
         library, identity = self.libraries[label], self.editions[label]
         catalogue_path = self.paths[label]
 
         def prepare():
             asset, scene = library.open_scene_package(*identity, path)
-            return asset, scene, load_room_mask(library, asset, scene, "zp01")
+            return asset, scene, load_room_mask(library, asset, scene, "zp01"), reference(path)
 
         def complete(result):
-            asset, scene, mask = result
-            self.editor.start_room(asset, scene, mask, library, catalogue_path)
-            self.tabs.select(self.editor)
+            asset, scene, mask, background = result
+            editor = self.editor if not self.editor.model else self.new_document()
+            editor.start_room(asset, scene, mask, library, catalogue_path, background)
+            self.tabs.select(self.create_tab)
             self.status.set(f"Opened compiled scene {path}")
 
         self.submit(f"Open compiled scene {path}", prepare, complete)
@@ -438,7 +463,9 @@ class Workbench:
             self.save_settings()
 
     def submit(self, operation, action, completed, current=lambda: True, failed=None):
-        self.jobs.append((self.executor.submit(action), operation, completed, current, failed))
+        future = self.executor.submit(action)
+        self.jobs.append((future, operation, completed, current, failed))
+        return future
 
     def poll(self):
         while True:
@@ -563,7 +590,7 @@ class Workbench:
         if asset_id == self.asset_id and event is not None:
             return
         self.asset_id = asset_id
-        self.options = media_options(self.records[asset_id]) if asset_id else []
+        self.options = media_options(self.records[asset_id], self.preferences.annotation(asset_id)) if asset_id else []
         self.linked_rooms = {}
         room = bool(asset_id and self.records[asset_id]["kind"] == "room")
         if room:
@@ -675,6 +702,8 @@ class Workbench:
             for name in ("tags", "collections"):
                 update[name] = list(dict.fromkeys(
                     item.strip() for item in update[name].split(",") if item.strip()))
+            if update["classification"]:
+                update["classification_status"] = "user-confirmed"
             self.preferences.annotate(asset_id, dict(annotation, **update))
             dialog.destroy()
             self.refresh()
@@ -753,12 +782,23 @@ class Workbench:
         self.rendered_ms = None
         self.seek(self.position)
 
+    def change_play_mode(self, event=None):
+        self.stop()
+        if self.timing and self.play_mode.get() == MODES[2]:
+            self.seek(self.timing.intro)
+            if not self.timing.period:
+                self.timing_note.set(self.timing.label + " · no repeating section")
+        elif self.timing:
+            self.timing_note.set(self.timing.label)
+
     def step_preview(self, direction):
         self.stop()
         tick = self.timing.tick if self.timing else STEP
         self.seek((int(self.position // tick) + direction) * tick)
 
     def choose_media(self, event=None):
+        if self.preview_future:
+            self.preview_future.cancel()
         self.generation += 1
         generation = self.generation
         self.stop()
@@ -776,7 +816,8 @@ class Workbench:
         self.export.configure(state="disabled")
         self.compose.configure(state="disabled")
         if index < 0:
-            self.preview_note.set("No packaged preview for this selection." if self.asset_id else "")
+            self.preview_note.set("No playable media. Inspect coverage for unsupported or initialization-dependent selections."
+                                  if self.asset_id else "")
             return
         self.preview_note.set("Loading and checking media…")
         asset_id, (_, role, _) = self.asset_id, self.options[index]
@@ -788,7 +829,8 @@ class Workbench:
                     raise ValueError("Linked scene package changed. Link it again to verify the replacement.")
                 return "scene", library.open_scene_package(asset_id.game, asset_id.edition, link["path"])[1]
             return open_preview(library, asset_id, role)
-        self.submit(f"Load preview for {asset_id.game}/{asset_id.edition}/{asset_id.key} ({role})",
+        self.preview_future = self.submit(
+                    f"Load preview for {asset_id.game}/{asset_id.edition}/{asset_id.key} ({role})",
                     prepare, self.show_media,
                     lambda: generation == self.generation)
 
@@ -805,9 +847,12 @@ class Workbench:
             if record["kind"] == "room":
                 self.unfiltered_scene = payload
                 self.layer_button.configure(state="normal")
-                self.room_mode.set("Animated")
+                show_layers = self.room_mode.get() == "Layers"
+                self.room_mode.set("Layers" if show_layers else "Animated")
                 self.timing_note.set("Reconstructed room · supported tracks only · cast is optional")
                 self.apply_room_filter()
+                if show_layers:
+                    self.room_layers()
             else:
                 self.seek(0)
         elif kind == "image":
@@ -816,8 +861,11 @@ class Workbench:
             self.preview_note.set(f"{payload.width} × {payload.height} px · decoded library image")
             if record["kind"] == "room":
                 self.room_mode.set("Static")
-                self.timing_note.set("Static preview" if self.animated_room_index() is not None else
-                                     "Static-only room · no reconstructed scene linked.")
+                partial = record["metadata"].get("palette_cycles")
+                note = ("Static preview" if self.animated_room_index() is not None else
+                        "Static-only preview · palette records indexed; no animation package." if partial else
+                        "Static-only room · no reconstructed scene linked.")
+                self.timing_note.set(note)
         else:
             self.audio, rendition = payload
             provenance = "Verified native rendition" if rendition else "Packaged WAV"
@@ -834,15 +882,227 @@ class Workbench:
 
     def change_workspace(self, event=None):
         selected = self.tabs.select()
-        if selected != str(self.editor):
+        if selected != str(self.create_tab):
             self.editor.stop()
         else:
             self.stop()
 
-    def confirm_scene_replacement(self):
-        return (not self.editor.model or not self.editor.model.layers or messagebox.askyesno(
-            "Replace the current scene?", "Opening a room replaces your current composition.",
-            parent=self.root))
+    def new_document(self):
+        if hasattr(self, "editor") and self.editor.winfo_exists():
+            self.editor.stop()
+        editor = SceneEditor(self.document_tabs, self)
+        tooltips(editor)
+        self.documents[str(editor)] = editor
+        self.document_tabs.add(editor, text="New scene")
+        self.document_tabs.select(editor)
+        self.editor = editor
+        return editor
+
+    def switch_document(self, event=None):
+        current = self.documents.get(self.document_tabs.select())
+        if current is not None and current is not self.editor:
+            if self.editor.winfo_exists():
+                self.editor.stop()
+            self.editor = current
+
+    def new_from_room(self):
+        self.tabs.select(0)
+        self.search_box.focus_set()
+        self.status.set("Select a room and click Use in Create to open a new scene document.")
+
+    def update_document_title(self, editor):
+        if editor.model and str(editor) in self.documents:
+            name = editor.project_path.stem if editor.project_path else f"{editor.model.asset.game} {editor.model.asset.key}"
+            self.document_tabs.tab(editor, text=name + (" *" if editor.dirty() else ""))
+
+    def autosave_path(self, editor):
+        return self.preferences.path.parent / "recovery" / f"{editor.document_id}.json"
+
+    def autosave(self):
+        try:
+            for editor in self.documents.values():
+                if editor.dirty() and editor.background_ref:
+                    write_project(self.autosave_path(editor), project_document(editor))
+        except (ValueError, OSError) as exc:
+            self.report_error("Autosave scene projects", exc)
+        finally:
+            self.autosave_after = self.root.after(15000, self.autosave)
+
+    def save_project(self, editor=None, save_as=False):
+        editor = editor or self.editor
+        if not editor.model or not editor.background_ref:
+            return False
+        path = editor.project_path
+        if path is None or save_as:
+            target = filedialog.asksaveasfilename(parent=self.root, title="Save editable scene",
+                       defaultextension=".scummscene", filetypes=[("ScummBucket project", "*.scummscene")])
+            if not target:
+                return False
+            path = Path(target).resolve()
+        write_project(path, project_document(editor))
+        editor.project_path, editor.saved_state = path, editor.document_state()
+        self.autosave_path(editor).unlink(missing_ok=True)
+        self.remember_project(path)
+        self.update_document_title(editor)
+        self.status.set(f"Saved editable scene to {path}")
+        return True
+
+    def remember_project(self, path):
+        path = str(Path(path).resolve())
+        recent = self.preferences.data.get("recent_projects", [])
+        self.preferences.save(dict(self.preferences.data,
+                                   recent_projects=[path, *(p for p in recent if p != path)][:10]))
+
+    def project_menu(self):
+        menu = tk.Menu(self.root, tearoff=False)
+        for path in self.preferences.data.get("recent_projects", []):
+            menu.add_command(label=Path(path).name, command=lambda path=path: self.open_project(path))
+        recovery = self.preferences.path.parent / "recovery"
+        if recovery.is_dir():
+            recoveries = sorted(recovery.glob("*.json"), key=lambda path: path.stat().st_mtime, reverse=True)
+            if recoveries:
+                menu.add_separator()
+            for path in recoveries[:10]:
+                data = read_project(path)
+                room = data["room"]
+                menu.add_command(label=f"Recover {room['game']} {room['key']} · {path.stem[:8]}",
+                                 command=lambda path=path: self.open_project(path, recovering=True))
+        if menu.index("end") is None:
+            menu.add_command(label="No recent projects or recovery files", state="disabled")
+        try:
+            menu.tk_popup(self.root.winfo_pointerx(), self.root.winfo_pointery())
+        finally:
+            menu.grab_release()
+
+    def open_project(self, path=None, recovering=False):
+        path = path or filedialog.askopenfilename(parent=self.root, title="Open an editable scene",
+                                                   filetypes=[("ScummBucket project", "*.scummscene")])
+        if not path:
+            return
+        available = [(self.paths[key], library, self.editions[key]) for key, library in self.libraries.items()]
+
+        def prepare():
+            document = read_project(path)
+            asset = AssetId(**document["room"])
+            source = next((pair for pair in available
+                           if pair[2] == (asset.game,asset.edition) and pair[0].is_file() and
+                           digest_file(pair[0]) == document["library"]["sha256"]), None)
+            if source is None:
+                raise ValueError(f"Register the original project library: {document['library']['path']}")
+            catalogue, library, identity = source
+            bg = document["background"]
+            media = library.media_path(asset, bg["role"]) if "role" in bg else Path(bg["package"])
+            if digest_file(media) != bg["sha256"]:
+                raise ValueError("Project background differs from its saved fingerprint")
+            if "package" in bg:
+                matched, base = library.open_scene_package(*identity, media)
+                if matched != asset:
+                    raise ValueError("Compiled package belongs to a different room")
+            else:
+                base, _ = load_room(library, asset, bg["role"], None)
+            if "components" in bg:
+                base = filter_room(base, set(bg["components"]), lambda cost:
+                    library.semantics(AssetId(asset.game,asset.edition,f"costume:{cost}"))["classification"])
+            return document, asset, base, load_room_mask(library, asset, base, "zp01"), catalogue, library
+
+        def complete(result):
+            document, asset, base, mask, catalogue, library = result
+            existing = next((doc for doc in self.documents.values()
+                             if doc.document_id == document["id"]), None)
+            if existing:
+                self.document_tabs.select(existing)
+                self.editor = existing
+                self.tabs.select(self.create_tab)
+                return
+            editor = self.editor if not self.editor.model else self.new_document()
+            try:
+                editor.start_room(asset, base, mask, library, catalogue, document["background"])
+                model, loop = restore_recipe(document, editor.model)
+                for layer in model.layers.values():
+                    for point in layer.points:
+                        if not editor.has_role(layer.asset, point.role):
+                            raise ValueError(f"Missing project media {layer.asset.key} / {point.role}")
+                editor.document_id = document["id"]
+                editor.view = restore_view(document["view"])
+                editor.update_model(model, document["selected"], loop=loop, repeat=document["repeat"], record=False)
+                editor.seek(document["playhead"])
+            except Exception:
+                self.discard_document(editor)
+                raise
+            if not recovering:
+                editor.project_path = Path(path).resolve()
+                editor.saved_state = editor.document_state()
+                self.remember_project(path)
+            self.update_document_title(editor)
+            self.tabs.select(self.create_tab)
+            self.status.set("Recovered unsaved scene" if recovering else f"Opened project {path}")
+
+        self.submit(f"Open project {path}", prepare, complete)
+
+    def confirm_close_document(self, editor):
+        if not editor.dirty():
+            return True
+        result = messagebox.askyesnocancel("Unsaved scene",
+                    "Save your changes before closing this scene?", parent=self.root)
+        if result is None:
+            return False
+        return self.save_project(editor) if result else True
+
+    def discard_document(self, editor):
+        if editor.inspector and editor.inspector.winfo_exists():
+            editor.inspector.close()
+        self.documents.pop(str(editor))
+        self.document_tabs.forget(editor)
+        if editor.thumbnail_timer is not None:
+            editor.after_cancel(editor.thumbnail_timer)
+        editor.destroy()
+        if not self.documents:
+            self.new_document()
+        else:
+            self.switch_document()
+
+    def close_scene(self):
+        editor = self.editor
+        if self.confirm_close_document(editor):
+            self.autosave_path(editor).unlink(missing_ok=True)
+            self.discard_document(editor)
+
+    def bind_shortcuts(self):
+        keys = {
+            "<Control-z>": lambda: self.editor.restore_history("undo"),
+            "<Control-y>": lambda: self.editor.restore_history("redo"),
+            "<Control-Shift-Z>": lambda: self.editor.restore_history("redo"),
+            "<Control-s>": self.save_project,
+            "<Control-Shift-S>": lambda: self.save_project(save_as=True),
+            "<Control-d>": lambda: self.editor.duplicate_layer(),
+            "<Delete>": lambda: self.editor.remove_layer(),
+            "<f>": lambda: self.editor.fit_view(),
+            "<Home>": lambda: self.editor.seek(0),
+            "<Escape>": lambda: self.editor.cancel_gesture(),
+        }
+        for name, vector in (("Left",(-1,0)),("Right",(1,0)),("Up",(0,-1)),("Down",(0,1))):
+            for prefix, distance in (("",1),("Shift-",10)):
+                def move(vector=vector, distance=distance):
+                    key = self.editor.selected()
+                    if key:
+                        self.editor.move_at_playhead(key, vector[0]*distance, vector[1]*distance)
+                keys[f"<{prefix}{name}>"] = move
+        def invoke(event, action):
+            if self.tabs.select() != str(self.create_tab):
+                return None
+            if event.widget.winfo_class() in {"TEntry","Entry","Text","TCombobox","TScale","Spinbox","TSpinbox"}:
+                return None
+            action()
+            return "break"
+        for key, action in keys.items():
+            self.root.bind(key, lambda event, action=action: invoke(event, action), add="+")
+
+    def show_shortcuts(self):
+        messagebox.showinfo("Scene editor shortcuts",
+            "Ctrl+Z Undo · Ctrl+Y or Ctrl+Shift+Z Redo\nCtrl+S Save · Ctrl+Shift+S Save As\n"
+            "Ctrl+D Duplicate · Delete Remove\nArrow keys Move 1 pixel · Shift+arrows Move 10 pixels\n"
+            "Wheel Zoom · Middle drag or Space+drag Pan\nF Fit · Home Start timeline · Esc Cancel gesture",
+            parent=self.root)
 
     def send_to_editor(self):
         asset = self.asset_id
@@ -853,23 +1113,28 @@ class Workbench:
             if self.editor.catalogue_path is not None and path != self.editor.catalogue_path:
                 raise ValueError("The current scene uses a different source library. Start a room from this import first.")
             self.editor.add_layer(asset, role)
-            self.tabs.select(self.editor)
-            return
-        if not self.confirm_scene_replacement():
+            self.tabs.select(self.create_tab)
             return
         mask = next((ref["role"] for ref in record.get("media", []) if ref["role"] == "zp01"), None)
 
         library = self.library
         preview_scene = self.scene
+        components = set(self.components) if self.unfiltered_scene else None
+        link = self.linked_rooms.get(role)
 
         def prepare_room():
+            media = Path(link["path"]) if link else library.media_path(asset, role)
+            bg = reference(media, None if link else role, components)
+            if link and bg["sha256"] != link["sha256"]:
+                raise ValueError("Linked room package changed after preview validation")
             if preview_scene is not None and role != "room_layer":
-                return preview_scene, load_room_mask(library, asset, preview_scene, mask), library, path
-            return (*load_room(library, asset, role, mask), library, path)
+                return preview_scene, load_room_mask(library, asset, preview_scene, mask), library, path, bg
+            return (*load_room(library, asset, role, mask), library, path, bg)
 
         def finished(result):
-            self.editor.start_room(asset, *result)
-            self.tabs.select(self.editor)
+            editor = self.editor if not self.editor.model else self.new_document()
+            editor.start_room(asset, *result)
+            self.tabs.select(self.create_tab)
 
         self.submit(f"Open room {asset.key} in Create", prepare_room, finished)
 
@@ -914,12 +1179,16 @@ class Workbench:
         self.playing = True
         self.last_tick = time.monotonic()
         self.play.configure(text="Stop" if self.audio else "Pause")
+        if self.timing:
+            self.timing_note.set(self.timing.label + " · playing")
 
     def stop(self):
         if self.audio and self.playing:
             winsound.PlaySound(None, 0)
         self.playing = False
         self.play.configure(text="Play")
+        if self.timing:
+            self.timing_note.set(self.timing.label)
 
     def tick(self):
         self.editor.tick()
@@ -934,6 +1203,7 @@ class Workbench:
                         self.seek(position)
                         if not playing:
                             self.stop()
+                            self.timing_note.set(self.timing.label + " · holding terminal pose")
                     else:
                         self.seek((self.position + elapsed) % self.scene.duration_ms)
                 elif now >= self.audio_end:
@@ -1018,12 +1288,17 @@ class Workbench:
         self.report_error(operation, value.with_traceback(traceback))
 
     def close(self):
-        self.editor.stop()
-        if self.editor.inspector and self.editor.inspector.winfo_exists():
-            self.editor.inspector.close()
+        for editor in tuple(self.documents.values()):
+            if not self.confirm_close_document(editor):
+                return
+        for editor in self.documents.values():
+            editor.stop()
+            if editor.inspector and editor.inspector.winfo_exists():
+                editor.inspector.close()
+            self.autosave_path(editor).unlink(missing_ok=True)
         self.stop()
         self.save_settings()
-        for callback in (self.poll_after, self.tick_after, self.refresh_after):
+        for callback in (self.poll_after, self.tick_after, self.refresh_after, self.autosave_after):
             if callback is not None:
                 self.root.after_cancel(callback)
         self.executor.shutdown(wait=False, cancel_futures=True)

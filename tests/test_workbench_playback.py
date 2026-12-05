@@ -1,6 +1,9 @@
 import unittest
+
+from PIL import Image
+from scummbucket.compiled_scene import CostumeSequence, Frame, Scene
 from scummbucket.workbench_assets import natural_key
-from scummbucket.workbench_playback import MODES, Playback
+from scummbucket.workbench_playback import MODES, Playback, costume_playback
 
 
 class WorkbenchPlaybackTests(unittest.TestCase):
@@ -16,3 +19,23 @@ class WorkbenchPlaybackTests(unittest.TestCase):
         self.assertEqual(sorted(keys, key=natural_key),
                          ["object:2:9", "object:2:11", "object:10:1", "room:7", "room:70"])
         self.assertLess(natural_key("Animation 2 · Facing 90"), natural_key("Animation 2 · Facing 180"))
+
+
+    def test_pose_and_one_shot_are_based_on_rendered_ticks(self):
+        class SyntheticCostume(CostumeSequence):
+            def sample(self, elapsed, palette, size, screen):
+                tick = min(2, int(elapsed // self.tick_ms))
+                colour = ("red","blue","blue")[tick] if self.facing else "red"
+                return Frame(Image.new("RGBA",(1,1),colour),(0,0),0)
+
+        for facing, expected in ((0,"Static pose"),(90,"One-shot")):
+            sequence=SyntheticCostume(None,(((1,2,2),2),),facing,100,255,bytes(768),False)
+            state=(0,sequence,(0,0),0,100,0,False,True,None,0)
+            scene=Scene(Image.new("RGBA",(1,1)),(0,0),(1,1),6000,(("actor",(0,),(state,)),))
+            result,timing=costume_playback(scene)
+            self.assertTrue(timing.label.startswith(expected))
+            if facing:
+                self.assertEqual(timing.duration,200)
+                again,playing=timing.advance(200,MODES[1])
+                self.assertTrue(playing)
+                self.assertEqual(result.frame_at(again).getpixel((0,0)),(255,0,0,255))

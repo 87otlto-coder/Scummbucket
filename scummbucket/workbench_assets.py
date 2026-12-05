@@ -60,7 +60,7 @@ def natural_key(text):
                  for part in re.split(r"(\d+)", str(text)))
 
 
-def media_options(record):
+def media_options(record, annotation=None):
     options = []
     for ref in record.get("media", []):
         role = ref["role"]
@@ -69,6 +69,9 @@ def media_options(record):
         if match and suffix == ".zip":
             animation, facing = match.groups()
             label = f"Animation {animation} · Facing {facing}°"
+            classified = (annotation or {}).get("animations", {}).get(animation)
+            if classified:
+                label += f" · {classified['name'] or classified['type']}"
         elif record["kind"] == "room" and suffix == ".zip" and role.startswith("scene_"):
             label = "Compiled room animation · " + role.removeprefix("scene_")
         elif suffix == ".png" and not role.endswith("thumbnail"):
@@ -167,7 +170,7 @@ def inspector_sections(asset_id, record, annotation):
 
     personal = []
     for key, label in (("name", "Name"), ("description", "Description"),
-                       ("classification", "Classification"), ("group", "Group"),
+                       ("classification", "Classification"), ("classification_status", "Status"), ("group", "Group"),
                        ("tags", "Tags"), ("collections", "Collections")):
         value = annotation.get(key)
         if value:

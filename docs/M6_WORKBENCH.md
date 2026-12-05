@@ -145,3 +145,29 @@ periods use a bounded preview. The tick speed in these packages is authored.
 Reconstructed room tracks take precedence when available; the Room layers
 control can include the original packaged cast, which is hidden by default.
 Link room ZIP adds a local, hash-pinned package without editing the catalogue.
+
+## Scene documents and review
+
+Use **Use in Create** on a room to open an independent scene tab. Existing
+scenes keep their verified library when you switch games in Explore.
+**Save** and **Save As** store editable `.scummscene` recipes. Register the
+matching library before reopening a project. Imported compiled tracks keep
+their package fingerprint and play as a base layer; artist-added layers,
+camera, duration and loop edits remain editable. The Workbench writes local
+recovery recipes every 15 seconds for unsaved scenes and lists them in
+**Recent / recover**.
+
+In Create, zoom at the pointer with the mouse wheel and pan with middle
+drag or Space+drag. Right-click a visible unlocked sprite to select it or
+open its layer actions. Right-click an empty point with an unlocked layer
+selected to create a waypoint at the playhead. Drag a layer to edit one
+waypoint and undo the gesture with Ctrl+Z. The editor's view stays separate
+from the authored camera. **Shortcuts** lists the full keyboard reference.
+
+In Explore, **Review classifications** opens a paged thumbnail sheet.
+Select a batch and assign a classification, tags, a character group or a
+collection. The reviewer distinguishes catalogue evidence, suggestions
+and personal labels. Preview a costume selection to label the same
+animation number across its packaged directions. The room library
+prefers a user-labelled Walking selection when placing a costume.
+Semantic overlays can be exported and imported independently of catalogues.

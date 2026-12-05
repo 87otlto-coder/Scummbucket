@@ -119,10 +119,7 @@ class LoopInspector(tk.Toplevel):
         excerpt = tuple(map(int, palette)) if any(palette) else None
         model = replace(editor.model, room_clip=None if clip == "Packaged timeline" else clip,
                         palette_excerpt=excerpt)
-        if model != editor.model:
-            editor.update_model(model)
-        editor.loop_region = region
-        editor.loop_enabled.set(True)
+        editor.update_model(model, loop=region, repeat=True)
         self.refresh()
         editor.draw_tracks()
 

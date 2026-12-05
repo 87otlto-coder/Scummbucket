@@ -2,18 +2,22 @@
 
 from dataclasses import replace
 import time
+from uuid import uuid4
 import tkinter as tk
-from tkinter import ttk
+from tkinter import simpledialog, ttk
 
 from PIL import Image, ImageTk
 
 from .compiled_scene import Scene, load_scene
-from .workbench_assets import DIRECTION, media_options
+from .workbench_assets import DIRECTION, media_options, natural_key
+from .workbench_canvas import CanvasView
+from .workbench_classify import thumbnail_frame
 from .workbench_composition import (
     Composition, Layer, Waypoint, circulation_route, read_image, seeded_route, still_sequence,
 )
 from .workbench_loop_ui import LoopInspector
 from .workbench_loops import LoopRegion
+from .workbench_project import History
 
 
 class SceneEditor(ttk.Frame):
@@ -23,6 +27,12 @@ class SceneEditor(ttk.Frame):
         self.model = self.scene = None
         self.catalogue_path = None
         self.source_library = None
+        self.document_id = str(uuid4())
+        self.project_path = None
+        self.history = History()
+        self.saved_state = None
+        self.background_ref = None
+        self.library_digest = None
         self.loop_region = None
         self.inspector = None
         self.records = {}
@@ -32,7 +42,16 @@ class SceneEditor(ttk.Frame):
         self.serial = 0
         self.drag_layer = None
         self.drag_asset = None
-        self.overlay = None
+        self.view = CanvasView()
+        self.pan_origin = None
+        self.space_down = False
+        self.thumbnail_images = {}
+        self.placeholder = tk.PhotoImage(width=24, height=24, master=self)
+        self.placeholder.put("#39373d", to=(3,3,21,21))
+        self.thumbnail_pending = set()
+        self.thumbnail_generation = 0
+        self.thumbnail_timer = None
+        self.drag_sprite = None
         self.photo = None
         self.build()
 
@@ -49,22 +68,32 @@ class SceneEditor(ttk.Frame):
         ttk.Entry(tools, width=8, textvariable=self.duration_value).pack(side="left")
         ttk.Button(tools, text="Apply duration", command=self.change_duration).pack(side="left", padx=4)
         self.loop_enabled = tk.BooleanVar(value=True)
-        ttk.Checkbutton(tools, text="Repeat", variable=self.loop_enabled, command=self.draw_tracks).pack(side="left", padx=4)
+        ttk.Checkbutton(tools, text="Repeat", variable=self.loop_enabled, command=self.change_repeat).pack(side="left", padx=4)
         ttk.Button(tools, text="Loop Inspector…", command=self.open_loop).pack(side="left", padx=4)
 
         panes = ttk.Panedwindow(self, orient="horizontal")
         panes.pack(fill="both", expand=True)
         sidebar = ttk.Frame(panes, width=236)
         stage = ttk.Frame(panes, width=630)
-        props = ttk.Frame(panes, width=294)
+        property_panel = ttk.Frame(panes, width=294)
         panes.add(sidebar, weight=1)
         panes.add(stage, weight=5)
-        panes.add(props, weight=1)
+        panes.add(property_panel, weight=1)
+        property_canvas = tk.Canvas(property_panel, bg="#191a1e", highlightthickness=0, width=245)
+        property_scroll = ttk.Scrollbar(property_panel, command=property_canvas.yview)
+        property_scroll.pack(side="right", fill="y")
+        property_canvas.configure(yscrollcommand=property_scroll.set)
+        property_canvas.pack(side="left", fill="both", expand=True)
+        props = ttk.Frame(property_canvas)
+        property_window = property_canvas.create_window(0, 0, window=props, anchor="nw")
+        props.bind("<Configure>", lambda _: property_canvas.configure(scrollregion=property_canvas.bbox("all")))
+        property_canvas.bind("<Configure>", lambda event: property_canvas.itemconfigure(property_window, width=event.width))
+        property_canvas.bind("<MouseWheel>", lambda event: property_canvas.yview_scroll(-event.delta // 120, "units"))
 
         ttk.Label(sidebar, text="Layers").pack(anchor="w")
         self.layers = ttk.Treeview(sidebar, show="tree", height=5, selectmode="browse")
         self.layers.pack(fill="both", expand=True)
-        self.layers.bind("<<TreeviewSelect>>", self.populate_layer)
+        self.layers.bind("<<TreeviewSelect>>", lambda event: (self.populate_layer(event), self.draw_selection()))
         layer_buttons = ttk.Frame(sidebar)
         layer_buttons.pack(fill="x", pady=4)
         for text, action in (("Remove", self.remove_layer), ("Up", lambda: self.move_layer(-1)),
@@ -76,11 +105,16 @@ class SceneEditor(ttk.Frame):
         ttk.Entry(sidebar, textvariable=self.search).pack(fill="x", pady=3)
         self.assets = ttk.Treeview(sidebar, show="tree", height=5, selectmode="browse")
         scroll = ttk.Scrollbar(sidebar, command=self.assets.yview)
-        self.assets.configure(yscrollcommand=scroll.set)
+        def scroll_assets(first, last):
+            scroll.set(first, last)
+            self.schedule_thumbnails()
+        self.assets.configure(yscrollcommand=scroll_assets)
         scroll.pack(side="right", fill="y")
         self.assets.pack(fill="both", expand=True)
         self.assets.bind("<ButtonPress-1>", self.start_asset_drag)
         self.assets.bind("<ButtonRelease-1>", self.drop_asset)
+        self.assets.bind("<B1-Motion>", self.preview_asset_drag)
+        self.assets.bind("<Map>", lambda _: self.schedule_thumbnails())
         self.assets.bind("<Double-1>", self.add_clicked_asset)
         self.assets.bind("<Return>", self.add_selected_asset)
 
@@ -91,6 +125,24 @@ class SceneEditor(ttk.Frame):
         self.canvas.bind("<ButtonPress-1>", self.start_layer_drag)
         self.canvas.bind("<ButtonRelease-1>", self.drop_layer)
         self.canvas.bind("<B1-Motion>", self.move_drag_outline)
+        self.canvas.bind("<Button-3>", self.layer_menu)
+        self.canvas.bind("<MouseWheel>", lambda e: self.change_zoom(1 if e.delta > 0 else -1, (e.x, e.y)))
+        self.canvas.bind("<ButtonPress-2>", self.start_pan)
+        self.canvas.bind("<B2-Motion>", self.pan)
+        self.canvas.bind("<ButtonRelease-2>", self.end_pan)
+        self.canvas.bind("<KeyPress-space>", lambda _: self.hold_space(True))
+        self.canvas.bind("<KeyRelease-space>", lambda _: self.hold_space(False))
+        self.canvas.bind("<FocusOut>", lambda _: self.hold_space(False))
+        self.canvas.bind("<Escape>", lambda _: self.cancel_gesture())
+        view_controls = ttk.Frame(stage)
+        view_controls.pack(fill="x", padx=8)
+        for label, action in (("−", lambda: self.change_zoom(-1)), ("+", lambda: self.change_zoom(1)),
+                              ("Fit", self.fit_view), ("100%", self.actual_view), ("Reset view", self.fit_view)):
+            ttk.Button(view_controls, text=label, command=action, width=10 if label == "Reset view" else 4).pack(side="left")
+        self.zoom_note = tk.StringVar()
+        ttk.Label(view_controls, textvariable=self.zoom_note, padding=(8, 0)).pack(side="left")
+        self.placement = tk.StringVar()
+        ttk.Label(view_controls, textvariable=self.placement).pack(side="right")
         self.clock = tk.StringVar()
         ttk.Label(stage, textvariable=self.clock, foreground="#b9b5af").pack(anchor="w", padx=8)
         self.scrubber_position = tk.DoubleVar()
@@ -108,7 +160,7 @@ class SceneEditor(ttk.Frame):
             ttk.Entry(settings, textvariable=value, width=12).grid(row=row, column=1, sticky="ew", padx=4)
         settings.columnconfigure(1, weight=1)
         for label, key in (("Visible", "visible"), ("Use room depth mask", "occlude"),
-                           ("Face travel direction", "auto_face")):
+                           ("Face travel direction", "auto_face"), ("Locked", "locked")):
             value = self.values[key] = tk.BooleanVar()
             ttk.Checkbutton(props, text=label, variable=value).pack(anchor="w")
         ttk.Button(props, text="Apply layer", command=self.apply_layer).pack(anchor="w", pady=4)
@@ -158,7 +210,10 @@ class SceneEditor(ttk.Frame):
                               ("Remove waypoint", self.remove_waypoint), ("Patrol return", self.patrol)):
             ttk.Button(buttons, text=label, command=action).pack(side="left", padx=(0, 4))
 
-    def start_room(self, asset, base, mask, source_library, catalogue_path):
+    def start_room(self, asset, base, mask, source_library, catalogue_path, background=None):
+        from .asset_media import digest_file
+        self.library_digest = digest_file(catalogue_path)
+        self.background_ref = background
         self.stop()
         if self.inspector and self.inspector.winfo_exists():
             self.inspector.close()
@@ -168,12 +223,16 @@ class SceneEditor(ttk.Frame):
         self.catalogue_path = catalogue_path
         self.records = dict(source_library.query(asset.game, asset.edition))
         self.sequences.clear()
+        self.thumbnail_images.clear()
+        self.thumbnail_pending.clear()
+        self.thumbnail_generation += 1
+        self.view = CanvasView()
         self.serial = 0
         self.position = 0
-        self.title_line.configure(text=f"{asset.key} · {base.background.width} × {base.background.height}")
+        self.title_line.configure(text=f"{asset.game} · {asset.key} · {base.background.width} × {base.background.height}")
         model = Composition(asset, base, base.duration_ms, mask,
                             camera_points={0: base.camera}, viewport_width=base.size[0])
-        self.update_model(model)
+        self.update_model(model, record=False)
         self.camera_x.set(str(base.camera[0]))
         self.search.set("")
         self.filter_assets()
@@ -184,7 +243,7 @@ class SceneEditor(ttk.Frame):
         search = self.search.get().casefold().split()
         if self.model is None:
             return
-        for asset, record in self.records.items():
+        for asset, record in sorted(self.records.items(), key=lambda pair: natural_key(pair[0].key)):
             if record["kind"] not in {"costume", "object"}:
                 continue
             name = self.app.preferences.annotation(asset).get("name") or record["semantics"].get("display_name") or asset.key
@@ -192,12 +251,63 @@ class SceneEditor(ttk.Frame):
                 continue
             options = self.layer_options(asset)
             if options:
-                self.palette[asset.key] = (asset, options[0][1])
-                self.assets.insert("", "end", iid=asset.key, text=f"{name} · {asset.key}" if name != asset.key else name)
+                animations = self.app.preferences.annotation(asset).get("animations", {})
+                walking = next((role for _,role in options if (match := DIRECTION.fullmatch(role))
+                                and animations.get(match[1], {}).get("type") == "Walking"), None)
+                self.palette[asset.key] = (asset, walking or options[0][1])
+                self.assets.insert("", "end", iid=asset.key,
+                                   image=self.thumbnail_images.get(asset.key, self.placeholder),
+                                   text=f"{name} · {asset.key}" if name != asset.key else name)
+        self.schedule_thumbnails()
+
+    def schedule_thumbnails(self):
+        if self.thumbnail_timer is None:
+            self.thumbnail_timer = self.after(65, self.load_thumbnails)
+
+    def load_thumbnails(self):
+        self.thumbnail_timer = None
+        if not self.model or not self.assets.winfo_ismapped():
+            return
+        generation = self.thumbnail_generation
+        library = self.source_library
+        visible = dict.fromkeys(self.assets.identify_row(y)
+                                for y in range(1, self.assets.winfo_height(), 14))
+        keys = [key for key in visible if key in self.palette
+                and key not in self.thumbnail_images and key not in self.thumbnail_pending][:12]
+        if not keys:
+            return
+        self.thumbnail_pending.update(keys)
+        items = [(key, *self.palette[key]) for key in keys]
+
+        def prepare():
+            results = {}
+            for key, asset, role in items:
+                try:
+                    results[key] = thumbnail_frame(library, asset, role, 26,
+                                                    self.app.preferences.path.parent / "thumbnails")
+                except (OSError, ValueError) as exc:
+                    results[key] = exc
+            return results
+
+        def complete(results):
+            for key, image in results.items():
+                if isinstance(image, Exception):
+                    self.thumbnail_images[key] = self.placeholder
+                    self.app.report_error(f"Thumbnail {key}", image)
+                    continue
+                photo = self.thumbnail_images[key] = (
+                    ImageTk.PhotoImage(image, master=self) if image is not None else self.placeholder)
+                if self.assets.exists(key):
+                    self.assets.item(key, image=photo)
+            self.thumbnail_pending.difference_update(keys)
+            self.schedule_thumbnails()
+
+        self.app.submit("Generate visible room-library thumbnails", prepare, complete,
+                        lambda: self.winfo_exists() and self.thumbnail_generation == generation)
 
     def layer_options(self, asset):
         kind = self.records[asset]["kind"]
-        return [(label, role) for label, role, suffix in media_options(self.records[asset])
+        return [(label, role) for label, role, suffix in media_options(self.records[asset], self.app.preferences.annotation(asset))
                 if (kind == "costume" and DIRECTION.fullmatch(role)) or
                 (kind == "object" and suffix == ".png" and role.startswith("im") and "_zp" not in role)]
 
@@ -236,9 +346,11 @@ class SceneEditor(ttk.Frame):
 
     def start_asset_drag(self, event):
         self.drag_asset = self.assets.identify_row(event.y)
+        self.drag_sprite = None
 
     def drop_asset(self, event):
         asset, self.drag_asset = self.drag_asset, None
+        self.clear_drag()
         if asset in self.palette:
             point = self.room_point(event.x_root - self.canvas.winfo_rootx(),
                                     event.y_root - self.canvas.winfo_rooty())
@@ -263,8 +375,21 @@ class SceneEditor(ttk.Frame):
         selection = self.layers.selection()
         return selection[0] if selection and selection[0] in self.model.layers else None
 
-    def update_model(self, model, select=None):
+    def document_state(self):
+        return self.model, self.loop_region, self.loop_enabled.get()
+
+    def dirty(self):
+        return self.model is not None and self.document_state() != self.saved_state
+
+    def change_repeat(self):
+        if self.model:
+            self.history.record((self.model, self.loop_region, not self.loop_enabled.get()))
+            self.app.update_document_title(self)
+        self.draw_tracks()
+
+    def update_model(self, model, select=None, *, loop=None, repeat=None, record=True):
         compiled = model.compile(self.sequence_for, self.has_role)
+        previous = self.document_state()
         self.stop()
         key = select or self.selected()
         changed_room = self.model is None or model.asset != self.model.asset
@@ -273,7 +398,15 @@ class SceneEditor(ttk.Frame):
         elif self.loop_region.end > compiled.duration_ms:
             end = compiled.duration_ms
             self.loop_region = LoopRegion(min(self.loop_region.start, end - 1), end)
+        if loop is not None:
+            loop.validate(compiled.duration_ms)
+            self.loop_region = loop
+        if repeat is not None:
+            self.loop_enabled.set(repeat)
         self.model, self.scene = model, compiled
+        if record and previous[0] is not None and previous != self.document_state():
+            self.history.record(previous)
+        self.app.update_document_title(self)
         self.position = min(self.position, compiled.duration_ms - 1)
         self.duration_value.set(str(model.duration))
         self.camera_width.set(str(compiled.size[0]))
@@ -289,6 +422,11 @@ class SceneEditor(ttk.Frame):
             self.layers.see(key)
         self.populate_layer()
         self.seek(self.position)
+
+    def restore_history(self, direction):
+        state = getattr(self.history, direction)(self.document_state())
+        if state:
+            self.update_model(state[0], loop=state[1], repeat=state[2], record=False)
 
     def populate_layer(self, event=None):
         key = self.selected()
@@ -541,51 +679,253 @@ class SceneEditor(ttk.Frame):
         for i, mode in enumerate(("Close path", "Seeded wander", "Off-screen circulation")):
             ttk.Button(panel, text=mode, command=lambda mode=mode: apply(mode)).grid(row=4, column=i, padx=4, pady=(8, 0))
 
-    def room_point(self, x, y):
-        if not self.scene:
-            return None
-        origin_x, origin_y, width, height = self.preview_rect
-        if not (origin_x <= x < origin_x + width and origin_y <= y < origin_y + height):
-            return None
+    def view_size(self):
+        return self.canvas.winfo_width(), self.canvas.winfo_height()
+
+    def room_point(self, x, y, *, clip=True):
+        if self.scene:
+            return self.view.point((x, y), self.view_size(), self.scene.size,
+                                   self.scene.camera_at(self.position), clip=clip)
+        return None
+
+    def fit_view(self):
+        self.view = CanvasView()
+        self.render()
+
+    def actual_view(self):
+        self.view = CanvasView(1)
+        self.render()
+
+    def change_zoom(self, direction, xy=None):
+        if self.scene:
+            size = self.view_size()
+            xy = xy or (size[0] / 2, size[1] / 2)
+            _, _, width, _ = self.view.rect(size, self.scene.size)
+            current = width / self.scene.size[0]
+            levels = (.25, .5, 1, 2, 3, 4, 6, 8)
+            target = next((z for z in (levels if direction > 0 else reversed(levels))
+                           if (z-current)*direction > .01), current)
+            self.view.zoom_at(target, xy, size, self.scene.size)
+            self.render()
+        return "break"
+
+    def hold_space(self, value):
+        self.space_down = value
+        return "break"
+
+    def start_pan(self, event):
+        self.canvas.focus_set()
+        self.pan_origin = (event.x, event.y, self.view.pan)
+        return "break"
+
+    def pan(self, event):
+        if self.pan_origin:
+            x, y, (px, py) = self.pan_origin
+            self.view.pan = (px + event.x-x, py + event.y-y)
+            self.render()
+        return "break"
+
+    def end_pan(self, event=None):
+        self.pan_origin = None
+        return "break"
+
+    def hit_layers(self, x, y):
+        point = self.room_point(x, y)
+        if point is None:
+            return []
         camera_x, camera_y = self.scene.camera_at(self.position)
-        return (camera_x + (x - origin_x) * self.scene.size[0] // width,
-                camera_y + (y - origin_y) * self.scene.size[1] // height)
+        x, y = point[0] - camera_x, point[1] - camera_y
+        return [(key, sprite, (sx, sy)) for key, sprite, (sx, sy), _ in
+                reversed(list(self.scene.drawables_at(self.position)))
+                if key in self.model.layers and not self.model.layers[key].locked
+                and 0 <= x-sx < sprite.width and 0 <= y-sy < sprite.height and sprite.getpixel((x-sx,y-sy))[3]]
+
+    def select_layer(self, key):
+        self.layers.selection_set(key)
+        self.layers.see(key)
+        self.populate_layer()
+        self.draw_selection()
+
+    def layer_menu(self, event):
+        self.canvas.focus_set()
+        self.stop()
+        hits = self.hit_layers(event.x, event.y)
+        if not hits:
+            key = self.selected()
+            position = self.room_point(event.x, event.y)
+            if key and position and not self.model.layers[key].locked:
+                menu = tk.Menu(self.canvas, tearoff=False)
+                def waypoint():
+                    anchor = self.scene.motion[key].at(self.position)
+                    self.move_at_playhead(key, position[0]-anchor[0], position[1]-anchor[1])
+                menu.add_command(label="Set waypoint here at playhead", command=waypoint)
+                try:
+                    menu.tk_popup(event.x_root, event.y_root)
+                finally:
+                    menu.grab_release()
+            return
+        key = hits[0][0]
+        self.select_layer(key)
+        menu = tk.Menu(self.canvas, tearoff=False)
+        if len(hits) > 1:
+            under = tk.Menu(menu, tearoff=False)
+            for other, _, _ in hits:
+                under.add_command(label=self.model.layers[other].name, command=lambda k=other: self.select_layer(k))
+            menu.add_cascade(label="Select layer", menu=under)
+        for label, action in (("Rename…", self.rename_layer), ("Duplicate", self.duplicate_layer),
+                              ("Hide", lambda: self.toggle_layer_property("visible")),
+                              ("Lock", lambda: self.toggle_layer_property("locked")),
+                              ("Bring forward", lambda: self.move_layer(1)),
+                              ("Send backward", lambda: self.move_layer(-1)), ("Remove", self.remove_layer)):
+            menu.add_command(label=label, command=action)
+        try:
+            menu.tk_popup(event.x_root, event.y_root)
+        finally:
+            menu.grab_release()
+
+    def rename_layer(self):
+        key = self.selected()
+        if key:
+            layer = self.model.layers[key]
+            name = simpledialog.askstring("Rename layer", "Layer name", initialvalue=layer.name, parent=self)
+            if name and name.strip():
+                self.replace_layer(key, replace(layer, name=name.strip()))
+
+    def duplicate_layer(self):
+        key = self.selected()
+        if key:
+            layer = self.model.layers[key]
+            self.serial += 1
+            copy = f"layer-{self.serial}"
+            other = replace(layer, name=f"{layer.name} copy", locked=False, points=list(layer.points))
+            self.update_model(replace(self.model, layers=dict(self.model.layers, **{copy: other})), copy)
+
+    def toggle_layer_property(self, name):
+        key = self.selected()
+        if key:
+            layer = self.model.layers[key]
+            self.replace_layer(key, replace(layer, **{name: not getattr(layer, name)}))
 
     def start_layer_drag(self, event):
-        if not self.scene or not self.room_point(event.x, event.y):
-            return
+        self.canvas.focus_set()
+        if self.space_down:
+            return self.start_pan(event)
         self.stop()
-        ox, oy, width, height = self.preview_rect
-        x = (event.x - ox) * self.scene.size[0] // width
-        y = (event.y - oy) * self.scene.size[1] // height
-        for key, sprite, (sx, sy), _ in reversed(list(self.scene.drawables_at(self.position))):
-            if key not in self.model.layers or not (0 <= x-sx < sprite.width and 0 <= y-sy < sprite.height):
-                continue
-            if sprite.getpixel((x-sx, y-sy))[3]:
-                self.layers.selection_set(key)
-                self.populate_layer()
-                self.drag_layer = (key, self.room_point(event.x, event.y), event.x, event.y)
-                break
+        hits = self.hit_layers(event.x, event.y)
+        if hits:
+            key, sprite, position = hits[0]
+            self.select_layer(key)
+            self.drag_layer = (key, self.room_point(event.x, event.y), event.x, event.y)
+            anchor = self.scene.motion[key].at(self.position)
+            camera = self.scene.camera_at(self.position)
+            self.drag_sprite = sprite, tuple(p+c-a for p,c,a in zip(position,camera,anchor))
+        return None
+
+    def preview_asset_drag(self, event):
+        if self.drag_asset not in self.palette:
+            return
+        point = self.room_point(event.x_root - self.canvas.winfo_rootx(), event.y_root - self.canvas.winfo_rooty())
+        if point:
+            if self.drag_sprite is None:
+                photo = self.thumbnail_images.get(self.drag_asset)
+                if photo:
+                    self.drag_sprite = (photo, (0, 0))
+            self.draw_drag(point)
+        else:
+            self.clear_drag()
 
     def move_drag_outline(self, event):
+        if self.pan_origin:
+            return self.pan(event)
         if self.drag_layer:
-            self.canvas.delete("drag-guide")
-            self.canvas.create_oval(event.x-5, event.y-5, event.x+5, event.y+5,
-                                    outline="#e8b178", width=2, tags="drag-guide")
+            point = self.room_point(event.x, event.y, clip=False)
+            key, start, _, _ = self.drag_layer
+            anchor = self.scene.motion[key].at(self.position)
+            self.draw_drag(tuple(a+b-c for a,b,c in zip(anchor,point,start)))
+        return None
+
+    def draw_drag(self, point):
+        self.canvas.delete("drag-guide")
+        camera = self.scene.camera_at(self.position)
+        x, y = self.view.screen(point, self.view_size(), self.scene.size, camera)
+        self.placement.set(f"X {point[0]} · Y {point[1]}")
+        if self.drag_sprite:
+            sprite, offset = self.drag_sprite
+            dx, dy = self.view.screen((point[0]+offset[0], point[1]+offset[1]), self.view_size(), self.scene.size, camera)
+            if isinstance(sprite, Image.Image):
+                scale = self.preview_rect[2] / self.scene.size[0]
+                size = tuple(max(1, round(n*scale)) for n in sprite.size)
+                preview = sprite.resize(size, Image.Resampling.NEAREST)
+                preview.putalpha(preview.getchannel("A").point(lambda a: a*3//5))
+                self.drag_photo = ImageTk.PhotoImage(preview, master=self)
+            else:
+                self.drag_photo = sprite
+            self.canvas.create_image(dx, dy, image=self.drag_photo, anchor="nw", tags="drag-guide")
+            self.canvas.create_rectangle(dx,dy,dx+self.drag_photo.width(),dy+self.drag_photo.height(),
+                                         outline="#e8b178", dash=(3,2), tags="drag-guide")
+        self.canvas.create_line(x-5,y,x+5,y,fill="#e8b178",tags="drag-guide")
+        self.canvas.create_line(x,y-5,x,y+5,fill="#e8b178",tags="drag-guide")
+
+    def clear_drag(self):
+        self.canvas.delete("drag-guide")
+        self.placement.set("")
+
+    def cancel_gesture(self):
+        if self.pan_origin:
+            self.view.pan = self.pan_origin[2]
+            self.pan_origin = None
+            self.render()
+        self.drag_layer = self.drag_asset = self.drag_sprite = None
+        self.clear_drag()
+        return "break"
+
+    def move_at_playhead(self, key, dx, dy):
+        layer = self.model.layers[key]
+        if layer.locked:
+            return
+        current = self.scene.motion[key].at(self.position)
+        active = next(p for p in reversed(layer.points) if p.time <= self.position)
+        self.put_waypoint(key, Waypoint(self.position, (current[0]+dx,current[1]+dy), active.role,
+                                       jump=active.time == self.position and active.jump))
 
     def drop_layer(self, event):
+        if self.pan_origin:
+            return self.end_pan()
         drag, self.drag_layer = self.drag_layer, None
-        self.canvas.delete("drag-guide")
-        if not drag or abs(drag[2]-event.x) + abs(drag[3]-event.y) < 3:
+        self.clear_drag()
+        if drag and abs(drag[2]-event.x) + abs(drag[3]-event.y) >= 3:
+            point = self.room_point(event.x, event.y, clip=False)
+            self.move_at_playhead(drag[0], point[0]-drag[1][0], point[1]-drag[1][1])
+        return None
+
+    def draw_selection(self):
+        self.canvas.delete("selection")
+        key = self.selected()
+        if not self.scene or not key:
             return
-        point = self.room_point(event.x, event.y)
-        if point:
-            key, start, _, _ = drag
-            current = self.scene.motion[key].at(self.position)
-            layer = self.model.layers[key]
-            active = next(p for p in reversed(layer.points) if p.time <= self.position)
-            self.put_waypoint(key, Waypoint(self.position, tuple(a+b-c for a,b,c in zip(current, point, start)),
-                                           active.role, jump=active.time == self.position and active.jump))
+        camera = self.scene.camera_at(self.position)
+        def screen(point):
+            return self.view.screen(point, self.view_size(), self.scene.size, camera)
+        points = self.model.layers[key].points
+        for start,end in zip(points,points[1:]):
+            if start.position == end.position:
+                x, y = screen(start.position)
+                self.canvas.create_oval(x-6,y-6,x+6,y+6,outline="#cca27c",tags="selection")
+            else:
+                self.canvas.create_line(*screen(start.position),*screen(end.position),fill="#cca27c",
+                                        dash=(3,2) if end.jump else (),tags="selection")
+        for point in points:
+            x,y = screen(point.position)
+            self.canvas.create_oval(x-2,y-2,x+2,y+2,fill="#e8b178",outline="",tags="selection")
+        for name,sprite,(x,y),_ in self.scene.drawables_at(self.position):
+            if name == key:
+                x += camera[0]; y += camera[1]
+                self.canvas.create_rectangle(*screen((x,y)),*screen((x+sprite.width,y+sprite.height)),
+                                             outline="#e8b178",tags="selection")
+                break
+        x,y=screen(self.scene.motion[key].at(self.position))
+        self.canvas.create_line(x-5,y,x+5,y,fill="#ffd2a3",tags="selection")
+        self.canvas.create_line(x,y-5,x,y+5,fill="#ffd2a3",tags="selection")
 
     def seek(self, value):
         if self.scene:
@@ -596,22 +936,26 @@ class SceneEditor(ttk.Frame):
     def render(self):
         if not self.scene:
             return
-        frame = self.scene.frame_at(self.position)
-        self.preview_frame = frame
-        width, height = self.canvas.winfo_width(), self.canvas.winfo_height()
-        ratio = min(width / frame.width, height / frame.height)
-        size = max(1, int(frame.width * ratio)), max(1, int(frame.height * ratio))
-        ox, oy = (width - size[0]) // 2, (height - size[1]) // 2
+        changed = (getattr(self, "_display_scene", None) is not self.scene
+                   or getattr(self, "_display_time", None) != self.position)
+        if changed:
+            self.preview_frame = self.scene.frame_at(self.position)
+            self._display_scene, self._display_time = self.scene, self.position
+        frame = self.preview_frame
+        ox, oy, width, height = self.view.rect(self.view_size(), frame.size)
+        size = width, height
         self.preview_rect = (ox, oy, *size)
-        image = frame.resize(size, Image.Resampling.NEAREST)
+        self.zoom_note.set(f"{width / frame.width:.0%}" + (" · Fit" if self.view.zoom is None else ""))
         if self.photo and (self.photo.width(), self.photo.height()) == size:
-            self.photo.paste(image)
+            if changed:
+                self.photo.paste(frame.resize(size, Image.Resampling.NEAREST))
         else:
-            self.photo = ImageTk.PhotoImage(image, master=self)
+            self.photo = ImageTk.PhotoImage(frame.resize(size, Image.Resampling.NEAREST), master=self)
             self.canvas.itemconfigure(self.canvas_image, image=self.photo)
         self.canvas.coords(self.canvas_image, ox, oy)
         self.clock.set(f"{self.position / 1000:.2f} / {self.scene.duration_ms / 1000:.2f} s")
         self.draw_tracks()
+        self.draw_selection()
 
     def toggle_play(self):
         if self.playing:

@@ -291,22 +291,28 @@ class AssetIntelligenceTests(unittest.TestCase):
                 self.assertEqual(group_claim["status"], row["character_group"]["verification"])
 
 
-    def test_real_mi1_pilot_evidence_register_validates_without_promoting_claims(self):
+    def test_real_mi1_pilot_evidence_register_validates_claims_and_preserves_legacy_statuses(self):
         root = Path(__file__).parents[1]
         pilot_path = root / "docs" / "research" / "MI1_C1_PILOT_EVIDENCE.json"
         pilot_source = json.loads(pilot_path.read_text(encoding="utf-8"))
         pilot = parse_intelligence_overlay(pilot_source)
         self.assertEqual(len(pilot["assets"]), 18)
-        self.assertEqual(len(pilot["evidence"]), 28)
+        self.assertEqual(len(pilot["evidence"]), 33)
         self.assertIn(
             "source_code_reference",
             {row["type"] for row in pilot["evidence"].values()},
         )
         self.assertEqual(
             {row["predicate"] for row in pilot["relationships"]},
-            {"stored_in", "image_of", "code_for"},
+            {"stored_in", "image_of", "code_for", "component_of"},
         )
-        self.assertNotIn("component_of", {row["predicate"] for row in pilot["relationships"]})
+        component_edge = next(
+            row for row in pilot["relationships"] if row["predicate"] == "component_of"
+        )
+        self.assertEqual(
+            (component_edge["from"][2], component_edge["to"][2], component_edge["status"]),
+            ("object:39:539", "room:39", "verified"),
+        )
 
         def claim(asset_key, facet):
             row = pilot["assets"][("monkey", "dos-vga-floppy", asset_key)]
@@ -332,19 +338,35 @@ class AssetIntelligenceTests(unittest.TestCase):
         self.assertEqual(
             (claim("object:39:539", "role")["value"],
              claim("object:39:539", "role")["status"]),
-            ("interactive_scenery", "inferred"),
+            ("interactive_scenery", "verified"),
         )
         self.assertEqual(
             (claim("object:39:539", "behavior")["value"],
              claim("object:39:539", "behavior")["status"]),
-            ("conditional_visibility", "inferred"),
+            ("conditional_visibility", "verified"),
         )
         object_claims = pilot["assets"][("monkey", "dos-vga-floppy", "object:39:539")]["claims"]
         self.assertEqual(
             next(c["status"] for c in object_claims
                  if c["facet"] == "behavior" and c["value"] == "interaction_triggered"),
-            "inferred",
+            "verified",
         )
+        self.assertEqual(
+            (claim("object:39:539", "role")["value"],
+             claim("object:39:539", "role")["status"]),
+            ("room_variant_component", "verified"),
+        )
+        self.assertEqual(
+            (claim("object:39:539", "behavior")["value"],
+             claim("object:39:539", "behavior")["status"]),
+            ("randomized", "verified"),
+        )
+        script210 = pilot["evidence"]["ev-object539-script210"]
+        self.assertIn("unreachable", script210["observation"])
+        script213 = pilot["evidence"]["ev-object539-script213"]
+        self.assertIn("below 320", script213["observation"])
+        layout_scripts = pilot["evidence"]["ev-room39-layout-scripts"]
+        self.assertIn("drawObject(539,11,13)", layout_scripts["observation"])
         opcodes = pilot["evidence"]["ev-object539-entrypoint-opcodes"]["source"]["entrypoint_opcodes"]
         self.assertEqual(
             [(row["verb_id"], row["opcode_hex"], row["mnemonic"]) for row in opcodes],

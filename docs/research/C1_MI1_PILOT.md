@@ -176,10 +176,10 @@ I also decoded the first opcode byte at each resolved entrypoint using ScummVM's
 |---|---:|---|---|
 | 9 | 58 | `0x0A` | `o5_startScript` |
 | 10 | 65 | `0x00` | `o5_stopObjectCode` |
-| 90 | 52 | `0x1A` | `o5_move` |
+| 90 | 52 | `0x1A` | `o5_move` (a variable assignment, not actor movement) |
 | `0xFF` fallback | 66 | `0xD8` | `o5_printEgo` |
 
-The fallback `printEgo` opcode is followed by the embedded response text beginning at source offset 451,097. This is a one-opcode static decode only. No operands, subsequent instructions, branch structure or runtime execution are claimed.
+The fallback `printEgo` opcode is followed by the embedded response text beginning at source offset 451,097. The `o5_move` handler is a variable assignment, not a character movement command. This is a one-opcode static decode only. No operands, subsequent instructions, branch structure or runtime execution are claimed.
 
 A raw scan for little-endian object ID `1B 02` found three unaligned candidates in Room 39 local scripts: script 200 at body offsets 302 and 1,264, and script 201 at body offset 347. These are investigation leads only. No instruction boundary, operand meaning, branch reachability or runtime execution is asserted.
 

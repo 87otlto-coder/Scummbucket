@@ -999,12 +999,28 @@
           },
           {
             "path": "engines/scumm/scumm_v4.h",
-            "lines": "20-27"
+            "lines": "30-32"
+          },
+          {
+            "path": "engines/scumm/script_v5.cpp",
+            "lines": "40-74"
+          },
+          {
+            "path": "engines/scumm/script_v5.cpp",
+            "lines": "311-313"
+          },
+          {
+            "path": "engines/scumm/script_v5.cpp",
+            "lines": "1932-1935"
+          },
+          {
+            "path": "engines/scumm/script_v5.cpp",
+            "lines": "2078-2083"
           }
         ]
       },
       "method": "Pinned ScummVM v4 source inspection",
-      "observation": "For GF_SMALL_HEADER, ScummVM maps the OBCD tag to the two-byte OC tag. getVerbEntrypoint starts at object-code offset 19, reads three-byte verb/offset records, recognizes 0xFF as the fallback, and runObjectScript schedules the resolved code offset. This identifies the OC table as object-verb entrypoints; it does not establish the decoded instructions or whether a particular entry runs in Room 39.",
+      "observation": "For GF_SMALL_HEADER, ScummVM maps the OBCD tag to the two-byte OC tag. getVerbEntrypoint starts at object-code offset 19, reads three-byte verb/offset records, recognizes 0xFF as the fallback, and runObjectScript schedules the resolved code offset. This identifies the OC table as object-verb entrypoints; it does not establish the decoded instructions or whether a particular entry runs in Room 39. ScummEngine_v4 inherits ScummEngine_v5; the inherited opcode table maps the entrypoint first bytes to startScript, stopObjectCode, move and printEgo. The o5_move implementation is a variable assignment, not actor movement.",
       "scope": {
         "game": "monkey",
         "edition": "dos-vga-floppy",
@@ -1086,7 +1102,8 @@
             "source_offset": 451081,
             "opcode": 26,
             "opcode_hex": "0x1A",
-            "mnemonic": "o5_move"
+            "mnemonic": "o5_move",
+            "operation": "variable assignment (result variable receives a direct/variable word)"
           },
           {
             "verb_id": 255,
@@ -1101,7 +1118,7 @@
         "fallback_text_offset": 451097
       },
       "method": "Decode the first byte at each verb-table-resolved entrypoint and map it through the pinned ScummVM v4-inherited v5 opcode table; no operands or full handler bodies decoded",
-      "observation": "The four entrypoint first bytes map to startScript (0x0A), stopObjectCode (0x00), move (0x1A) and printEgo (0xD8) respectively. The fallback printEgo entry is followed by the embedded response string beginning at source offset 451097. This is a one-opcode static decode only; operands, subsequent instructions, branch structure and runtime execution remain unverified.",
+      "observation": "The four entrypoint first bytes map to startScript (0x0A), stopObjectCode (0x00), move (0x1A) and printEgo (0xD8) respectively. The inherited o5_move handler is a variable assignment (getResultPos followed by setResult), not an actor movement command. The fallback printEgo entry is followed by the embedded response string beginning at source offset 451097. This is a one-opcode static decode only; operands, subsequent instructions, branch structure and runtime execution remain unverified.",
       "scope": {
         "game": "monkey",
         "edition": "dos-vga-floppy",

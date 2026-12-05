@@ -356,6 +356,7 @@ class AssetIntelligenceTests(unittest.TestCase):
             [(row["verb_id"], row["entrypoint_offset"]) for row in verb_table["verb_entries"]],
             [(9, 58), (10, 65), (90, 52), (255, 66)],
         )
+        self.assertEqual(opcodes[2]["operation"], "variable assignment (result variable receives a direct/variable word)")
         script_candidates = pilot["evidence"]["ev-room39-script-byte-candidates"]["source"]["candidates"]
         self.assertEqual(
             [(row["script_id"], row["body_offset"]) for row in script_candidates],

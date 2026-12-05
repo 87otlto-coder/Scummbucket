@@ -1,0 +1,594 @@
+{
+  "schema": "scummbucket-c2-review-candidates/1",
+  "game": "monkey",
+  "edition": "dos-vga-floppy",
+  "archive_sha256": "8eccc094ed123c0015185bde6e2ba8b3e2d5f76ce711f1b18313c0fb0ab319b7",
+  "review_pack_sha256": "45e8a5adfc8291b8e1051af422bcd53130435d32732e71bdb91859c167c9ee7b",
+  "palette_room": 7,
+  "group": {
+    "id": "guybrush",
+    "name": "Guybrush Threepwood",
+    "verified_anchor": "costume:1"
+  },
+  "method": "All 46 pages for this batch visually inspected as half-size page montages; samples are not every animation frame. Example locators validated against private review-index.json.",
+  "counts": {
+    "costumes": 24,
+    "playable": 420,
+    "empty": 467,
+    "no_drawable": 68,
+    "sampled_poses": 1216,
+    "pages": 46
+  },
+  "candidates": [
+    {
+      "key": "costume:1",
+      "storage_room": 38,
+      "storage_room_is_not_runtime_usage": true,
+      "candidate_group": "guybrush",
+      "membership_status": "verified_existing",
+      "evidence_kind": "sampled_visual_review",
+      "coverage": {
+        "playable": 45,
+        "empty": 7,
+        "no_drawable": 0,
+        "sampled_poses": 104,
+        "reviewed_pages": 4
+      },
+      "example": {
+        "animation": 1,
+        "facing": 180,
+        "page": "costumes/C001-01.png",
+        "tile": 3
+      },
+      "observation": "Standard Guybrush; existing verified identity",
+      "limitations": "Sampled cold-start poses; not a verified label for every selection or a runtime actor assignment."
+    },
+    {
+      "key": "costume:35",
+      "storage_room": 48,
+      "storage_room_is_not_runtime_usage": true,
+      "candidate_group": "guybrush",
+      "membership_status": "suggested",
+      "evidence_kind": "sampled_visual_review",
+      "coverage": {
+        "playable": 36,
+        "empty": 4,
+        "no_drawable": 0,
+        "sampled_poses": 108,
+        "reviewed_pages": 3
+      },
+      "example": {
+        "animation": 8,
+        "facing": 270,
+        "page": "costumes/C035-03.png",
+        "tile": 5
+      },
+      "observation": "Raised arms and leg movements; some leg-only selections",
+      "limitations": "Sampled cold-start poses; not a verified label for every selection or a runtime actor assignment."
+    },
+    {
+      "key": "costume:36",
+      "storage_room": 48,
+      "storage_room_is_not_runtime_usage": true,
+      "candidate_group": "guybrush",
+      "membership_status": "suggested",
+      "evidence_kind": "sampled_visual_review",
+      "coverage": {
+        "playable": 16,
+        "empty": 24,
+        "no_drawable": 0,
+        "sampled_poses": 64,
+        "reviewed_pages": 2
+      },
+      "example": {
+        "animation": 1,
+        "facing": 180,
+        "page": "costumes/C036-01.png",
+        "tile": 3
+      },
+      "observation": "Leg-only and small raised-arm poses",
+      "limitations": "Sampled cold-start poses; not a verified label for every selection or a runtime actor assignment."
+    },
+    {
+      "key": "costume:38",
+      "storage_room": 42,
+      "storage_room_is_not_runtime_usage": true,
+      "candidate_group": "guybrush",
+      "membership_status": "suggested",
+      "evidence_kind": "sampled_visual_review",
+      "coverage": {
+        "playable": 27,
+        "empty": 13,
+        "no_drawable": 0,
+        "sampled_poses": 104,
+        "reviewed_pages": 3
+      },
+      "example": {
+        "animation": 1,
+        "facing": 180,
+        "page": "costumes/C038-01.png",
+        "tile": 3
+      },
+      "observation": "Guybrush-like body with bubbles; some effect-only selections",
+      "limitations": "Sampled cold-start poses; not a verified label for every selection or a runtime actor assignment."
+    },
+    {
+      "key": "costume:43",
+      "storage_room": 64,
+      "storage_room_is_not_runtime_usage": true,
+      "candidate_group": "guybrush",
+      "membership_status": "suggested",
+      "evidence_kind": "sampled_visual_review",
+      "coverage": {
+        "playable": 9,
+        "empty": 30,
+        "no_drawable": 0,
+        "sampled_poses": 24,
+        "reviewed_pages": 1
+      },
+      "example": {
+        "animation": 2,
+        "facing": 180,
+        "page": "costumes/C043-01.png",
+        "tile": 5
+      },
+      "observation": "Bending and manipulating object near feet",
+      "limitations": "Sampled cold-start poses; not a verified label for every selection or a runtime actor assignment."
+    },
+    {
+      "key": "costume:44",
+      "storage_room": 88,
+      "storage_room_is_not_runtime_usage": true,
+      "candidate_group": "guybrush",
+      "membership_status": "suggested",
+      "evidence_kind": "sampled_visual_review",
+      "coverage": {
+        "playable": 56,
+        "empty": 27,
+        "no_drawable": 0,
+        "sampled_poses": 193,
+        "reviewed_pages": 5
+      },
+      "example": {
+        "animation": 12,
+        "facing": 270,
+        "page": "costumes/C044-03.png",
+        "tile": 8
+      },
+      "observation": "Sword-fighting; head, legs and sword-arm components",
+      "limitations": "Sampled cold-start poses; not a verified label for every selection or a runtime actor assignment."
+    },
+    {
+      "key": "costume:46",
+      "storage_room": 36,
+      "storage_room_is_not_runtime_usage": true,
+      "candidate_group": "guybrush",
+      "membership_status": "suggested",
+      "evidence_kind": "sampled_visual_review",
+      "coverage": {
+        "playable": 12,
+        "empty": 20,
+        "no_drawable": 0,
+        "sampled_poses": 27,
+        "reviewed_pages": 1
+      },
+      "example": {
+        "animation": 7,
+        "facing": 270,
+        "page": "costumes/C046-01.png",
+        "tile": 9
+      },
+      "observation": "Small held object and object-only selections",
+      "limitations": "Sampled cold-start poses; not a verified label for every selection or a runtime actor assignment."
+    },
+    {
+      "key": "costume:47",
+      "storage_room": 31,
+      "storage_room_is_not_runtime_usage": true,
+      "candidate_group": "guybrush",
+      "membership_status": "suggested",
+      "evidence_kind": "sampled_visual_review",
+      "coverage": {
+        "playable": 16,
+        "empty": 16,
+        "no_drawable": 0,
+        "sampled_poses": 48,
+        "reviewed_pages": 2
+      },
+      "example": {
+        "animation": 7,
+        "facing": 270,
+        "page": "costumes/C047-02.png",
+        "tile": 1
+      },
+      "observation": "Handling a vessel and green particle-like effect",
+      "limitations": "Sampled cold-start poses; not a verified label for every selection or a runtime actor assignment."
+    },
+    {
+      "key": "costume:60",
+      "storage_room": 83,
+      "storage_room_is_not_runtime_usage": true,
+      "candidate_group": "guybrush",
+      "membership_status": "suggested",
+      "evidence_kind": "sampled_visual_review",
+      "coverage": {
+        "playable": 7,
+        "empty": 19,
+        "no_drawable": 1,
+        "sampled_poses": 16,
+        "reviewed_pages": 1
+      },
+      "example": {
+        "animation": 1,
+        "facing": 270,
+        "page": "costumes/C060-01.png",
+        "tile": 1
+      },
+      "observation": "Guybrush beside weighted object; falling sequence",
+      "limitations": "Sampled cold-start poses; not a verified label for every selection or a runtime actor assignment."
+    },
+    {
+      "key": "costume:66",
+      "storage_room": 17,
+      "storage_room_is_not_runtime_usage": true,
+      "candidate_group": "guybrush",
+      "membership_status": "suggested",
+      "evidence_kind": "sampled_visual_review",
+      "coverage": {
+        "playable": 6,
+        "empty": 19,
+        "no_drawable": 0,
+        "sampled_poses": 12,
+        "reviewed_pages": 1
+      },
+      "example": {
+        "animation": 2,
+        "facing": 180,
+        "page": "costumes/C066-01.png",
+        "tile": 5
+      },
+      "observation": "Upper-body and climbing-like movement",
+      "limitations": "Sampled cold-start poses; not a verified label for every selection or a runtime actor assignment."
+    },
+    {
+      "key": "costume:67",
+      "storage_room": 7,
+      "storage_room_is_not_runtime_usage": true,
+      "candidate_group": "guybrush",
+      "membership_status": "suggested",
+      "evidence_kind": "sampled_visual_review",
+      "coverage": {
+        "playable": 15,
+        "empty": 20,
+        "no_drawable": 13,
+        "sampled_poses": 39,
+        "reviewed_pages": 2
+      },
+      "example": {
+        "animation": 11,
+        "facing": 270,
+        "page": "costumes/C067-02.png",
+        "tile": 1
+      },
+      "observation": "Carrying and setting down box-like object",
+      "limitations": "Sampled cold-start poses; not a verified label for every selection or a runtime actor assignment."
+    },
+    {
+      "key": "costume:68",
+      "storage_room": 19,
+      "storage_room_is_not_runtime_usage": true,
+      "candidate_group": "guybrush",
+      "membership_status": "suggested",
+      "evidence_kind": "sampled_visual_review",
+      "coverage": {
+        "playable": 21,
+        "empty": 8,
+        "no_drawable": 2,
+        "sampled_poses": 45,
+        "reviewed_pages": 2
+      },
+      "example": {
+        "animation": 4,
+        "facing": 270,
+        "page": "costumes/C068-01.png",
+        "tile": 11
+      },
+      "observation": "Handling broad pale object; partial selections",
+      "limitations": "Sampled cold-start poses; not a verified label for every selection or a runtime actor assignment."
+    },
+    {
+      "key": "costume:72",
+      "storage_room": 20,
+      "storage_room_is_not_runtime_usage": true,
+      "candidate_group": "guybrush",
+      "membership_status": "suggested",
+      "evidence_kind": "sampled_visual_review",
+      "coverage": {
+        "playable": 9,
+        "empty": 22,
+        "no_drawable": 0,
+        "sampled_poses": 24,
+        "reviewed_pages": 1
+      },
+      "example": {
+        "animation": 2,
+        "facing": 180,
+        "page": "costumes/C072-01.png",
+        "tile": 5
+      },
+      "observation": "Lying down and standing",
+      "limitations": "Sampled cold-start poses; not a verified label for every selection or a runtime actor assignment."
+    },
+    {
+      "key": "costume:78",
+      "storage_room": 69,
+      "storage_room_is_not_runtime_usage": true,
+      "candidate_group": "guybrush",
+      "membership_status": "suggested",
+      "evidence_kind": "sampled_visual_review",
+      "coverage": {
+        "playable": 7,
+        "empty": 20,
+        "no_drawable": 21,
+        "sampled_poses": 25,
+        "reviewed_pages": 1
+      },
+      "example": {
+        "animation": 7,
+        "facing": 180,
+        "page": "costumes/C078-01.png",
+        "tile": 3
+      },
+      "observation": "Large pale handheld object",
+      "limitations": "Sampled cold-start poses; not a verified label for every selection or a runtime actor assignment."
+    },
+    {
+      "key": "costume:83",
+      "storage_room": 87,
+      "storage_room_is_not_runtime_usage": true,
+      "candidate_group": "guybrush",
+      "membership_status": "suggested",
+      "evidence_kind": "sampled_visual_review",
+      "coverage": {
+        "playable": 5,
+        "empty": 22,
+        "no_drawable": 0,
+        "sampled_poses": 6,
+        "reviewed_pages": 1
+      },
+      "example": {
+        "animation": 6,
+        "facing": 180,
+        "page": "costumes/C083-01.png",
+        "tile": 5
+      },
+      "observation": "Guybrush-like close-up",
+      "limitations": "Sampled cold-start poses; not a verified label for every selection or a runtime actor assignment."
+    },
+    {
+      "key": "costume:88",
+      "storage_room": 53,
+      "storage_room_is_not_runtime_usage": true,
+      "candidate_group": "guybrush",
+      "membership_status": "suggested",
+      "evidence_kind": "sampled_visual_review",
+      "coverage": {
+        "playable": 3,
+        "empty": 23,
+        "no_drawable": 6,
+        "sampled_poses": 9,
+        "reviewed_pages": 1
+      },
+      "example": {
+        "animation": 7,
+        "facing": 180,
+        "page": "costumes/C088-01.png",
+        "tile": 3
+      },
+      "observation": "Tumbling and recovery; mixed fragments",
+      "limitations": "Sampled cold-start poses; not a verified label for every selection or a runtime actor assignment."
+    },
+    {
+      "key": "costume:90",
+      "storage_room": 85,
+      "storage_room_is_not_runtime_usage": true,
+      "candidate_group": "guybrush",
+      "membership_status": "suggested",
+      "evidence_kind": "sampled_visual_review",
+      "coverage": {
+        "playable": 12,
+        "empty": 19,
+        "no_drawable": 1,
+        "sampled_poses": 36,
+        "reviewed_pages": 1
+      },
+      "example": {
+        "animation": 7,
+        "facing": 270,
+        "page": "costumes/C090-01.png",
+        "tile": 9
+      },
+      "observation": "Tumbling and airborne poses",
+      "limitations": "Sampled cold-start poses; not a verified label for every selection or a runtime actor assignment."
+    },
+    {
+      "key": "costume:92",
+      "storage_room": 25,
+      "storage_room_is_not_runtime_usage": true,
+      "candidate_group": "guybrush",
+      "membership_status": "suggested",
+      "evidence_kind": "sampled_visual_review",
+      "coverage": {
+        "playable": 63,
+        "empty": 9,
+        "no_drawable": 4,
+        "sampled_poses": 164,
+        "reviewed_pages": 6
+      },
+      "example": {
+        "animation": 4,
+        "facing": 180,
+        "page": "costumes/C092-02.png",
+        "tile": 3
+      },
+      "observation": "Guybrush-like head and body; separate head-like held object",
+      "limitations": "Sampled cold-start poses; not a verified label for every selection or a runtime actor assignment."
+    },
+    {
+      "key": "costume:100",
+      "storage_room": 16,
+      "storage_room_is_not_runtime_usage": true,
+      "candidate_group": "guybrush",
+      "membership_status": "suggested",
+      "evidence_kind": "sampled_visual_review",
+      "coverage": {
+        "playable": 10,
+        "empty": 22,
+        "no_drawable": 6,
+        "sampled_poses": 34,
+        "reviewed_pages": 1
+      },
+      "example": {
+        "animation": 8,
+        "facing": 270,
+        "page": "costumes/C100-01.png",
+        "tile": 7
+      },
+      "observation": "Telescope-like handheld object",
+      "limitations": "Sampled cold-start poses; not a verified label for every selection or a runtime actor assignment."
+    },
+    {
+      "key": "costume:101",
+      "storage_room": 25,
+      "storage_room_is_not_runtime_usage": true,
+      "candidate_group": "guybrush",
+      "membership_status": "suggested",
+      "evidence_kind": "sampled_visual_review",
+      "coverage": {
+        "playable": 26,
+        "empty": 41,
+        "no_drawable": 3,
+        "sampled_poses": 82,
+        "reviewed_pages": 3
+      },
+      "example": {
+        "animation": 16,
+        "facing": 270,
+        "page": "costumes/C101-02.png",
+        "tile": 11
+      },
+      "observation": "Held tools, line or projectile-like effects",
+      "limitations": "Sampled cold-start poses; not a verified label for every selection or a runtime actor assignment."
+    },
+    {
+      "key": "costume:102",
+      "storage_room": 59,
+      "storage_room_is_not_runtime_usage": true,
+      "candidate_group": "guybrush",
+      "membership_status": "suggested",
+      "evidence_kind": "sampled_visual_review",
+      "coverage": {
+        "playable": 4,
+        "empty": 27,
+        "no_drawable": 4,
+        "sampled_poses": 13,
+        "reviewed_pages": 1
+      },
+      "example": {
+        "animation": 1,
+        "facing": 180,
+        "page": "costumes/C102-01.png",
+        "tile": 1
+      },
+      "observation": "Upside-down and recovery poses",
+      "limitations": "Sampled cold-start poses; not a verified label for every selection or a runtime actor assignment."
+    },
+    {
+      "key": "costume:103",
+      "storage_room": 45,
+      "storage_room_is_not_runtime_usage": true,
+      "candidate_group": "guybrush",
+      "membership_status": "suggested",
+      "evidence_kind": "sampled_visual_review",
+      "coverage": {
+        "playable": 5,
+        "empty": 22,
+        "no_drawable": 3,
+        "sampled_poses": 11,
+        "reviewed_pages": 1
+      },
+      "example": {
+        "animation": 6,
+        "facing": 270,
+        "page": "costumes/C103-01.png",
+        "tile": 2
+      },
+      "observation": "Airborne and stretched poses",
+      "limitations": "Sampled cold-start poses; not a verified label for every selection or a runtime actor assignment."
+    },
+    {
+      "key": "costume:110",
+      "storage_room": 14,
+      "storage_room_is_not_runtime_usage": true,
+      "candidate_group": "guybrush",
+      "membership_status": "suggested",
+      "evidence_kind": "sampled_visual_review",
+      "coverage": {
+        "playable": 8,
+        "empty": 8,
+        "no_drawable": 0,
+        "sampled_poses": 20,
+        "reviewed_pages": 1
+      },
+      "example": {
+        "animation": 3,
+        "facing": 270,
+        "page": "costumes/C110-01.png",
+        "tile": 5
+      },
+      "observation": "Lying flat and getting up",
+      "limitations": "Sampled cold-start poses; not a verified label for every selection or a runtime actor assignment."
+    },
+    {
+      "key": "costume:121",
+      "storage_room": 53,
+      "storage_room_is_not_runtime_usage": true,
+      "candidate_group": "guybrush",
+      "membership_status": "suggested",
+      "evidence_kind": "sampled_visual_review",
+      "coverage": {
+        "playable": 2,
+        "empty": 25,
+        "no_drawable": 4,
+        "sampled_poses": 8,
+        "reviewed_pages": 1
+      },
+      "example": {
+        "animation": 6,
+        "facing": 180,
+        "page": "costumes/C121-01.png",
+        "tile": 1
+      },
+      "observation": "Recovery and special movement",
+      "limitations": "Sampled cold-start poses; not a verified label for every selection or a runtime actor assignment."
+    }
+  ],
+  "cel_comparison": {
+    "method": "Independent bounded v4 CO cursor-range and RLE cel scan across all 120 opened costumes, verifying each resource hash; fingerprints include dimensions, column-major mapped palette indices and distinct transparent sentinel. Excluded cels below 5x5 or fewer than 32 opaque pixels. Separate color-permutation-invariant local slot pattern comparison.",
+    "base_distinct_nontrivial_cels": 46,
+    "other_costume_exact_matches": [
+      {
+        "key": "costume:92",
+        "slot": 18,
+        "animation": 4,
+        "facing": 180,
+        "mapped_index_signatures": 2,
+        "local_slot_pattern_signatures": 1
+      }
+    ],
+    "other_costumes_with_match": 1,
+    "slot_scan_errors": 0,
+    "limitation": "Exact shared cel data supports a relationship but does not establish full identity or runtime role. No match is not a negative identity proof."
+  },
+  "production_overlay_changed": false
+}

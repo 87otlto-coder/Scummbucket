@@ -138,3 +138,10 @@ the first clip of one room track or repeat a palette excerpt with matching
 endpoint colours. These are authored playback decisions. Duration suggestions
 align known periods within ten minutes. Reinspect the scene after using a
 suggestion. Audio loop inspection is planned alongside audio tracks.
+
+Costume previews identify static poses and use the packaged cursor cycle
+and tick interval when the visible action can be measured. Long composite
+periods use a bounded preview. The tick speed in these packages is authored.
+Reconstructed room tracks take precedence when available; the Room layers
+control can include the original packaged cast, which is hidden by default.
+Link room ZIP adds a local, hash-pinned package without editing the catalogue.

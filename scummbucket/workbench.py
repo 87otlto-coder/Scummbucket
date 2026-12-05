@@ -16,13 +16,15 @@ import winsound
 
 from PIL import Image, ImageTk
 
-from .asset_library import AssetLibrary
+from .asset_library import AssetId, AssetLibrary
+from .asset_media import digest_file
 from .asset_semantics import CLASSIFICATIONS
 from .workbench_errors import record_error
+from .workbench_playback import MODES, ROOM_TRACKS, filter_room
 from .workbench_import import build_import, checked_archive, import_receipt
 from .workbench_editor import SceneEditor, load_room, load_room_mask
 from .workbench_assets import (
-    CATEGORIES, DIRECTION, GAMES, Preferences, inspector_sections, matches, media_options, open_preview,
+    CATEGORIES, DIRECTION, GAMES, Preferences, inspector_sections, matches, media_options, natural_key, open_preview,
 )
 
 BG = "#191a1e"
@@ -54,6 +56,7 @@ class Workbench:
         self.generation = 0
         self.asset_id = None
         self.scene = self.image = self.photo = self.audio = None
+        self.timing = self.unfiltered_scene = None
         self.position = 0.0
         self.playing = False
         self.rendered_ms = None
@@ -229,8 +232,8 @@ class Workbench:
         self.play.pack(side="left")
         self.steps = []
         for label, action in (("Restart", lambda: self.seek(0)),
-                              ("− Frame", lambda: self.seek(self.position - STEP)),
-                              ("+ Frame", lambda: self.seek(self.position + STEP))):
+                              ("− Frame", lambda: self.step_preview(-1)),
+                              ("+ Frame", lambda: self.step_preview(1))):
             button = ttk.Button(transport, text=label, command=action, state="disabled")
             button.pack(side="left", padx=(4, 0))
             self.steps.append(button)
@@ -241,6 +244,22 @@ class Workbench:
         self.timebar = ttk.Scale(transport, from_=0, to=1, variable=self.time_value,
                                  command=self.seek, state="disabled")
         self.timebar.pack(side="left", fill="x", expand=True)
+
+        modes = ttk.Frame(center, padding=(8, 0, 8, 6))
+        modes.pack(fill="x")
+        self.play_mode = ttk.Combobox(modes, values=MODES, state="disabled", width=22)
+        self.play_mode.set(MODES[0])
+        self.play_mode.pack(side="left")
+        self.room_mode = ttk.Combobox(modes, values=("Static", "Animated", "Layers"), width=10, state="disabled")
+        self.room_mode.pack(side="left", padx=5)
+        self.room_mode.bind("<<ComboboxSelected>>", self.select_room_mode)
+        self.components = {"Background", "Palette cycling", "Animated objects", "Environmental actors", "Foreground"}
+        self.layer_button = ttk.Button(modes, text="Room layers…", command=self.room_layers, state="disabled")
+        self.layer_button.pack(side="left")
+        self.link_button = ttk.Button(modes, text="Link room ZIP…", command=self.link_room, state="disabled")
+        self.link_button.pack(side="left", padx=5)
+        self.timing_note = tk.StringVar()
+        ttk.Label(center, textvariable=self.timing_note, foreground=MUTED, wraplength=550).pack(anchor="w", padx=8)
 
         ttk.Label(right, text="Inspector", font=("Segoe UI Semibold", 14)).pack(anchor="w", padx=8)
         actions = ttk.Frame(right)
@@ -508,7 +527,7 @@ class Workbench:
         self.visible = {}
         groups = set()
         selected = None
-        for asset_id, record in self.records.items():
+        for asset_id, record in sorted(self.records.items(), key=lambda pair: natural_key(pair[0].key)):
             annotation = self.preferences.annotation(asset_id)
             if not matches(record, annotation, self.category.get(), self.search.get(), self.media_only.get()):
                 continue
@@ -545,11 +564,22 @@ class Workbench:
             return
         self.asset_id = asset_id
         self.options = media_options(self.records[asset_id]) if asset_id else []
+        self.linked_rooms = {}
+        room = bool(asset_id and self.records[asset_id]["kind"] == "room")
+        if room:
+            for link in self.preferences.data.get("room_scenes", {}).get(self.room_link_key(), []):
+                role = "local_scene_" + link["sha256"][:16]
+                self.linked_rooms[role] = link
+                self.options.append((f"Local animation · {Path(link['path']).stem}", role, ".zip"))
+        animated = self.animated_room_index() if room else None
+        self.room_mode.configure(state="readonly" if room else "disabled")
+        self.room_mode.set("Animated" if animated is not None else "Static" if room else "")
+        self.link_button.configure(state="normal" if room else "disabled")
         self.role.configure(values=[label for label, _, _ in self.options],
                             state="readonly" if self.options else "disabled")
         self.role.set("")
         if self.options:
-            self.role.current(0)
+            self.role.current(animated if animated is not None else 0)
         self.inspect()
         self.choose_media()
 
@@ -653,17 +683,95 @@ class Workbench:
             row=len(fields), column=1, sticky="e", pady=(12, 0))
         dialog.bind("<Escape>", lambda event: dialog.destroy())
 
+    def room_link_key(self):
+        return json.dumps([str(self.paths[self.game.get()]), self.asset_id.key])
+
+    def animated_room_index(self):
+        return next((i for i, (_, _, suffix) in enumerate(self.options) if suffix == ".zip"), None)
+
+    def link_room(self):
+        path = filedialog.askopenfilename(parent=self.root, title="Link a compiled room scene",
+                                          filetypes=[("Compiled scene ZIP", "*.zip")])
+        if not path:
+            return
+        library, asset, key = self.library, self.asset_id, self.room_link_key()
+        def prepare():
+            checksum = digest_file(path)
+            room, _ = library.open_scene_package(asset.game, asset.edition, path)
+            if room != asset or digest_file(path) != checksum:
+                raise ValueError("Package does not match the selected room or changed during validation")
+            return {"path": str(Path(path).resolve()), "sha256": checksum}
+        def complete(link):
+            links = dict(self.preferences.data.get("room_scenes", {}))
+            links[key] = [row for row in links.get(key, []) if row["path"] != link["path"]] + [link]
+            self.preferences.save(dict(self.preferences.data, room_scenes=links))
+            if self.asset_id == asset and self.room_link_key() == key:
+                self.select()
+        self.submit(f"Link room scene {path}", prepare, complete)
+
+    def select_room_mode(self, event=None):
+        if self.room_mode.get() == "Layers":
+            if self.unfiltered_scene is None:
+                index = self.animated_room_index()
+                if index is not None:
+                    self.role.current(index)
+                    self.choose_media()
+            else:
+                self.room_layers()
+            return
+        index = (self.animated_room_index() if self.room_mode.get() == "Animated" else
+                 next((i for i, (_, role, _) in enumerate(self.options) if role == "room_layer"), None))
+        if index is not None:
+            self.role.current(index)
+            self.choose_media()
+        else:
+            self.room_mode.set("Static")
+            self.timing_note.set("Static-only or partial coverage · no compiled room animation linked.")
+
+    def room_layers(self):
+        dialog = tk.Toplevel(self.root)
+        dialog.title("Room components")
+        dialog.transient(self.root)
+        panel = ttk.Frame(dialog, padding=12)
+        panel.pack(fill="both", expand=True)
+        for name in ("Background", "Palette cycling", *ROOM_TRACKS, "Depth masks"):
+            flag = tk.BooleanVar(value=name in self.components)
+            def change(name=name, flag=flag):
+                if flag.get():
+                    self.components.add(name)
+                else:
+                    self.components.discard(name)
+                self.apply_room_filter()
+            ttk.Checkbutton(panel, text=name, variable=flag, command=change).pack(anchor="w")
+
+    def apply_room_filter(self):
+        if self.unfiltered_scene is None:
+            return
+        asset = self.asset_id
+        self.scene = filter_room(self.unfiltered_scene, self.components, lambda costume:
+                                 self.library.semantics(AssetId(asset.game, asset.edition, f"costume:{costume}"))["classification"])
+        self.rendered_ms = None
+        self.seek(self.position)
+
+    def step_preview(self, direction):
+        self.stop()
+        tick = self.timing.tick if self.timing else STEP
+        self.seek((int(self.position // tick) + direction) * tick)
+
     def choose_media(self, event=None):
         self.generation += 1
         generation = self.generation
         self.stop()
         self.scene = self.image = self.audio = None
+        self.timing = self.unfiltered_scene = None
         self.position = 0.0
         self.rendered_ms = None
         self.draw()
         self.canvas.xview_moveto(0)
         self.canvas.yview_moveto(0)
         self.set_transport()
+        self.layer_button.configure(state="disabled")
+        self.timing_note.set("")
         index = self.role.current()
         self.export.configure(state="disabled")
         self.compose.configure(state="disabled")
@@ -673,26 +781,51 @@ class Workbench:
         self.preview_note.set("Loading and checking media…")
         asset_id, (_, role, _) = self.asset_id, self.options[index]
         library = self.library
+        link = self.linked_rooms.get(role)
+        def prepare():
+            if link:
+                if digest_file(link["path"]) != link["sha256"]:
+                    raise ValueError("Linked scene package changed. Link it again to verify the replacement.")
+                return "scene", library.open_scene_package(asset_id.game, asset_id.edition, link["path"])[1]
+            return open_preview(library, asset_id, role)
         self.submit(f"Load preview for {asset_id.game}/{asset_id.edition}/{asset_id.key} ({role})",
-                    lambda: open_preview(library, asset_id, role), self.show_media,
+                    prepare, self.show_media,
                     lambda: generation == self.generation)
 
     def show_media(self, result):
         kind, payload = result
-        if kind == "scene":
-            self.scene = payload
+        record = self.records[self.asset_id]
+        if kind == "costume":
+            self.scene, self.timing = payload
+            self.play_mode.set(MODES[0])
+            self.timing_note.set(self.timing.label)
             self.seek(0)
+        elif kind == "scene":
+            self.scene = payload
+            if record["kind"] == "room":
+                self.unfiltered_scene = payload
+                self.layer_button.configure(state="normal")
+                self.room_mode.set("Animated")
+                self.timing_note.set("Reconstructed room · supported tracks only · cast is optional")
+                self.apply_room_filter()
+            else:
+                self.seek(0)
         elif kind == "image":
             self.image = payload
             self.draw()
             self.preview_note.set(f"{payload.width} × {payload.height} px · decoded library image")
+            if record["kind"] == "room":
+                self.room_mode.set("Static")
+                self.timing_note.set("Static preview" if self.animated_room_index() is not None else
+                                     "Static-only room · no reconstructed scene linked.")
         else:
             self.audio, rendition = payload
             provenance = "Verified native rendition" if rendition else "Packaged WAV"
             self.preview_note.set(provenance + " · Windows audio playback")
         self.set_transport()
-        self.export.configure(state="normal")
         _, role, suffix = self.options[self.role.current()]
+        if role not in self.linked_rooms:
+            self.export.configure(state="normal")
         record = self.records[self.asset_id]
         if ((record["kind"] == "room" and (role == "room_layer" or suffix == ".zip"))
                 or (record["kind"] == "costume" and DIRECTION.fullmatch(role))
@@ -727,8 +860,11 @@ class Workbench:
         mask = next((ref["role"] for ref in record.get("media", []) if ref["role"] == "zp01"), None)
 
         library = self.library
+        preview_scene = self.scene
 
         def prepare_room():
+            if preview_scene is not None and role != "room_layer":
+                return preview_scene, load_room_mask(library, asset, preview_scene, mask), library, path
             return (*load_room(library, asset, role, mask), library, path)
 
         def finished(result):
@@ -738,16 +874,19 @@ class Workbench:
         self.submit(f"Open room {asset.key} in Create", prepare_room, finished)
 
     def set_transport(self):
-        self.play.configure(state="normal" if self.scene or self.audio else "disabled")
+        self.play.configure(state="normal" if (self.scene and not (self.timing and self.timing.pose)) or self.audio
+                            else "disabled")
+        self.play_mode.configure(state="readonly" if self.timing and not self.timing.pose else "disabled")
         for widget in [*self.steps, self.timebar, self.speed]:
             widget.configure(state=("readonly" if widget is self.speed else "normal")
                              if self.scene else "disabled")
-        self.timebar.configure(to=max(1, self.scene.duration_ms - 1) if self.scene else 1)
+        self.timebar.configure(to=max(1, (self.timing.duration if self.timing else self.scene.duration_ms) - 1) if self.scene else 1)
 
     def seek(self, position):
         if not self.scene:
             return
-        self.position = max(0, min(float(position), self.scene.duration_ms - 1))
+        duration = self.timing.duration if self.timing else self.scene.duration_ms
+        self.position = max(0, min(float(position), duration - 1))
         ms = int(self.position)
         # Setting the Scale widget directly invokes seek again through its command.
         self.time_value.set(ms)
@@ -757,7 +896,7 @@ class Workbench:
             self.draw()
             self.preview_note.set(
                 f"{self.image.width} × {self.image.height} px · compiled playback · "
-                f"{ms / 1000:.2f} / {self.scene.duration_ms / 1000:.2f} s")
+                f"{ms / 1000:.2f} / {duration / 1000:.2f} s")
 
     def toggle_play(self):
         if self.playing:
@@ -770,6 +909,8 @@ class Workbench:
             self.audio_end = time.monotonic() + duration
         elif not self.scene:
             return
+        if self.timing and self.position >= self.timing.duration - 1:
+            self.seek(0)
         self.playing = True
         self.last_tick = time.monotonic()
         self.play.configure(text="Stop" if self.audio else "Pause")
@@ -788,7 +929,13 @@ class Workbench:
                 if self.scene:
                     elapsed = (now - self.last_tick) * 1000 * float(self.speed.get())
                     self.last_tick = now
-                    self.seek((self.position + elapsed) % self.scene.duration_ms)
+                    if self.timing:
+                        position, playing = self.timing.advance(self.position + elapsed, self.play_mode.get())
+                        self.seek(position)
+                        if not playing:
+                            self.stop()
+                    else:
+                        self.seek((self.position + elapsed) % self.scene.duration_ms)
                 elif now >= self.audio_end:
                     self.stop()
         except Exception as exc:

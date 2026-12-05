@@ -55,6 +55,11 @@ class Preferences:
         self.save(dict(self.data, annotations=annotations))
 
 
+def natural_key(text):
+    return tuple((0, int(part)) if part.isdecimal() else (1, part.casefold())
+                 for part in re.split(r"(\d+)", str(text)))
+
+
 def media_options(record):
     options = []
     for ref in record.get("media", []):
@@ -74,7 +79,7 @@ def media_options(record):
             continue
         options.append((label, role, suffix))
     return sorted(options, key=lambda item: (
-        item[1] not in {"room_layer", "atlas"}, item[2] not in {".zip", ".wav"}, item[0]))
+        item[1] not in {"room_layer", "atlas"}, item[2] not in {".zip", ".wav"}, natural_key(item[0])))
 
 
 def matches(record, annotation, category, search, exported=False):
@@ -115,7 +120,11 @@ def matches(record, annotation, category, search, exported=False):
 def open_preview(library, asset_id, role):
     path = library.media_path(asset_id, role)
     if path.suffix.lower() == ".zip":
-        return "scene", load_scene(path)
+        scene = load_scene(path)
+        if DIRECTION.fullmatch(role):
+            from .workbench_playback import costume_playback
+            return "costume", costume_playback(scene)
+        return "scene", scene
     if path.suffix.lower() == ".wav":
         inventory = library.capabilities(asset_id)["native_renditions"]
         rendition = next((r for r in inventory if role in r["wav_roles"]), None)

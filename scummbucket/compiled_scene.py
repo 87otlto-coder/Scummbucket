@@ -248,6 +248,7 @@ def load_scene_spec(spec, read_bytes):
         masks[name] = mask
 
     entities = []
+    track_provenance = {}
     ids = set()
     for entity in spec["entities"]:
         name = entity["id"]
@@ -278,10 +279,13 @@ def load_scene_spec(spec, read_bytes):
         if not states:
             raise ValueError(f"Empty entity timeline: {name}")
         entities.append((name, tuple(state[0] for state in states), tuple(states)))
+        track_provenance[name] = tuple(spec["sequences"][key["sequence"]]["provenance"]
+                                       for key in entity["states"])
 
     return Scene(background, camera, size, duration, tuple(entities),
                  palette_times, palette_frames, background_animated,
-                 palette_horizon_ms=duration if timeline is not None else None)
+                 palette_horizon_ms=duration if timeline is not None else None,
+                 track_provenance=track_provenance)
 
 
 def indexed_rgba(pixels, palette=None):
@@ -327,11 +331,17 @@ class Scene:
     palette_excerpt: tuple[int, int] | None = None
     palette_horizon_ms: int | None = None
     room_horizon_ms: int | None = None
+    track_provenance: dict = field(default_factory=dict)
+    show_background: bool = True
+    freeze_palette: bool = False
+    show_masks: bool = False
 
     def camera_at(self, time_ms):
         return self.camera_track.at(time_ms) if self.camera_track else self.camera
 
     def palette_at(self, time_ms):
+        if self.freeze_palette:
+            return self.palette_frames[0]
         if self.palette_excerpt:
             start, end = self.palette_excerpt
             time_ms = start + time_ms % (end - start)
@@ -383,9 +393,22 @@ class Scene:
         background = self.background
         if self.background_animated:
             background = indexed_rgba(background, self.palette_at(time_ms))
-        canvas = background.crop((left, top, left + width, top + height))
+        if self.show_background:
+            canvas = background.crop((left, top, left + width, top + height))
+        else:
+            from PIL import Image
+            canvas = Image.new("RGBA", self.size)
         for _, sprite, position, _ in self.drawables_at(time_ms):
             canvas.alpha_composite(sprite, position)
+        if self.show_masks:
+            from PIL import Image
+            for entity in self.entities:
+                mask = self.entity_state_at(entity, time_ms)[8]
+                if mask is not None:
+                    layer = Image.new("RGBA", self.size, (255, 110, 55, 0))
+                    layer.putalpha(mask.crop((left, top, left + width, top + height)).point(lambda n: n // 3))
+                    canvas.alpha_composite(layer)
+                    break
         return canvas
 
     def export_png(self, output, fps):

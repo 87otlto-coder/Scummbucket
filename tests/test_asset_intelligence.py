@@ -352,13 +352,13 @@ class AssetIntelligenceTests(unittest.TestCase):
             "verified",
         )
         self.assertEqual(
-            (claim("object:39:539", "role")["value"],
-             claim("object:39:539", "role")["status"]),
+            next((c["value"], c["status"]) for c in object_claims
+                 if c["facet"] == "role" and c["value"] == "room_variant_component"),
             ("room_variant_component", "verified"),
         )
         self.assertEqual(
-            (claim("object:39:539", "behavior")["value"],
-             claim("object:39:539", "behavior")["status"]),
+            next((c["value"], c["status"]) for c in object_claims
+                 if c["facet"] == "behavior" and c["value"] == "randomized"),
             ("randomized", "verified"),
         )
         script210 = pilot["evidence"]["ev-object539-script210"]

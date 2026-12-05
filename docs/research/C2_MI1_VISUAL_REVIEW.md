@@ -1,0 +1,67 @@
+# C2 — MI1 visual-review checkpoint
+
+Status: selection-level visual review started; not complete classification.
+
+## Input and evidence
+
+- Private original MI1 DOS VGA floppy ZIP SHA-256: `8eccc094ed123c0015185bde6e2ba8b3e2d5f76ce711f1b18313c0fb0ab319b7`.
+- Prior independent audit SHA-256: `3cb98647b0351642e6b57e4749b4762672323aaca3887cfc5b5e172429cde360`.
+- Private review pack: `MI1_C2_visual_review.zip`, SHA-256 `45e8a5adfc8291b8e1051af422bcd53130435d32732e71bdb91859c167c9ee7b`.
+- Preview CLUT: Room 7, SHA-256 `2c8f214d3014823161bf73ab2961d6a29f2dbc2e7ad4b7ce370e167247a1ad82`. This shared preview palette is not evidence of original room-specific colors.
+- All 120 located/previously opened costume payload hashes rechecked against the private archive. Archive hash unchanged after generation; ZIP CRC check passed.
+- No original archive, extracted images or private review pack committed.
+
+## Visual review coverage
+
+The independent chat adapter reconstructs classic v4 cel data, selects cold-start limb cursor tracks, composites visible limbs in order with transparency and mirrored facing where applicable, and samples the joint cursor span. The sample ticks are 0, floor(span/3), floor(2*span/3), and span-1, deduplicated; if all samples are blank, search for the first visible pose. Intro and period counts were checked against the earlier independent inventory for each drawable selection.
+
+| Measure | Count |
+|---|---:|
+| Opened costumes represented | 120 |
+| Declared slots indexed | 4667 |
+| Drawable selections represented | 1887 |
+| Empty slots explicitly indexed | 2463 |
+| No drawable cold-start selections explicitly indexed | 317 |
+| Sampled poses | 4893 |
+| Detailed pages | 214 |
+| Overview pages | 5 |
+
+Detailed pages contain up to 12 selections per costume and list animation, facing and sampled ticks. review-index.json links each drawable selection to its page and tile. Each overview uses a largest-visible sampled pose for navigation only; it is not a complete costume review.
+
+**Limitations:** No unique-frame coverage or original timing is claimed. No initialized variants have been exercised. Color anomalies were visible in the Room 7 preview palette. The detailed pages are generated but not all visually inspected; the five overview sheets were visually reviewed. This adapter is separate from the new native manifest module. Local Git transport could not resolve github.com, so the complete native repository implementation was not executed in this chat. Windows CI run [#545](https://github.com/87otlto-coder/Scummbucket/actions/runs/47573970163) succeeded on checkpoint 20bd92c, but this is not a native private-fixture comparison.
+
+## Initial selection-level visual candidates
+
+All entries below are descriptive visual observations/candidates based on the overview sample and exact index locator. Do not promote a suggested identity, semantic category, original game role, group membership, or animation mechanism for an entire costume from these rows. Costume 1 retains its existing separately verified identity; Costume 57 retains its prior suggested cannon identity.
+
+| Costume | Animation | Facing | Tick | Candidate label | Detailed page / tile |
+|---:|---:|---:|---:|---|---|
+| 1 | 12 | 0 | 0 | Guybrush (existing identity) | C001-04 / 9 |
+| 5 | 6 | 180 | 0 | Black bird | C005-01 / 5 |
+| 6 | 1 | 270 | 2 | Monkey-like creature | C006-01 / 1 |
+| 31 | 2 | 270 | 0 | Gull-like bird | C031-01 / 5 |
+| 34 | 2 | 270 | 2 | Three-headed monkey | C034-01 / 5 |
+| 35 | 8 | 270 | 3 | Guybrush-like character | C035-03 / 5 |
+| 44 | 12 | 270 | 4 | Guybrush-like sword-fighting pose | C044-03 / 8 |
+| 48 | 3 | 270 | 1 | Flame | C048-01 / 5 |
+| 49 | 1 | 180 | 0 | Sailing ship | C049-01 / 1 |
+| 57 | 3 | 180 | 14 | Cannon | C057-01 / 5 |
+| 59 | 5 | 270 | 0 | Cloud-like effect | C059-01 / 5 |
+| 61 | 1 | 270 | 0 | Fish | C061-01 / 1 |
+| 65 | 1 | 270 | 0 | Skull-and-crossbones flag | C065-01 / 1 |
+| 83 | 6 | 180 | 1 | Guybrush-like close-up | C083-01 / 5 |
+| 89 | 6 | 180 | 2 | WUMP text graphic | C089-01 / 2 |
+| 92 | 2 | 0 | 5 | Guybrush-like character | C092-01 / 8 |
+| 101 | 16 | 270 | 2 | Guybrush-like character holding a line | C101-02 / 11 |
+| 120 | 8 | 270 | 0 | Door-like panel | C120-01 / 5 |
+
+Costume 89's selection now has a readable visual text candidate: WUMP. It remains a costume sprite, not a font resource; purpose and runtime use remain unverified. Existing v1 and v2 semantic data are unchanged.
+
+## Continuation
+
+1. Preserve review pack privately under FIXTURE/OUTPUT. The index contains all 4,667 slots. Do not commit media.
+2. Compare the native review-manifest module on Windows against the original private archive and independent audit. Record actual results.
+3. Review individual detailed sheets in batches; distinguish named characters, variants, creatures, and noncharacter assets. Use source or runtime evidence only when necessary to disambiguate or reconstruct useful animations. Retain uncertain candidates.
+4. Resolve preview palette context using archive storage-room or script/runtime evidence; do not equate storage with original usage. Keep the shared Room 7 palette explicitly labeled.
+5. Where a selection lacks a standalone image or appears partial, investigate initialization only if useful for asset reconstruction. No arbitrary inherited-limb fixes.
+6. C1 static Object 539 classification remains bounded; no catacomb puzzle work needed. C2 is underway, not complete.

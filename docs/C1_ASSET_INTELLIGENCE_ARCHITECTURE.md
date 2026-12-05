@@ -474,7 +474,7 @@ The v2 proposal should be tested against a small mixed pilot before being finali
 
 ## 10.1 MI1 pilot observations
 
-The first archive-backed pilot is documented in [`docs/research/C1_MI1_PILOT.md`](research/C1_MI1_PILOT.md), with a metadata-only v2 evidence register at [`docs/research/MI1_C1_PILOT_EVIDENCE.json`](research/MI1_C1_PILOT_EVIDENCE.json). The register contains 17 scoped assets, 22 evidence records and three verified relationships. It contains no extracted game media or original archive bytes.
+The first archive-backed pilot is documented in [`docs/research/C1_MI1_PILOT.md`](research/C1_MI1_PILOT.md), with a metadata-only v2 evidence register at [`docs/research/MI1_C1_PILOT_EVIDENCE.json`](research/MI1_C1_PILOT_EVIDENCE.json). The register contains 17 scoped assets, 23 evidence records and three verified relationships. It contains no extracted game media or original archive bytes.
 
 The supplied archive SHA-256 matches the M5 baseline and its ZIP CRC check passes. A read-only v4 directory parse reproduced 83 rooms, 170 global scripts, 109 located sounds, 120 located costumes, four fonts and 47 unresolved offsets.
 
@@ -491,9 +491,9 @@ The object 539 relationships are `stored_in`, `image_state_of` and `code_for`. T
 
 ### Remaining C1 pilot gap
 
-The initial pilot does not yet satisfy the planned case of an object with multiple image states and a verified assembled room configuration. A scan of all 83 room bundles found no duplicate OI object IDs within a single room. The v4 global-object table contains two entries with a nonzero state nibble, but no mapping from those entries to alternate image resources has been established. Do not infer multi-state behavior from that table alone.
+The initial pilot does not yet satisfy the planned case of an object with multiple image states and a verified assembled room configuration. A scan of all 83 room bundles found no duplicate OI object IDs within a single room. The v4 global-object table contains two entries with a nonzero state nibble. A pinned ScummVM source review confirms that this nibble populates the global object-state table; in the v4 `getObjectXYPos` path, state-indexed IMHD hotspot lookup is only used for version 6 and later. The nibble is therefore not an image-state count. It remains unknown how the MI1 scripts use these state values or whether another mechanism selects alternate visuals.
 
-C1 remains open until this v4 state representation is investigated or its limitation is explicitly established, and one assembled room configuration is supported by suitable script/runtime evidence. The initial pilot demonstrates that the model can keep identity, selection behavior, archive storage and runtime use separate; it does not classify the remaining MI1 inventory.
+C1 remains open until the MI1 v4 object-state/alternate-image mechanism is investigated or its limitation is explicitly established, and one assembled room configuration is supported by suitable script/runtime evidence. The initial pilot demonstrates that the model can keep identity, selection behavior, archive storage and runtime use separate; it does not classify the remaining MI1 inventory.
 
 ## 10. Classification workflow
 

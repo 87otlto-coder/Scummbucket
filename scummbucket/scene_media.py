@@ -35,6 +35,16 @@ def scene_catalogue_keys(spec, catalogue):
     if room not in assets or assets[room]["source_sha256"] != source["room_sha256"]:
         raise ValueError("Scene background provenance differs from its catalogue room")
     keys = {room}
+    configuration = source.get("room_configuration")
+    if configuration:
+        if (configuration["physical_room"], configuration["room_sha256"]) != (
+                source["room_id"], source["room_sha256"]):
+            raise ValueError("Room configuration does not match the packaged background")
+        for component in configuration["components"]:
+            key = asset_key("object", component["object"], room=source["room_id"])
+            record = assets.get(key, {}).get("source", {})
+            if record.get("sha256") != component["sha256"]:
+                raise ValueError(f"Room configuration object provenance differs for {key}")
     for sequence in spec["sequences"].values():
         provenance = sequence["provenance"]
         if "costume_id" not in provenance:

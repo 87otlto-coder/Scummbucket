@@ -1,0 +1,149 @@
+"""Timing and component selection for immutable renderer previews."""
+
+from dataclasses import dataclass, replace
+from hashlib import sha256
+from math import lcm
+
+from PIL import Image
+
+from .compiled_scene import CostumeSequence
+
+MODES = ("Original sequence", "Repeat complete action", "Loop repeating section", "Play once and hold")
+ROOM_TRACKS = ("Animated objects", "Environmental actors", "Foreground", "Cast")
+MAX_ANALYSIS_TICKS = 384
+
+
+@dataclass(frozen=True)
+class Playback:
+    label: str
+    duration: int
+    tick: int
+    intro: int = 0
+    period: int = 0
+    pose: bool = False
+
+    def advance(self, position, mode):
+        if position < self.duration:
+            return position, True
+        if mode == MODES[1]:
+            return position % self.duration, True
+        if self.period and mode in {MODES[0], MODES[2]}:
+            return self.intro + (position - self.intro) % self.period, True
+        return self.duration - 1, False
+
+
+def costume_audit(scene):
+    from .costume_playback import _limb_records, sample_cursor
+
+    name, _, states = scene.entities[0]
+    state = states[0]
+    sequence = state[1]
+    if not isinstance(sequence, CostumeSequence):
+        return None
+    provenance = next(iter(scene.track_provenance.get(name, ())), {})
+    cue = provenance.get("selection", provenance)
+    tick = sequence.tick_ms
+    intro = max(start for _, start in sequence.tracks)
+    period = lcm(*(len(cursors) - start for cursors, start in sequence.tracks))
+    count = intro + period
+    limit = MAX_ANALYSIS_TICKS
+    if count <= limit:
+        samples = range(count)
+    else:
+        early = min(count, max(48, min(intro + 1, limit // 2)))
+        samples = sorted(set(range(early)) | {
+            early + index * (count - early - 1) // (limit - early - 1)
+            for index in range(limit - early)
+        })
+    extended = replace(scene, duration_ms=count * tick)
+    signatures, states_seen, opaque = [], [], []
+    for index in samples:
+        image = extended.frame_at(index * tick)
+        alpha = image.getchannel("A")
+        opaque.append(alpha.getbbox() is not None)
+        signatures.append(sha256(image.tobytes()).digest())
+        states_seen.append(tuple(sample_cursor(cursors, start, index) for cursors, start in sequence.tracks))
+
+    omitted, inherited = [], []
+    if "animation" in cue:
+        touched = {limb for limb, _, _ in _limb_records(sequence.costume, cue["animation"],
+                                                       sequence.facing, allow_empty=True)}
+        omitted = sorted(set(range(len(sequence.tracks))) - touched)
+        inherited = [limb for limb in omitted if any(cursor != 65535 for cursor in sequence.tracks[limb][0])]
+    complete = len(samples) == count
+    tail = signatures[intro:] if complete else []
+    visible_poses = len({sig for sig, shown in zip(signatures, opaque) if shown})
+    finish = None
+    cursor_changes = sum(a != b for a,b in zip(states_seen,states_seen[1:]))
+    if not complete:
+        kind = "bounded"
+    elif not any(opaque):
+        kind = "invisible"
+    elif len(set(signatures)) == 1:
+        kind = "pose"
+    elif len(set(tail)) == 1:
+        kind = "one-shot"
+        finish = max(index for index in range(1,count) if signatures[index] != signatures[index-1]) + 1
+    else:
+        kind = "repeat"
+    return {"kind":kind, "tick_ms":tick, "timing":"authored preview", "intro_ticks":intro,
+            "period_ticks":period, "sampled_ticks":len(samples), "total_ticks":count,
+            "complete":complete, "unique_visible_poses":visible_poses,
+            "transparent_samples":opaque.count(False), "cursor_changes_sampled":cursor_changes,
+            "rendered_changes_sampled":sum(a != b for a,b in zip(signatures,signatures[1:])),
+            "omitted_selection_limbs":omitted, "active_inherited_limbs":inherited,
+            "inactive_limbs": [i for i, (track, _) in enumerate(sequence.tracks) if all(c == 65535 for c in track)],
+            "initialization":cue.get("initialization", []),
+            "terminal_hold_ticks_in_sample":count-finish if finish is not None else None,
+            "action_ticks":finish}
+
+
+def costume_playback(scene):
+    audit = costume_audit(scene)
+    if audit is None:
+        return scene, Playback("Packaged playback", scene.duration_ms, 33)
+    tick, kind = audit["tick_ms"], audit["kind"]
+    count, intro, period = audit["total_ticks"], audit["intro_ticks"], audit["period_ticks"]
+    suffix = " · authored tick timing" + (" · initialized" if audit["initialization"] else "")
+    if kind == "bounded":
+        sampled = audit["sampled_ticks"]
+        poses = audit["unique_visible_poses"]
+        note = (f"Bounded preview · sampled {sampled:,}/{count:,} ticks · "
+                f"{poses:,} visible poses · structural period {period * tick:,} ms")
+        return scene, Playback(note + suffix, scene.duration_ms, tick)
+    scene = replace(scene, duration_ms=count * tick)
+    if kind in {"pose", "invisible"}:
+        return scene, Playback(("Static pose" if kind == "pose" else "No visible pose") + suffix,
+                               tick, tick, pose=True)
+    if kind == "one-shot":
+        finish = audit["action_ticks"]
+        return scene, Playback(f"One-shot · {finish} ticks" + suffix, finish * tick, tick)
+    return scene, Playback(f"Repeating · intro {intro * tick:,} ms · period {period * tick:,} ms · {count} ticks" + suffix,
+                           count * tick, tick, intro * tick, period * tick)
+
+
+def room_component(scene, name, semantic):
+    configuration = scene.source.get("room_configuration", {})
+    for component in configuration.get("components", ()):
+        if name == f"room-object-{component['object']}":
+            return component["category"]
+    rows = scene.track_provenance.get(name, ())
+    if name.startswith("foreground"):
+        return "Foreground"
+    if rows and all("object_id" in row for row in rows):
+        return "Animated objects"
+    if (name.startswith(("scenery-", "village-")) or name == "cavern-bird"
+            or (rows and all(semantic(row.get("costume_id")) in
+                            {"animated_prop", "environmental_effect"} for row in rows))):
+        return "Environmental actors"
+    return "Cast"
+
+
+def filter_room(scene, components, semantic):
+    return replace(scene,
+                   entities=tuple(entity for entity in scene.entities
+                                  if room_component(scene, entity[0], semantic) in components
+                                  and f"Hide room/{entity[0]}" not in components),
+                   show_background="Background" in components,
+                   freeze_palette="Palette cycling" not in components,
+                   show_masks="Depth masks" in components)

@@ -94,6 +94,20 @@ class M4CoverageTests(unittest.TestCase):
         playback.tick()
         self.assertEqual(playback.pose()[:2], (0, 65535))
 
+        from scummbucket.compiled_scene import CostumeSequence
+        from scummbucket.workbench_costume_state import CostumeTimeline, initial_player, with_tracks
+
+        timeline = CostumeTimeline()
+        base = CostumeSequence(fixture, (), 270, 100, 255, bytes(768), False)
+        first = {"selection": {"animation": 0}}
+        follow = {"selection": {"animation": 1}}
+        initial, _ = with_tracks(base, initial_player(base, first["selection"]), 270)
+        timeline.select(initial, first, 0, 100)
+        state, origin, phase = timeline.select(base, follow, 100, 100)
+        self.assertEqual(state.tracks[1][0][0], 9)
+        self.assertEqual(origin["transition"]["previous_animation"], 0)
+        self.assertEqual(phase, 0)
+
     def test_sound_rendition_boundaries_and_zero_length_wrapper(self):
         rendition = struct.pack(">4sI", b"ADL ", 1) + b"x"
         for declared in (0, len(rendition)):

@@ -294,6 +294,7 @@ class V4Archive:
                         for pixel, opacity in zip(indexed, alpha))
         meta = dict(image, position=[header[9] * 8, (header[10] & 0x7f) * 8], size=[width, height])
         meta["mask_error"] = decoded.get("mask_error")
+        meta["transparent_strips"] = decoded["transparent_strips"]
         return meta, encode_png(width, height, rgba, rgba=True), decoded["masks"]
 
 
@@ -308,15 +309,19 @@ def decode_bitmap(bitmap, width, height, *, tolerate_mask_error=False):
     if not all(table_end <= a < b <= size for a, b in zip(offsets, (*offsets[1:], size))):
         raise ValueError("Invalid bitmap strip offsets")
     indexed, alpha = bytearray(width * height), bytearray(b"\xff" * (width * height))
+    transparent_strips = []
     for column, (start, end) in enumerate(zip(offsets, (*offsets[1:], size))):
         pixels, transparent, _ = decode_strip(bitmap[start], bitmap[start + 1:end], height)
+        if transparent:
+            transparent_strips.append(column)
         for row in range(height):
             target = row * width + column * 8
             segment = pixels[row * 8:row * 8 + 8]
             indexed[target:target + 8] = segment
             if transparent:
                 alpha[target:target + 8] = bytes(0 if value == 255 else 255 for value in segment)
-    result = dict(width=width, height=height, indexed_pixels=bytes(indexed), alpha=bytes(alpha))
+    result = dict(width=width, height=height, indexed_pixels=bytes(indexed), alpha=bytes(alpha),
+                  transparent_strips=transparent_strips)
     try:
         result["masks"] = decode_masks(bitmap[size:], width, height)
     except (ImageDecodeError, ValueError) as exc:

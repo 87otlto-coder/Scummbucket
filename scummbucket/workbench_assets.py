@@ -1,0 +1,217 @@
+"""Local Workbench preferences and portable preview selection."""
+
+import json
+from pathlib import Path
+import re
+from tempfile import NamedTemporaryFile
+
+from PIL import Image
+
+from .compiled_scene import load_scene
+
+GAMES = {"monkey": "The Secret of Monkey Island", "monkey2": "Monkey Island 2"}
+EDITIONS = {"dos-vga": "DOS VGA", "dos-vga-floppy": "DOS VGA floppy"}
+DIRECTION = re.compile(r"scene_costume_(\d+)_(\d+)(?:_initialized)?")
+CATEGORIES = {
+    "Unclassified": "unclassified", "Rooms": "room", "Objects": "object", "Fonts": "font", "Audio": "sound",
+    "Music": "music", "Sound effects": "sound effect",
+    "Characters": "character", "Creatures": "creature", "Animated props": "animated_prop",
+    "Environmental effects": "environmental_effect", "Special-purpose sprites": "special_purpose_sprite",
+}
+
+
+def identity_key(asset_id):
+    return json.dumps([asset_id.game, asset_id.edition, asset_id.key], separators=(",", ":"))
+
+
+class Preferences:
+    def __init__(self, path):
+        self.path = Path(path).resolve()
+        if any((parent / ".git").exists() for parent in self.path.parents):
+            raise ValueError("Keep Workbench settings outside Git worktrees")
+        self.data = (json.loads(self.path.read_bytes()) if self.path.exists()
+                     else {"version": 1, "libraries": {}, "annotations": {}})
+        if self.data.get("version") != 1:
+            raise ValueError("Unsupported Workbench settings version")
+
+    def save(self, settings):
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with NamedTemporaryFile(dir=self.path.parent, delete=False) as stream:
+            temporary = Path(stream.name)
+            try:
+                stream.write(json.dumps(settings, indent=2, ensure_ascii=False).encode("utf-8"))
+                stream.close()
+                temporary.replace(self.path)
+            finally:
+                temporary.unlink(missing_ok=True)
+        self.data = settings
+
+    def annotation(self, asset_id):
+        return self.data["annotations"].get(identity_key(asset_id), {})
+
+    def annotate(self, asset_id, annotation):
+        annotations = dict(self.data["annotations"])
+        annotations[identity_key(asset_id)] = annotation
+        self.save(dict(self.data, annotations=annotations))
+
+
+def natural_key(text):
+    return tuple((0, int(part)) if part.isdecimal() else (1, part.casefold())
+                 for part in re.split(r"(\d+)", str(text)))
+
+
+ACTOR_DEFAULT_COSTUMES = {
+    "845ee38d9d396673dcbd5dc95343ced8046d3e7d12e63c85a99c6586eca9dd69",
+    "28c6e284a2ff58a336c17a03643c5d07a05bcaf89f59c2d15228cb41ef3f3296",
+}
+
+
+def animation_labels(record, annotation=None):
+    # ScummVM Actor::initActor defaults are evidence for suggestions only.
+    labels = {}
+    digest = record.get("metadata", {}).get("sha256")
+    if digest in ACTOR_DEFAULT_COSTUMES:
+        labels = {number: {"type": kind, "name": "", "status": "suggested"}
+                  for number, kind in (("2", "Walking"), ("3", "Idle"), ("4", "Talking"))}
+    if digest == "168a044f89ad02ff00f5d536d0648a6326b493efaebd2b03771c2565f2bc2683":
+        labels["6"] = {"type": "Interaction", "name": "Piano", "status": "verified", "facing": "0"}
+    return {**labels, **(annotation or {}).get("animations", {})}
+
+
+def media_options(record, annotation=None):
+    from .workbench_costume_state import recovery_options
+    recovered = recovery_options(record)
+    options = [(f"Animation {animation} · Facing {facing}° · evidence-based initialization", role, ".zip")
+               for role, (_, animation, facing) in recovered.items()]
+    labels = animation_labels(record, annotation)
+    for ref in record.get("media", []):
+        role = ref["role"]
+        suffix = Path(ref["path"]).suffix.lower()
+        match = DIRECTION.fullmatch(role)
+        if match and suffix == ".zip":
+            animation, facing = match.groups()
+            label = f"Animation {animation} · Facing {facing}°"
+            if f"{role}_initialized" in recovered:
+                label += " · cold start (inherited limb absent)"
+            classified = labels.get(animation)
+            if classified and classified.get("facing", facing) == facing:
+                label += f" · {classified['name'] or classified['type']} ({classified.get('status', 'user-confirmed')})"
+        elif record["kind"] == "room" and suffix == ".zip" and role.startswith("scene_"):
+            label = "Compiled room animation · " + role.removeprefix("scene_")
+        elif suffix == ".png" and not role.endswith("thumbnail"):
+            label = {"room_layer": "Native room background", "atlas": "Glyph atlas"}.get(role, role)
+        elif suffix == ".wav":
+            label = role
+        else:
+            continue
+        options.append((label, role, suffix))
+    return sorted(options, key=lambda item: (
+        item[1] not in {"room_layer", "atlas"}, item[2] not in {".zip", ".wav"}, natural_key(item[0])))
+
+
+def matches(record, annotation, category, search, exported=False):
+    semantic = record["semantics"]
+    group = semantic.get("character_group", {})
+    classification = annotation.get("classification") or semantic["classification"]
+    media = record.get("media", [])
+    tags = set(semantic["tags"]) | {tag.casefold() for tag in annotation.get("tags", [])}
+    categories = {record["kind"], classification}
+    if record["kind"] == "sound":
+        categories.update(tags & {"music", "sound effect"})
+    if any(ref["role"] == "inventory_art" for ref in media):
+        categories.add("Inventory")
+    if category == "Favourites" and not annotation.get("favourite"):
+        return False
+    if category.startswith("Collection · ") and category.removeprefix("Collection · ") not in annotation.get("collections", []):
+        return False
+    if category not in {"All assets", "Favourites"} and not category.startswith("Collection · "):
+        if CATEGORIES.get(category, category) not in categories:
+            return False
+    if exported and not media:
+        return False
+    if not search.strip():
+        return True
+    haystack = " ".join([
+        record["key"], str(record["metadata"].get("id", "")), record["kind"],
+        str(record["metadata"].get("status", "")),
+        classification, semantic["verification"], "user-authored" if annotation else "",
+        semantic.get("display_name", ""), group.get("name", ""),
+        annotation.get("name", ""), annotation.get("description", ""), annotation.get("group", ""),
+        *semantic["tags"], *annotation.get("tags", []),
+    ])
+    # Media labels carry direction, hardware and the available preview roles.
+    haystack += " " + " ".join(label for label, _, _ in media_options(record))
+    return all(term in haystack.casefold() for term in search.casefold().split())
+
+
+def open_preview(library, asset_id, role):
+    path = library.media_path(asset_id, role)
+    if path.suffix.lower() == ".zip":
+        scene = load_scene(path)
+        if DIRECTION.fullmatch(role):
+            from .workbench_playback import costume_playback
+            return "costume", costume_playback(scene)
+        return "scene", scene
+    if path.suffix.lower() == ".wav":
+        inventory = library.capabilities(asset_id)["native_renditions"]
+        rendition = next((r for r in inventory if role in r["wav_roles"]), None)
+        return "audio", (path, rendition)
+    with Image.open(path, formats=["PNG"]) as image:
+        return "image", image.convert("RGBA")
+
+
+def inspector_sections(asset_id, record, annotation):
+    """Summarize catalogue fields without conflating source and personal metadata."""
+    metadata = record["metadata"]
+    semantic = record["semantics"]
+    overview = [
+        ("Game", GAMES.get(asset_id.game, asset_id.game)),
+        ("Edition", EDITIONS.get(asset_id.edition, asset_id.edition)),
+        ("Asset ID", asset_id.key),
+        ("Type", record["kind"].replace("_", " ").title()),
+    ]
+    size = metadata.get("size") or (metadata.get("width"), metadata.get("height"))
+    if isinstance(size, (list, tuple)) and len(size) == 2 and all(type(n) is int for n in size):
+        overview.append(("Dimensions", f"{size[0]} × {size[1]} px"))
+    if metadata.get("font_height") is not None:
+        overview.append(("Glyph height", f"{metadata['font_height']} px"))
+    overview.append(("Packaged previews", str(len(media_options(record)))))
+
+    source = [
+        ("Classification", semantic["classification"].replace("_", " ").capitalize()),
+        ("Verification", semantic["verification"].capitalize()),
+    ]
+    group = semantic.get("character_group", {})
+    if group.get("name"):
+        source.append(("Character group", group["name"]))
+    if semantic.get("tags"):
+        source.append(("Tags", ", ".join(semantic["tags"])))
+    if semantic.get("description"):
+        source.append(("Description", semantic["description"]))
+    if metadata.get("status"):
+        source.append(("Catalogue status", metadata["status"].replace("_", " ").capitalize()))
+    sections = [("Asset", overview), ("Catalogue", source)]
+    if record["kind"] == "room":
+        from .workbench_room_config import available_configurations
+        from .workbench_room_evidence import ROOM_ACTIONS
+
+        variants = available_configurations(asset_id, record)
+        if variants:
+            sections.append(("Room configurations", [(row["label"], row["limitations"]) for row in variants.values()]))
+        action = ROOM_ACTIONS.get((asset_id.game, asset_id.edition, asset_id.key, metadata.get("source_sha256")))
+        if action:
+            sections.append(("Scripted interaction", [(action["label"], action["effects"]),
+                                                       ("Preview", action["preview"])]))
+
+    personal = []
+    for key, label in (("name", "Name"), ("description", "Description"),
+                       ("classification", "Classification"), ("classification_status", "Status"), ("group", "Group"),
+                       ("tags", "Tags"), ("collections", "Collections")):
+        value = annotation.get(key)
+        if value:
+            if key == "classification":
+                value = value.replace("_", " ").capitalize()
+            personal.append((label, ", ".join(value) if isinstance(value, list) else value))
+    if personal:
+        sections.append(("Your annotation", personal))
+    return sections

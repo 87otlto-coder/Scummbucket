@@ -1,7 +1,7 @@
 """Deterministic playback for compiled, provenance-labelled scene assets."""
 
 from bisect import bisect_right
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from fractions import Fraction
 import hashlib
 import json
@@ -103,7 +103,7 @@ def load_scene(path):
 def load_scene_spec(spec, read_bytes):
     from PIL import Image
 
-    if spec["version"] not in (1, 2, 3):
+    if spec["version"] not in (1, 2, 3, 4):
         raise ValueError("Unsupported scene format version")
 
     def asset_bytes(ref):
@@ -149,6 +149,8 @@ def load_scene_spec(spec, read_bytes):
             return pixels
         return indexed_rgba(pixels)
     duration = integer(spec["duration_ms"], "duration_ms", 1)
+    authored = spec["version"] == 4
+    palette_horizon = spec.get("palette_horizon_ms") if authored else None
     timeline = spec.get("palette_timeline")
     if ((spec["version"] == 2 and timeline is None)
             or (spec["version"] == 1 and timeline is not None)):
@@ -161,7 +163,7 @@ def load_scene_spec(spec, read_bytes):
         if timeline_name not in palettes:
             raise ValueError("Palette timeline must reference a known palette")
         timestamps = tuple(integer(time, "palette time", 1) for time in timeline["times_ms"])
-        if timestamps != tuple(sorted(set(timestamps))) or any(time >= duration for time in timestamps):
+        if timestamps != tuple(sorted(set(timestamps))) or any(time >= (palette_horizon or duration) for time in timestamps):
             raise ValueError("Palette times must increase and be inside the scene duration")
         data = asset_bytes(timeline)
         if len(data) != len(timestamps) * 768:
@@ -184,9 +186,10 @@ def load_scene_spec(spec, read_bytes):
         if "costume_tracks" in asset:
             from .classic_costume import ClassicCostume
 
-            if spec["version"] != 3:
-                raise ValueError("Costume cursor tracks require scene format version 3")
-            costume = ClassicCostume(asset_bytes(asset["costume"]))
+            if spec["version"] < 3:
+                raise ValueError("Costume cursor tracks require scene format version 3 or later")
+            raw_costume = asset_bytes(asset["costume"])
+            costume = ClassicCostume(raw_costume)
             colors = bytes(asset["costume_palette"])
             if len(colors) != costume.colors:
                 raise ValueError("Costume palette has an invalid length")
@@ -208,6 +211,12 @@ def load_scene_spec(spec, read_bytes):
             if facing not in (0, 90, 180, 270) or scale > 255:
                 raise ValueError("Invalid costume facing or scale")
             palette_name = asset["palette"]
+            provenance = asset["provenance"]
+            if authored and "library" in provenance:
+                if (provenance.get("resource_sha256") != hashlib.sha256(raw_costume).hexdigest()
+                        or provenance.get("palette", {}).get("sha256") != hashlib.sha256(palettes[palette_name]).hexdigest()
+                        or palette_name == timeline_name):
+                    raise ValueError(f"Independent costume source or palette differs for {name}")
             sequences[name] = CostumeSequence(costume, tuple(tracks), facing,
                 integer(asset["tick_ms"], "costume tick duration", 1), scale,
                 palettes[palette_name], palette_name == timeline_name)
@@ -248,6 +257,7 @@ def load_scene_spec(spec, read_bytes):
         masks[name] = mask
 
     entities = []
+    track_provenance = {}
     ids = set()
     for entity in spec["entities"]:
         name = entity["id"]
@@ -257,7 +267,7 @@ def load_scene_spec(spec, read_bytes):
         states = []
         for key in entity["states"]:
             time = integer(key["at_ms"], "state time")
-            if (not states and time != 0) or (states and states[-1][0] >= time) or time >= duration:
+            if (not states and time != 0) or (states and states[-1][0] >= time) or time >= duration + int(authored):
                 raise ValueError(f"Expected increasing in-range state times from zero: {name}")
             sequence = key["sequence"]
             if sequence not in sequences:
@@ -265,7 +275,7 @@ def load_scene_spec(spec, read_bytes):
             loop, visible = key.get("loop", False), key.get("visible", True)
             if type(loop) is not bool or type(visible) is not bool:
                 raise ValueError(f"Invalid loop or visibility flag: {name}")
-            if isinstance(sequences[sequence], CostumeSequence) and (loop or key.get("phase_ms", 0)):
+            if isinstance(sequences[sequence], CostumeSequence) and (loop or (not authored and key.get("phase_ms", 0))):
                 raise ValueError("Costume cursor sequences use their authored interval timing")
             mask_name = key.get("occlusion_mask")
             if mask_name is not None and mask_name not in masks:
@@ -278,9 +288,48 @@ def load_scene_spec(spec, read_bytes):
         if not states:
             raise ValueError(f"Empty entity timeline: {name}")
         entities.append((name, tuple(state[0] for state in states), tuple(states)))
+        track_provenance[name] = tuple(spec["sequences"][key["sequence"]]["provenance"]
+                                       for key in entity["states"])
+
+    optional = {}
+    if authored:
+        def position_track(data):
+            times = tuple(integer(time, "track time") for time in data["times"])
+            positions = tuple(pair(position, "track position") for position in data["positions"])
+            jumps = frozenset(integer(time, "track jump", 1) for time in data.get("jumps", []))
+            if (not times or times[0] != 0 or times != tuple(sorted(set(times))) or times[-1] > duration
+                    or len(positions) != len(times) or not jumps.issubset(times)):
+                raise ValueError("Invalid authored position track")
+            return PositionTrack(times, positions, jumps)
+
+        motion = {name: position_track(track) for name, track in spec.get("motion", {}).items()}
+        if motion.keys() - ids:
+            raise ValueError("Position track refers to an unknown entity")
+        camera_track = position_track(spec["camera_track"]) if "camera_track" in spec else None
+        if camera_track and any(any(origin < 0 or origin + extent > bound for origin, extent, bound in
+                                    zip(pos, size, background.size)) for pos in camera_track.positions):
+            raise ValueError("Camera track exceeds the background")
+        excerpt = spec.get("palette_excerpt")
+        if excerpt is not None:
+            excerpt = pair(excerpt, "palette excerpt", 0)
+            if not palette_frames or not excerpt[0] < excerpt[1] <= (palette_horizon or duration):
+                raise ValueError("Invalid authored palette excerpt")
+        for name, default in (("show_background", True), ("freeze_palette", False), ("show_masks", False)):
+            flag = spec.get(name, default)
+            if type(flag) is not bool:
+                raise ValueError(f"Invalid {name} flag")
+            optional[name] = flag
+        authored_order = frozenset(spec.get("authored_order", []))
+        if authored_order - ids:
+            raise ValueError("Draw order refers to an unknown entity")
+        optional.update(authored_order=authored_order, motion=motion, camera_track=camera_track, palette_excerpt=excerpt,
+                        room_horizon_ms=spec.get("room_horizon_ms"))
 
     return Scene(background, camera, size, duration, tuple(entities),
-                 palette_times, palette_frames, background_animated)
+                 palette_times, palette_frames, background_animated,
+                 palette_horizon_ms=(palette_horizon or duration) if timeline is not None else None,
+                 track_provenance=track_provenance, source=spec.get("source", {}),
+                 room_depth_mask=masks[spec["room_depth_mask"]] if "room_depth_mask" in spec else None, **optional)
 
 
 def indexed_rgba(pixels, palette=None):
@@ -295,6 +344,23 @@ def indexed_rgba(pixels, palette=None):
 
 
 @dataclass(frozen=True)
+class PositionTrack:
+    times: tuple
+    positions: tuple
+    jumps: frozenset = frozenset()
+
+    def at(self, elapsed):
+        index = max(0, bisect_right(self.times, elapsed) - 1)
+        start = self.positions[index]
+        if index + 1 == len(self.times) or self.times[index + 1] in self.jumps:
+            return start
+        offset = max(0, elapsed - self.times[index])
+        span = self.times[index + 1] - self.times[index]
+        end = self.positions[index + 1]
+        return tuple(round(a + (b - a) * offset / span) for a, b in zip(start, end))
+
+
+@dataclass(frozen=True)
 class Scene:
     background: object
     camera: tuple
@@ -304,29 +370,60 @@ class Scene:
     palette_times: tuple = ()
     palette_frames: tuple = ()
     background_animated: bool = False
+    motion: dict = field(default_factory=dict)
+    camera_track: PositionTrack | None = None
+    palette_excerpt: tuple[int, int] | None = None
+    palette_horizon_ms: int | None = None
+    room_horizon_ms: int | None = None
+    track_provenance: dict = field(default_factory=dict)
+    show_background: bool = True
+    freeze_palette: bool = False
+    show_masks: bool = False
+    source: dict = field(default_factory=dict)
+    authored_order: frozenset = frozenset()
+    room_depth_mask: object = None
+
+    def camera_at(self, time_ms):
+        return self.camera_track.at(time_ms) if self.camera_track else self.camera
 
     def palette_at(self, time_ms):
+        if self.freeze_palette:
+            return self.palette_frames[0]
+        if self.palette_excerpt:
+            start, end = self.palette_excerpt
+            time_ms = start + time_ms % (end - start)
         return self.palette_frames[bisect_right(self.palette_times, time_ms) - 1]
+
+    def entity_state_at(self, entity, time_ms):
+        name, times, states = entity
+        state = states[bisect_right(times, time_ms) - 1]
+        if name in self.motion:
+            state = (*state[:2], self.motion[name].at(time_ms), *state[3:])
+        return state
 
     def drawables_at(self, time_ms):
         from PIL import Image, ImageChops
 
         if not 0 <= time_ms < self.duration_ms:
             raise ValueError("Time outside scene duration")
-        left, top = self.camera
+        left, top = self.camera_at(time_ms)
         draws = []
-        for name, times, states in self.entities:
-            start, sequence, position, depth, scale, phase, loop, visible, mask, draw_order = states[
-                bisect_right(times, time_ms) - 1]
+        for entity in self.entities:
+            name = entity[0]
+            start, sequence, position, depth, scale, phase, loop, visible, mask, draw_order = self.entity_state_at(
+                entity, time_ms)
             if visible:
                 if isinstance(sequence, CostumeSequence):
                     screen = position[0] - left, position[1] - top
                     palette = self.palette_at(time_ms) if sequence.animated_palette else None
-                    frame = sequence.sample(time_ms - start, palette, self.size, screen)
+                    frame = sequence.sample(time_ms - start + phase, palette, self.size, screen)
                 else:
                     frame = sequence.sample(time_ms - start + phase, loop)
                 draws.append((depth, position[1], draw_order, name, position, scale, frame, mask))
-        for _, _, _, name, (x, y), scale, frame, mask in sorted(draws):
+        def draw_key(row):
+            depth, y, order, name = row[:4]
+            return (depth, 1, order, y, name) if name in self.authored_order else (depth, 0, y, order, name)
+        for _, _, _, name, (x, y), scale, frame, mask in sorted(draws, key=draw_key):
             sprite = indexed_rgba(frame.image, self.palette_at(time_ms)) if frame.palette_name else frame.image
             if scale != 100:
                 size = tuple(max(1, n * scale // 100) for n in sprite.size)
@@ -341,14 +438,28 @@ class Scene:
             yield name, sprite, (x - left, y - top), original_alpha
 
     def frame_at(self, time_ms):
-        left, top = self.camera
+        left, top = self.camera_at(time_ms)
         width, height = self.size
         background = self.background
         if self.background_animated:
             background = indexed_rgba(background, self.palette_at(time_ms))
-        canvas = background.crop((left, top, left + width, top + height))
+        if self.show_background:
+            canvas = background.crop((left, top, left + width, top + height))
+        else:
+            from PIL import Image
+            canvas = Image.new("RGBA", self.size)
         for _, sprite, position, _ in self.drawables_at(time_ms):
             canvas.alpha_composite(sprite, position)
+        if self.show_masks:
+            mask = self.room_depth_mask
+            if mask is None:
+                mask = next((item for entity in self.entities
+                             if (item := self.entity_state_at(entity, time_ms)[8]) is not None), None)
+            if mask is not None:
+                from PIL import Image
+                layer = Image.new("RGBA", self.size, (255, 110, 55, 0))
+                layer.putalpha(mask.crop((left, top, left + width, top + height)).point(lambda n: n // 3))
+                canvas.alpha_composite(layer)
         return canvas
 
     def export_png(self, output, fps):

@@ -1,0 +1,1634 @@
+"""Windows Creative Workbench for assets imported from your DOS VGA games."""
+
+import argparse
+import ctypes
+from dataclasses import replace
+import faulthandler
+from fractions import Fraction
+from concurrent.futures import ThreadPoolExecutor
+import json
+import os
+from pathlib import Path
+from queue import Empty, SimpleQueue
+import time
+import tkinter as tk
+from tkinter import filedialog, messagebox, ttk
+import wave
+import winsound
+from zipfile import BadZipFile
+
+from PIL import Image, ImageTk
+
+from .asset_library import AssetId, AssetLibrary
+from .asset_media import digest_file
+from .asset_semantics import CLASSIFICATIONS
+from .workbench_classify import ClassificationReview
+from .workbench_palette import NoVisiblePaletteChange, palette_scene
+from .workbench_room_config import (ASSEMBLED_TRACKS, available_configurations,
+                                    room_configuration_scene)
+from .workbench_sources import SourceLibrary, verified_scene_sources
+from .workbench_scene_package import export_compiled_scene, scene_metadata
+from .scene_gif import export_scene_gif
+from .workbench_project import MULTI_SCHEMA, project_document, read_project, reference, restore_recipe, restore_view, write_project
+from .workbench_tooltips import tooltips
+from .workbench_errors import record_error
+from .workbench_playback import MODES, ROOM_TRACKS, filter_room
+from .workbench_import import build_import, checked_archive, import_receipt
+from .workbench_editor import SceneEditor, load_room, load_room_mask
+from .workbench_assets import (
+    CATEGORIES, DIRECTION, GAMES, Preferences, inspector_sections, matches, media_options, natural_key, open_preview,
+)
+
+BG = "#191a1e"
+PANEL = "#24252b"
+INK = "#f3efe8"
+MUTED = "#b9b5af"
+ACCENT = "#e8b178"
+LEGACY_EDITIONS = {"monkey2": "dos-vga"}
+ZOOMS = ("Fit", "1×", "2×", "3×", "4×", "6×")
+STEP = 1000 / 30
+
+
+class Workbench:
+    def __init__(self, root, preferences, catalogues=()):
+        self.root = root
+        self.preferences = preferences
+        self.library = AssetLibrary()
+        self.paths = {}
+        self.libraries = {}
+        self.import_info = {}
+        self.import_cache = preferences.path.parent / "game-libraries"
+        self.import_progress = SimpleQueue()
+        self.records = {}
+        self.editions = {}
+        self.executor = ThreadPoolExecutor(max_workers=2)
+        self.jobs = []
+        self.errors = []
+        self.log_path = preferences.path.with_suffix(".errors.log")
+        self.generation = 0
+        self.preview_future = None
+        self.asset_id = None
+        self.scene = self.image = self.photo = self.audio = None
+        self.timing = self.unfiltered_scene = None
+        self.position = 0.0
+        self.playing = False
+        self.rendered_ms = None
+        root.title("ScummBucket")
+        root.geometry(preferences.data.get("geometry", "1340x820"))
+        root.minsize(1050, 650)
+        root.configure(bg=BG)
+        root.protocol("WM_DELETE_WINDOW", self.close)
+        root.report_callback_exception = self.report_callback_exception
+        self.build()
+        tooltips(self.root)
+        for path in catalogues:
+            try:
+                self.mount(path)
+            except (ValueError, OSError, TypeError, KeyError) as exc:
+                self.report_error(f"Open explicitly supplied catalogue {path}", exc)
+        self.game.set(next(iter(self.editions), ""))
+        self.change_library()
+        self.restore_future = None
+        if preferences.data["libraries"]:
+            self.restore_libraries(tuple(preferences.data["libraries"].values()),
+                                   preferences.data.get("active_library"))
+        crash_path = preferences.path.with_suffix(".crash.log")
+        try:
+            if crash_path.exists() and crash_path.stat().st_size:
+                self.show_error_banner(f"A previous ScummBucket crash was recorded. See {crash_path}")
+        except OSError as exc:
+            self.report_error(f"Check crash diagnostics at {crash_path}", exc)
+        self.poll_after = root.after(20, self.poll)
+        self.tick_after = root.after(33, self.tick)
+        self.autosave_after = root.after(15000, self.autosave)
+
+    def build(self):
+        root = self.root
+        style = ttk.Style(root)
+        style.theme_use("clam")
+        style.configure(".", background=BG, foreground=INK, font=("Segoe UI", 10),
+                        bordercolor="#383940", lightcolor=PANEL, darkcolor=PANEL,
+                        troughcolor="#16171b", arrowcolor=MUTED)
+        style.configure("TNotebook.Tab", background=PANEL, padding=(13, 6))
+        style.map("TNotebook.Tab", background=[("selected", "#533e2e")],
+                  foreground=[("selected", ACCENT)])
+        style.map("TButton", background=[("disabled", PANEL), ("active", "#3a3431")],
+                  foreground=[("disabled", "#858389")])
+        style.map("Accent.TButton", background=[("disabled", PANEL), ("active", "#f6c79d")],
+                  foreground=[("disabled", "#858389")])
+        style.configure("TScrollbar", background=PANEL)
+        style.configure("TCheckbutton", indicatorbackground=PANEL)
+        style.configure("TButton", padding=(8, 5), background=PANEL)
+        style.configure("Accent.TButton", foreground="#1d1713", background=ACCENT)
+        style.configure("TCombobox", fieldbackground=PANEL, selectbackground=PANEL,
+                        selectforeground=INK, arrowcolor=INK, padding=5)
+        style.map("TCombobox", fieldbackground=[("readonly", PANEL)],
+                  foreground=[("readonly", INK)])
+        style.configure("TEntry", fieldbackground=PANEL, insertcolor=INK, padding=5)
+        style.configure("Treeview", background=PANEL, fieldbackground=PANEL,
+                        foreground=INK, rowheight=28, borderwidth=0)
+        style.map("Treeview", background=[("selected", "#634a37")])
+        root.option_add("*TCombobox*Listbox.background", PANEL)
+        root.option_add("*TCombobox*Listbox.foreground", INK)
+        header = ttk.Frame(root, padding=(18, 12))
+        header.pack(fill="x")
+        ttk.Label(header, text="ScummBucket", font=("Segoe UI Semibold", 20),
+                  foreground=ACCENT).pack(side="left")
+        self.game = tk.StringVar()
+        self.games = ttk.Combobox(header, textvariable=self.game, width=43, state="readonly")
+        self.games.pack(side="left", padx=22)
+        self.games.bind("<<ComboboxSelected>>", self.change_library)
+        self.import_button = ttk.Button(header, text="Import or register…", command=self.choose_game_files)
+        self.import_button.pack(side="left")
+        self.verify_button = ttk.Button(header, text="Validate library", command=self.validate)
+        self.verify_button.pack(side="left", padx=8)
+        self.coverage_button = ttk.Button(header, text="Coverage", command=self.coverage)
+        self.coverage_button.pack(side="left")
+
+        self.tabs = tabs = ttk.Notebook(root)
+        tabs.pack(fill="both", expand=True, padx=14)
+        explore = ttk.Frame(tabs, padding=(4, 10))
+        tabs.add(explore, text="Explore")
+        self.create_tab = ttk.Frame(tabs)
+        tabs.add(self.create_tab, text="Create")
+        project_bar = ttk.Frame(self.create_tab, padding=4)
+        project_bar.pack(fill="x")
+        for name, command in (("New from room", self.new_from_room), ("Open project…", self.open_project),
+                              ("Recent / recover…", self.project_menu), ("Save", self.save_project),
+                              ("Save As…", lambda: self.save_project(save_as=True)), ("Close scene", self.close_scene),
+                              ("Undo", lambda: self.editor.restore_history("undo")),
+                              ("Redo", lambda: self.editor.restore_history("redo")),
+                              ("Shortcuts", self.show_shortcuts)):
+            ttk.Button(project_bar, text=name, command=command).pack(side="left", padx=2)
+        self.document_tabs = ttk.Notebook(self.create_tab)
+        self.document_tabs.pack(fill="both", expand=True)
+        self.documents = {}
+        self.editor = self.new_document()
+        self.document_tabs.bind("<<NotebookTabChanged>>", self.switch_document)
+        self.bind_shortcuts()
+        output = ttk.Frame(tabs, padding=25)
+        tabs.add(output, text="Export")
+        ttk.Label(output, text="Export the active scene document", font=("Segoe UI Semibold", 15)).pack(anchor="w")
+        row = ttk.Frame(output)
+        row.pack(anchor="w", pady=10)
+        ttk.Label(row, text="Frames per second").pack(side="left", padx=(0, 6))
+        self.scene_fps = tk.StringVar(value="12")
+        ttk.Entry(row, textvariable=self.scene_fps, width=8).pack(side="left")
+        for label, kind in (("PNG sequence…", "png"), ("Animated GIF…", "gif"),
+                            ("Compiled scene ZIP…", "zip")):
+            ttk.Button(output, text=label, command=lambda mode=kind: self.export_scene(mode)).pack(anchor="w", pady=3)
+        tabs.bind("<<NotebookTabChanged>>", self.change_workspace)
+
+        filters = ttk.Frame(explore)
+        filters.pack(fill="x", pady=(0, 9))
+        ttk.Label(filters, text="Search").pack(side="left", padx=(0, 8))
+        self.search = tk.StringVar()
+        self.search_box = ttk.Entry(filters, textvariable=self.search, width=36)
+        self.search_box.pack(side="left")
+        self.search.trace_add("write", self.schedule_refresh)
+        root.bind("<Control-f>", lambda event: self.search_box.focus_set())
+        ttk.Button(filters, text="Review classifications…",
+                   command=lambda: ClassificationReview(self) if self.game.get() in self.editions else None).pack(side="right", padx=4)
+        self.category = tk.StringVar(value="All assets")
+        self.categories = ttk.Combobox(filters, textvariable=self.category, state="readonly", width=23)
+        self.categories.pack(side="left", padx=8)
+        self.categories.bind("<<ComboboxSelected>>", self.refresh)
+        self.media_only = tk.BooleanVar()
+        ttk.Checkbutton(filters, text="Has packaged media", variable=self.media_only,
+                        command=self.refresh).pack(side="left")
+        self.count = ttk.Label(filters, foreground=MUTED)
+        self.count.pack(side="right")
+
+        panels = ttk.Panedwindow(explore, orient="horizontal")
+        panels.pack(fill="both", expand=True)
+        left = ttk.Frame(panels, width=270)
+        center = ttk.Frame(panels, width=680)
+        right = ttk.Frame(panels, width=300)
+        panels.add(left, weight=2)
+        panels.add(center, weight=6)
+        panels.add(right, weight=2)
+        inspector_visible = tk.BooleanVar(value=True)
+
+        def toggle_inspector():
+            if inspector_visible.get():
+                panels.add(right, weight=2)
+            else:
+                panels.forget(right)
+
+        ttk.Checkbutton(filters, text="Inspector", variable=inspector_visible,
+                        command=toggle_inspector).pack(side="right", padx=12)
+        self.tree = ttk.Treeview(left, show="tree", selectmode="browse")
+        scroll = ttk.Scrollbar(left, command=self.tree.yview)
+        scroll.pack(side="right", fill="y")
+        self.tree.configure(yscrollcommand=scroll.set)
+        self.tree.pack(fill="both", expand=True)
+        self.tree.bind("<<TreeviewSelect>>", self.select)
+
+        self.title = ttk.Label(center, text="Select an asset", font=("Segoe UI Semibold", 17))
+        self.title.pack(anchor="w", padx=8, pady=(0, 6))
+        controls = ttk.Frame(center, padding=(8, 0, 8, 8))
+        controls.pack(fill="x")
+        self.role = ttk.Combobox(controls, state="disabled", width=35)
+        self.role.pack(side="left", fill="x", expand=True)
+        self.role.bind("<<ComboboxSelected>>", self.choose_media)
+        self.zoom = ttk.Combobox(controls, values=ZOOMS, state="readonly", width=5)
+        self.zoom.set("Fit")
+        self.zoom.pack(side="left", padx=5)
+        self.zoom.bind("<<ComboboxSelected>>", self.draw)
+        self.export = ttk.Button(controls, text="Export media", command=self.export_media, state="disabled")
+        self.export.pack(side="left")
+        self.compose = ttk.Button(controls, text="Use in Create", command=self.send_to_editor, state="disabled")
+        self.compose.pack(side="left", padx=(4, 0))
+        self.retry_preview = ttk.Button(controls, text="Retry preview", command=self.retry_room_preview)
+        self.retry_preview.pack(side="left", padx=(4, 0))
+        self.retry_preview.pack_forget()
+        self.retry_role = None
+        preview = ttk.Frame(center)
+        preview.pack(fill="both", expand=True, padx=8)
+        preview.rowconfigure(0, weight=1)
+        preview.columnconfigure(0, weight=1)
+        self.canvas = tk.Canvas(preview, bg="#111217", highlightthickness=0)
+        self.canvas.grid(row=0, column=0, sticky="nsew")
+        self.canvas_image = self.canvas.create_image(0, 0)
+        horizontal = ttk.Scrollbar(preview, orient="horizontal", command=self.canvas.xview)
+        vertical = ttk.Scrollbar(preview, command=self.canvas.yview)
+        horizontal.grid(row=1, column=0, sticky="ew")
+        vertical.grid(row=0, column=1, sticky="ns")
+        self.canvas.configure(xscrollcommand=horizontal.set, yscrollcommand=vertical.set)
+        self.canvas.bind("<Configure>", self.draw)
+        self.canvas.bind("<ButtonPress-1>", lambda event: self.canvas.scan_mark(event.x, event.y))
+        self.canvas.bind("<B1-Motion>", lambda event: self.canvas.scan_dragto(event.x, event.y, gain=1))
+        self.preview_note = tk.StringVar()
+        ttk.Label(center, textvariable=self.preview_note, foreground=MUTED).pack(anchor="w", padx=8)
+        transport = ttk.Frame(center, padding=8)
+        transport.pack(fill="x")
+        self.play = ttk.Button(transport, text="Play", command=self.toggle_play,
+                               style="Accent.TButton", state="disabled")
+        self.play.pack(side="left")
+        self.steps = []
+        for label, action in (("Restart", lambda: self.seek(0)),
+                              ("− Frame", lambda: self.step_preview(-1)),
+                              ("+ Frame", lambda: self.step_preview(1))):
+            button = ttk.Button(transport, text=label, command=action, state="disabled")
+            button.pack(side="left", padx=(4, 0))
+            self.steps.append(button)
+        self.speed = ttk.Combobox(transport, values=("0.25", "0.5", "1", "2"), state="readonly", width=4)
+        self.speed.set("1")
+        self.speed.pack(side="left", padx=4)
+        self.time_value = tk.DoubleVar()
+        self.timebar = ttk.Scale(transport, from_=0, to=1, variable=self.time_value,
+                                 command=self.seek, state="disabled")
+        self.timebar.pack(side="left", fill="x", expand=True)
+
+        modes = ttk.Frame(center, padding=(8, 0, 8, 6))
+        modes.pack(fill="x")
+        self.play_mode = ttk.Combobox(modes, values=MODES, state="disabled", width=22)
+        self.play_mode.set(MODES[0])
+        self.play_mode.bind("<<ComboboxSelected>>", self.change_play_mode)
+        self.play_mode.pack(side="left")
+        self.room_mode = ttk.Combobox(modes, values=("Static", "Animated", "Layers"), width=10, state="disabled")
+        self.room_mode.pack(side="left", padx=5)
+        self.room_mode.bind("<<ComboboxSelected>>", self.select_room_mode)
+        self.components = {"Background", "Palette cycling", "Animated objects", "Environmental actors",
+                           "Foreground", *ASSEMBLED_TRACKS}
+        self.layer_button = ttk.Button(modes, text="Room layers…", command=self.room_layers, state="disabled")
+        self.layer_button.pack(side="left")
+        self.link_button = ttk.Button(modes, text="Link room ZIP…", command=self.link_room, state="disabled")
+        self.link_button.pack(side="left", padx=5)
+        self.timing_note = tk.StringVar()
+        ttk.Label(center, textvariable=self.timing_note, foreground=MUTED, wraplength=550).pack(anchor="w", padx=8)
+
+        ttk.Label(right, text="Inspector", font=("Segoe UI Semibold", 14)).pack(anchor="w", padx=8)
+        actions = ttk.Frame(right)
+        actions.pack(fill="x", padx=8, pady=8)
+        self.edit = ttk.Button(actions, text="Edit annotation", command=self.edit_annotation, state="disabled")
+        self.edit.pack(side="left")
+        self.star = ttk.Button(actions, text="Favourite", command=self.favourite, state="disabled")
+        self.star.pack(side="left", padx=4)
+        self.technical = ttk.Button(right, text="Source record…", command=self.show_source_record,
+                                    state="disabled")
+        self.technical.pack(side="bottom", anchor="w", padx=8, pady=(8, 0))
+        self.details = tk.Text(right, width=32, wrap="word", bg=PANEL, fg=INK,
+                               font=("Segoe UI", 10), bd=0, padx=13, pady=12, state="disabled")
+        self.details.tag_configure("heading", font=("Segoe UI Semibold", 11),
+                                   foreground=ACCENT, spacing1=12, spacing3=4)
+        self.details.tag_configure("label", font=("Segoe UI Semibold", 10), foreground=MUTED)
+        self.details.tag_configure("value", spacing3=4)
+        self.details.tag_configure("muted", foreground=MUTED)
+        details_scroll = ttk.Scrollbar(right, command=self.details.yview)
+        details_scroll.pack(side="right", fill="y")
+        self.details.configure(yscrollcommand=details_scroll.set)
+        self.details.pack(fill="both", expand=True, padx=(8, 0))
+        self.error_banner = tk.Frame(root, bg="#552e32", padx=12, pady=8)
+        self.error_summary = tk.StringVar()
+        tk.Label(self.error_banner, textvariable=self.error_summary, bg="#552e32", fg="#fff0ee",
+                 anchor="w", justify="left", wraplength=760).pack(side="left", fill="x", expand=True)
+        ttk.Button(self.error_banner, text="Error details", command=self.show_errors).pack(side="left", padx=4)
+        ttk.Button(self.error_banner, text="Dismiss", command=self.error_banner.pack_forget).pack(side="left")
+        self.status = tk.StringVar()
+        ttk.Label(root, textvariable=self.status, foreground=MUTED, padding=(18, 8)).pack(before=self.tabs, side="bottom", fill="x")
+        self.refresh_after = None
+
+    def restore_libraries(self, rows, active):
+        cache = self.import_cache.resolve()
+
+        def prepare():
+            verified, errors = [], []
+            for row in rows:
+                try:
+                    path = Path(row["path"]).resolve()
+                    receipt = None
+                    if row.get("origin") == "game-files":
+                        if not path.is_relative_to(cache):
+                            raise ValueError("Imported catalogue is outside the local game-library cache")
+                        receipt = import_receipt(path)
+                    prepared = self.prepare_library(path, row["edition"], verify=receipt is None)
+                    verified.append((path, receipt, prepared))
+                except (ValueError, OSError, TypeError, KeyError, BadZipFile) as exc:
+                    errors.append((row.get("path", "settings entry") if isinstance(row, dict) else "settings entry", exc))
+            return verified, errors
+
+        def complete(result):
+            self.restore_future = None
+            verified, errors = result
+            prior = self.paths.get(self.game.get())
+            for path, receipt, prepared in verified:
+                if path not in self.paths.values():
+                    self.mount(path, receipt=receipt, prepared=prepared)
+            preferred = prior or (Path(active).resolve() if active else None)
+            label = next((label for label, path in self.paths.items() if path == preferred),
+                         next(iter(self.editions), ""))
+            if self.game.get() != label:
+                self.game.set(label)
+                self.change_library()
+            for path, error in errors:
+                self.report_error(f"Restore local library {path}", error)
+
+        self.status.set("Checking saved local libraries in the background…")
+        def failed(error):
+            self.restore_future = None
+        self.restore_future = self.submit("Restore saved libraries", prepare, complete, failed=failed)
+
+    def prepare_library(self, path, edition=None, *, verify=False):
+        document = json.loads(Path(path).read_bytes())
+        edition = edition or document.get("edition") or LEGACY_EDITIONS.get(document.get("game"))
+        library = AssetLibrary()
+        identity = library.register(path, edition=edition, verify=verify)
+        return library, identity
+
+    def mount(self, path, edition=None, *, receipt=None, verify=False, prepared=None):
+        path = Path(path).resolve()
+        library, identity = prepared or self.prepare_library(path, edition, verify=verify)
+        game, edition = identity
+        label = next((key for key, value in self.paths.items() if value == path), None)
+        if label is None:
+            kind = "Game files" if receipt else "Portable"
+            base = f"{GAMES.get(game, game)} / {edition} · {kind}"
+            label = base
+            index = 2
+            while label in self.paths:
+                label = f"{base} ({index})"
+                index += 1
+        self.paths[label] = path
+        self.libraries[label] = library
+        self.editions[label] = identity
+        if receipt:
+            self.import_info[label] = receipt
+        self.games.configure(values=tuple(self.editions))
+        return label
+
+    def register_portable(self):
+        path = filedialog.askopenfilename(parent=self.root, title="Register local portable catalogue",
+                                          filetypes=[("Catalogue JSON", "*.json")])
+        if not path:
+            return
+        self.status.set(f"Checking archive provenance and media hashes for {path}…")
+
+        def complete(prepared):
+            self.game.set(self.mount(path, prepared=prepared))
+            self.change_library()
+            self.save_settings()
+
+        self.submit(f"Register local catalogue {path}",
+                    lambda: self.prepare_library(path, verify=True), complete,
+                    failed=lambda exc: self.status.set("Catalogue registration failed. Open Error details."))
+
+    def import_scene(self):
+        label = self.game.get()
+        if label not in self.libraries:
+            raise ValueError("Select or register the library matching the scene's original game first")
+        path = filedialog.askopenfilename(parent=self.root, title="Open compiled scene package",
+                                          filetypes=[("Compiled scene ZIP", "*.zip")])
+        if not path:
+            return
+        library, identity = self.libraries[label], self.editions[label]
+        catalogue_path = self.paths[label]
+        available = self.registered_sources()
+
+        def prepare():
+            background = reference(path)
+            asset, scene = library.open_scene_package(*identity, path)
+            sources = verified_scene_sources(scene, available)
+            if digest_file(Path(path)) != background["sha256"]:
+                raise ValueError("Compiled scene changed during validation")
+            return asset, scene, load_room_mask(library, asset, scene, "zp01"), background, sources
+
+        def complete(result):
+            asset, scene, mask, background, sources = result
+            editor = self.editor if not self.editor.model else self.new_document()
+            editor.start_room(asset, scene, mask, library, catalogue_path, background, sources)
+            self.tabs.select(self.create_tab)
+            self.status.set(f"Opened compiled scene {path}")
+
+        self.submit(f"Open compiled scene {path}", prepare, complete)
+
+    def choose_game_files(self):
+        menu = tk.Menu(self.root, tearoff=False)
+        menu.add_command(label="Game folder…", command=self.choose_game_folder)
+        menu.add_command(label="Game file or ZIP…", command=self.choose_game_archive)
+        menu.add_separator()
+        menu.add_command(label="Register portable catalogue…", command=self.register_portable)
+        menu.add_command(label="Open compiled scene ZIP…", command=self.import_scene)
+        try:
+            menu.tk_popup(self.import_button.winfo_rootx(),
+                          self.import_button.winfo_rooty() + self.import_button.winfo_height())
+        finally:
+            menu.grab_release()
+
+    def choose_game_folder(self):
+        path = filedialog.askdirectory(parent=self.root, title="Select the original DOS game folder")
+        if path:
+            self.import_game(path)
+
+    def choose_game_archive(self):
+        path = filedialog.askopenfilename(
+            parent=self.root, title="Select an original DOS game file or ZIP",
+            filetypes=(("DOS game files and ZIPs", "*.lfl *.lec *.000 *.001 *.zip"), ("All files", "*.*")))
+        if path:
+            self.import_game(path)
+
+    def import_game(self, path):
+        self.import_button.configure(state="disabled")
+        self.status.set(f"Importing original game files from {path}…")
+
+        def failed(error):
+            self.import_button.configure(state="normal")
+            self.status.set("Game-file import failed. Open Error details for the decoder report.")
+
+        def complete(result):
+            catalogue, receipt = result
+            try:
+                self.game.set(self.mount(catalogue, receipt=receipt))
+                self.change_library()
+                self.save_settings()
+            finally:
+                self.import_button.configure(state="normal")
+            operation = "Reopened" if receipt["reused"] else "Imported"
+            self.status.set(
+                f"{operation} {receipt['asset_count']:,} assets and {receipt['references']:,} media links "
+                f"from {receipt['source']} · {receipt['decode_failures']:,} media issues, "
+                f"{receipt['unavailable_costume_selections']:,} unavailable costume selections. See Coverage.")
+
+        self.submit(f"Import original DOS game from {path}",
+                    lambda: build_import(path, self.import_cache, self.import_progress.put),
+                    complete, failed=failed)
+
+    def save_settings(self):
+        label = self.game.get()
+        saved = {row["path"]: row for row in self.preferences.data["libraries"].values()}
+        saved.update({str(path): {"path": str(path), "edition": self.editions[key][1],
+                                  "origin": "game-files" if key in self.import_info else "portable"}
+                      for key, path in self.paths.items()})
+        self.preferences.save(dict(self.preferences.data, geometry=self.root.geometry(),
+                                   active_library=str(self.paths[label]) if label in self.paths else "",
+                                   libraries=saved))
+
+    def change_library(self, event=None):
+        label = self.game.get()
+        identity = self.editions.get(label)
+        for button in (self.verify_button, self.coverage_button):
+            button.configure(state="normal" if identity else "disabled")
+        self.asset_id = None
+        if identity:
+            self.library = self.libraries[label]
+        self.records = dict(self.library.query(*identity)) if identity else {}
+        receipt = self.import_info.get(label)
+        self.status.set(f"Game files: {receipt['source']}" if receipt else
+                        str(self.paths[label]) if identity else
+                        "Import your original DOS VGA game files or register a local portable catalogue.")
+        self.refresh()
+        if event is not None:
+            self.save_settings()
+
+    def submit(self, operation, action, completed, current=lambda: True, failed=None):
+        future = self.executor.submit(action)
+        self.jobs.append((future, operation, completed, current, failed))
+        return future
+
+    def poll(self):
+        while True:
+            try:
+                self.status.set(self.import_progress.get_nowait())
+            except Empty:
+                break
+        for job in self.jobs[:]:
+            future, operation, completed, current, failed = job
+            if not future.done():
+                continue
+            self.jobs.remove(job)
+            if future.cancelled() or not current():
+                continue
+            try:
+                completed(future.result())
+            except Exception as exc:
+                self.report_error(operation, exc)
+                if failed is not None:
+                    failed(exc)
+        self.poll_after = self.root.after(20, self.poll)
+
+    def coverage(self):
+        label = self.game.get()
+        identity = self.editions[label]
+        dialog = tk.Toplevel(self.root)
+        dialog.title("Library coverage")
+        dialog.transient(self.root)
+        content = tk.Text(dialog, wrap="word", bg=PANEL, fg=INK, padx=12, pady=12)
+        scroll = ttk.Scrollbar(dialog, command=content.yview)
+        scroll.pack(side="right", fill="y")
+        content.configure(yscrollcommand=scroll.set)
+        content.pack(fill="both", expand=True)
+        path = self.paths[label]
+        receipt = self.import_info.get(label)
+        if receipt:
+            content.insert("end", f"Original game files: {receipt['source']}\n"
+                           f"Local cache: {path.parent}\n\n")
+            content.insert("end", path.with_name("import-coverage.json").read_text(encoding="utf-8"))
+        else:
+            content.insert("end", str(path) + "\n\n")
+            content.insert("end", json.dumps(self.library.coverage(*identity), indent=2))
+        content.configure(state="disabled")
+
+    def validate(self):
+        label = self.game.get()
+        identity = self.editions[label]
+        path = self.paths[label]
+        receipt = self.import_info.get(label)
+        self.status.set(f"Validating {path.name}…")
+
+        def check():
+            if receipt:
+                import_receipt(path)
+                sources = json.loads(path.read_bytes())["sources"]
+                if checked_archive(Path(receipt["source"])).sources != sources:
+                    raise ValueError("Original game files differ from this library. Import the current files again.")
+            library = AssetLibrary()
+            library.register(path, edition=identity[1])
+            return library.validate(*identity)
+
+        self.submit(f"Validate library {path}", check, lambda result: self.status.set(
+            f"{identity[0]} verified · {result['references']:,} media references · "
+            f"{result['unique_files']:,} unique files"),
+            lambda: self.game.get() == label)
+
+    def schedule_refresh(self, *_):
+        if self.refresh_after is not None:
+            self.root.after_cancel(self.refresh_after)
+        self.refresh_after = self.root.after(125, self.refresh)
+
+    def refresh(self, event=None):
+        if self.refresh_after is not None:
+            self.root.after_cancel(self.refresh_after)
+            self.refresh_after = None
+        collections = sorted({name for item in self.preferences.data["annotations"].values()
+                              for name in item.get("collections", [])}, key=str.casefold)
+        categories = ("All assets", *CATEGORIES, "Inventory", "Favourites",
+                      *(f"Collection · {name}" for name in collections))
+        self.categories.configure(values=categories)
+        if self.category.get() not in categories:
+            self.category.set("All assets")
+        self.tree.delete(*self.tree.get_children())
+        self.visible = {}
+        groups = set()
+        selected = None
+        for asset_id, record in sorted(self.records.items(), key=lambda pair: natural_key(pair[0].key)):
+            annotation = self.preferences.annotation(asset_id)
+            if not matches(record, annotation, self.category.get(), self.search.get(), self.media_only.get()):
+                continue
+            name = annotation.get("name") or record["semantics"].get("display_name") or asset_id.key
+            group = record["semantics"].get("character_group", {})
+            group_name = annotation.get("group") or group.get("name")
+            parent = ""
+            if group_name:
+                parent = ("user-group:" + annotation["group"] if annotation.get("group")
+                          else "source-group:" + group["id"])
+                if parent not in groups:
+                    self.tree.insert("", "end", iid=parent, text=group_name, open=True)
+                    groups.add(parent)
+            key = "asset:" + asset_id.key
+            text = ("★ " if annotation.get("favourite") else "") + name
+            if name != asset_id.key:
+                text += f" · {asset_id.key}"
+            self.tree.insert(parent, "end", iid=key, text=text)
+            self.visible[key] = asset_id
+            if asset_id == self.asset_id:
+                selected = key
+        self.count.configure(text=f"{len(self.visible):,} of {len(self.records):,} assets")
+        if selected:
+            self.tree.selection_set(selected)
+            self.tree.see(selected)
+            self.inspect()
+        else:
+            self.select()
+
+    def select(self, event=None):
+        selection = self.tree.selection()
+        asset_id = self.visible.get(selection[0]) if selection else None
+        if asset_id == self.asset_id and event is not None:
+            return
+        self.asset_id = asset_id
+        self.options = media_options(self.records[asset_id], self.preferences.annotation(asset_id)) if asset_id else []
+        self.linked_rooms = {}
+        self.room_variants = {}
+        self.archive_preview = None
+        self.components = {name for name in self.components if not name.startswith("Hide room/")}
+        room = bool(asset_id and self.records[asset_id]["kind"] == "room")
+        if room:
+            self.room_variants = available_configurations(asset_id, self.records[asset_id])
+            for role, config in self.room_variants.items():
+                self.options.append((f"Assembled · {config['label']}", role, ".zip"))
+            for link in self.preferences.data.get("room_scenes", {}).get(self.room_link_key(), []):
+                role = "local_scene_" + link["sha256"][:16]
+                self.linked_rooms[role] = link
+                self.options.append((f"Local animation · {Path(link['path']).stem}", role, ".zip"))
+        if room and self.records[asset_id]["metadata"].get("palette_cycles"):
+            self.options.append(("Palette cycle · archive-only preview", "archive_palette_preview", ".zip"))
+        animated = None
+        if room:
+            can_compile = ((self.room_variants or self.records[asset_id]["metadata"].get("palette_cycles")) and
+                           self.palette_archive(asset_id, self.library, prompt=False))
+            animated = self.animated_room_index(allow_archive=bool(can_compile))
+        self.room_mode.configure(state="readonly" if room else "disabled")
+        mode = "Assembled" if animated is not None and self.options[animated][1] in self.room_variants else "Animated"
+        modes = ["Static"]
+        if self.room_variants:
+            modes.append("Assembled")
+        if room and (self.animated_room_index() is not None or
+                     self.records[asset_id]["metadata"].get("palette_cycles") or
+                     any(configuration.get("palette_cycle") for configuration in self.room_variants.values())):
+            modes.append("Animated")
+        if room and any(suffix == ".zip" for _, _, suffix in self.options):
+            modes.append("Layers")
+        self.room_mode.configure(values=modes)
+        self.room_mode.set(mode if animated is not None else "Static" if room else "")
+        self.link_button.configure(state="normal" if room else "disabled")
+        self.role.configure(values=[label for label, _, _ in self.options],
+                            state="readonly" if self.options else "disabled")
+        self.role.set("")
+        if self.options:
+            self.role.current(animated if animated is not None else 0)
+        self.inspect()
+        self.choose_media()
+
+    def inspect(self):
+        asset_id = self.asset_id
+        self.details.configure(state="normal")
+        self.details.delete("1.0", "end")
+        self.title.configure(text="Select an asset")
+        for button in (self.edit, self.star, self.technical):
+            button.configure(state="normal" if asset_id else "disabled")
+        if asset_id:
+            record = self.records[asset_id]
+            annotation = self.preferences.annotation(asset_id)
+            self.title.configure(text=annotation.get("name") or
+                                 record["semantics"].get("display_name") or asset_id.key)
+            self.star.configure(text="Unfavourite" if annotation.get("favourite") else "Favourite")
+            for heading, rows in inspector_sections(asset_id, record, annotation):
+                self.details.insert("end", heading + "\n", "heading")
+                for label, value in rows:
+                    self.details.insert("end", f"{label}  ", "label")
+                    self.details.insert("end", value + "\n", "value")
+        else:
+            self.details.insert("end", "Select an asset to see its details.", "muted")
+        self.details.configure(state="disabled")
+
+    def show_source_record(self):
+        asset_id = self.asset_id
+        if asset_id is None:
+            return
+        record = self.records[asset_id]
+        dialog = tk.Toplevel(self.root)
+        dialog.title(f"Source record · {asset_id.game} / {asset_id.key}")
+        dialog.transient(self.root)
+        dialog.geometry("780x600")
+        dialog.configure(bg=BG)
+        header = ttk.Frame(dialog, padding=10)
+        header.pack(fill="x")
+        label = self.game.get()
+        receipt = self.import_info.get(label)
+        provenance = f"Game files: {receipt['source']}" if receipt else str(self.paths[label])
+        ttk.Label(header, text=provenance,
+                  wraplength=540).pack(side="left", fill="x", expand=True)
+        payload = json.dumps(record, indent=2, ensure_ascii=False)
+
+        def copy_record():
+            dialog.clipboard_clear()
+            dialog.clipboard_append(payload)
+            copy.configure(text="Copied")
+
+        copy = ttk.Button(header, text="Copy JSON", command=copy_record)
+        copy.pack(side="right")
+        content = tk.Text(dialog, wrap="word", bg=PANEL, fg=INK, padx=12, pady=10)
+        scroll = ttk.Scrollbar(dialog, command=content.yview)
+        content.configure(yscrollcommand=scroll.set)
+        scroll.pack(side="right", fill="y")
+        content.pack(fill="both", expand=True)
+        content.insert("end", payload)
+        content.configure(state="disabled")
+        dialog.bind("<Escape>", lambda event: dialog.destroy())
+
+    def favourite(self):
+        annotation = self.preferences.annotation(self.asset_id)
+        self.preferences.annotate(self.asset_id, dict(annotation, favourite=not annotation.get("favourite")))
+        self.refresh()
+
+    def edit_annotation(self):
+        asset_id = self.asset_id
+        annotation = self.preferences.annotation(asset_id)
+        dialog = tk.Toplevel(self.root)
+        dialog.title("Edit annotation")
+        dialog.transient(self.root)
+        dialog.configure(bg=BG)
+        dialog.grab_set()
+        form = ttk.Frame(dialog, padding=18)
+        form.pack(fill="both", expand=True)
+        fields = {}
+        for row, (name, label) in enumerate((
+            ("name", "Display name"), ("description", "Description"), ("tags", "Tags (comma-separated)"),
+            ("classification", "Classification"), ("group", "Character or cue group"),
+            ("collections", "Collections (comma-separated)"),
+        )):
+            value = annotation.get(name, "")
+            var = tk.StringVar(value=", ".join(value) if isinstance(value, list) else value)
+            fields[name] = var
+            ttk.Label(form, text=label).grid(row=row, column=0, sticky="w", padx=(0, 12), pady=5)
+            widget = (ttk.Combobox(form, textvariable=var, state="readonly",
+                                   values=("", *sorted(CLASSIFICATIONS)))
+                      if name == "classification" else ttk.Entry(form, textvariable=var, width=42))
+            widget.grid(row=row, column=1, sticky="ew")
+
+        def save():
+            update = {name: var.get().strip() for name, var in fields.items()}
+            for name in ("tags", "collections"):
+                update[name] = list(dict.fromkeys(
+                    item.strip() for item in update[name].split(",") if item.strip()))
+            if update["classification"]:
+                update["classification_status"] = "user-confirmed"
+            self.preferences.annotate(asset_id, dict(annotation, **update))
+            dialog.destroy()
+            self.refresh()
+
+        ttk.Button(form, text="Save annotation", style="Accent.TButton", command=save).grid(
+            row=len(fields), column=1, sticky="e", pady=(12, 0))
+        dialog.bind("<Escape>", lambda event: dialog.destroy())
+
+    def room_link_key(self):
+        return json.dumps([str(self.paths[self.game.get()]), self.asset_id.key])
+
+    def animated_room_index(self, allow_archive=False):
+        packaged = next((i for i, (_, role, suffix) in enumerate(self.options)
+                         if suffix == ".zip" and role != "archive_palette_preview" and
+                         (allow_archive or not role.startswith("room_configuration_"))), None)
+        if packaged is not None or not allow_archive:
+            return packaged
+        return next((i for i, (_, role, _) in enumerate(self.options)
+                     if role == "archive_palette_preview"), None)
+
+    def link_room(self):
+        path = filedialog.askopenfilename(parent=self.root, title="Link a compiled room scene",
+                                          filetypes=[("Compiled scene ZIP", "*.zip")])
+        if not path:
+            return
+        path = Path(path).resolve()
+        library, asset, key = self.library, self.asset_id, self.room_link_key()
+        def prepare():
+            checksum = digest_file(path)
+            room, _ = library.open_scene_package(asset.game, asset.edition, path)
+            if room != asset or digest_file(path) != checksum:
+                raise ValueError("Package does not match the selected room or changed during validation")
+            return {"path": str(path), "sha256": checksum}
+        def complete(link):
+            links = dict(self.preferences.data.get("room_scenes", {}))
+            links[key] = [row for row in links.get(key, []) if row["path"] != link["path"]] + [link]
+            self.preferences.save(dict(self.preferences.data, room_scenes=links))
+            if self.asset_id == asset and self.room_link_key() == key:
+                self.select()
+        self.submit(f"Link room scene {path}", prepare, complete)
+
+    def select_room_mode(self, event=None):
+        if self.room_mode.get() == "Layers":
+            if self.unfiltered_scene is None:
+                index = self.animated_room_index(allow_archive=True)
+                if index is not None:
+                    self.role.current(index)
+                    self.choose_media()
+            else:
+                self.room_layers()
+            return
+        mode = self.room_mode.get()
+        if mode == "Assembled":
+            index = next((i for i, (_, role, _) in enumerate(self.options) if role in self.room_variants), None)
+        elif mode == "Animated":
+            index = self.animated_room_index(allow_archive=True)
+        else:
+            index = next((i for i, (_, role, _) in enumerate(self.options) if role == "room_layer"), None)
+        if index is not None:
+            self.role.current(index)
+            self.choose_media()
+        else:
+            self.room_mode.set("Static")
+            self.timing_note.set("Static-only or partial coverage · no compiled room animation linked.")
+
+    def room_layers(self):
+        dialog = tk.Toplevel(self.root)
+        dialog.title("Room components")
+        dialog.transient(self.root)
+        panel = ttk.Frame(dialog, padding=12)
+        panel.pack(fill="both", expand=True)
+        configured = self.unfiltered_scene.source.get("room_configuration", {}) if self.unfiltered_scene else {}
+        tracks = tuple(dict.fromkeys(row["category"] for row in configured.get("components", ())))
+        layers = ["Background", *(tracks or ROOM_TRACKS), "Depth masks"]
+        if self.unfiltered_scene and self.unfiltered_scene.palette_frames:
+            layers.insert(1, "Palette cycling")
+        for name in layers:
+            flag = tk.BooleanVar(value=name in self.components)
+            def change(name=name, flag=flag):
+                if flag.get():
+                    self.components.add(name)
+                else:
+                    self.components.discard(name)
+                self.apply_room_filter()
+            ttk.Checkbutton(panel, text=name, variable=flag, command=change).pack(anchor="w")
+        if configured:
+            ttk.Separator(panel).pack(fill="x", pady=6)
+            for row in configured["components"]:
+                key = f"Hide room/room-object-{row['object']}"
+                visible = tk.BooleanVar(value=key not in self.components)
+
+                def toggle(key=key, visible=visible):
+                    if visible.get():
+                        self.components.discard(key)
+                    else:
+                        self.components.add(key)
+                    self.apply_room_filter()
+
+                ttk.Checkbutton(panel, text=f"Object {row['object']} · {row['category']}",
+                                variable=visible, command=toggle).pack(anchor="w")
+
+    def apply_room_filter(self):
+        if self.unfiltered_scene is None:
+            return
+        asset = self.asset_id
+        self.scene = filter_room(self.unfiltered_scene, self.components, lambda costume:
+                                 self.library.semantics(AssetId(asset.game, asset.edition, f"costume:{costume}"))["classification"])
+        self.rendered_ms = None
+        self.seek(self.position)
+
+    def palette_archive(self, asset, library, *, prompt=True):
+        label = self.game.get()
+        digest = library.catalogue_digest(asset.game, asset.edition)
+        paths = self.preferences.data.get("palette_archives", {})
+        if digest in paths and Path(paths[digest]).exists():
+            return paths[digest]
+        receipt = self.import_info.get(label)
+        if receipt and Path(receipt["source"]).exists():
+            return receipt["source"]
+        rows = library.archive_sources(asset.game, asset.edition)
+        files = [Path(row["label"]) for row in rows]
+        if files and all(path.is_absolute() and path.is_file() and path.parent == files[0].parent for path in files):
+            return str(files[0].parent)
+        if prompt:
+            return filedialog.askdirectory(parent=self.root, title="Locate the matching original DOS game folder")
+        return None
+
+    def change_play_mode(self, event=None):
+        self.stop()
+        if self.timing and self.play_mode.get() == MODES[2]:
+            self.seek(self.timing.intro)
+            if not self.timing.period:
+                self.timing_note.set(self.timing.label + " · no repeating section")
+        elif self.timing:
+            self.timing_note.set(self.timing.label)
+
+    def step_preview(self, direction):
+        self.stop()
+        tick = self.timing.tick if self.timing else STEP
+        self.seek((int(self.position // tick) + direction) * tick)
+
+    def retry_room_preview(self):
+        if self.retry_role is not None:
+            self.role.current(self.retry_role)
+            self.choose_media()
+
+    def choose_media(self, event=None):
+        self.retry_role = None
+        self.retry_preview.pack_forget()
+        if self.preview_future:
+            self.preview_future.cancel()
+        self.generation += 1
+        generation = self.generation
+        self.stop()
+        self.scene = self.image = self.audio = None
+        self.timing = self.unfiltered_scene = None
+        self.archive_preview = None
+        self.position = 0.0
+        self.rendered_ms = None
+        self.draw()
+        self.canvas.xview_moveto(0)
+        self.canvas.yview_moveto(0)
+        self.set_transport()
+        self.layer_button.configure(state="disabled")
+        self.timing_note.set("")
+        index = self.role.current()
+        self.export.configure(state="disabled")
+        self.compose.configure(state="disabled")
+        if index < 0:
+            self.preview_note.set("No playable media. Inspect coverage for unsupported or initialization-dependent selections."
+                                  if self.asset_id else "")
+            return
+        self.preview_note.set("Loading and checking media…")
+        asset_id, (_, role, _) = self.asset_id, self.options[index]
+        library = self.library
+        link = self.linked_rooms.get(role)
+        catalogue = self.paths[self.game.get()]
+        configuration = self.room_variants.get(role)
+        archive = None
+
+        def prepare():
+            if archive:
+                if configuration:
+                    result = room_configuration_scene(library, asset_id, catalogue, archive,
+                                                      self.preferences.path.parent / "room-variants", configuration)
+                    return "archive_configuration", (*result, archive)
+                try:
+                    result = palette_scene(library, asset_id, catalogue, archive,
+                                           self.preferences.path.parent / "palette-previews")
+                except NoVisiblePaletteChange as exc:
+                    return "static_only", str(exc)
+                return "archive_palette", (*result, archive)
+            if link:
+                if digest_file(Path(link["path"])) != link["sha256"]:
+                    raise ValueError("Linked scene package changed. Link it again to verify the replacement.")
+                return "scene", library.open_scene_package(asset_id.game, asset_id.edition, link["path"])[1]
+            if role.endswith("_initialized"):
+                from .workbench_playback import costume_playback
+                source = SourceLibrary(catalogue, library, (asset_id.game, asset_id.edition))
+                return "costume", costume_playback(source.preview_selection(asset_id, role))
+            return open_preview(library, asset_id, role)
+        def current():
+            return generation == self.generation
+
+        def fallback(reason, *, retry=False):
+            if not current():
+                return
+            if retry:
+                self.retry_role = index
+                self.retry_preview.pack(side="left", padx=(4, 0))
+            room_image = next((i for i, (_, option, _) in enumerate(self.options)
+                               if option == "room_layer"), None)
+            if role == "room_layer" or room_image is None:
+                self.preview_note.set(reason)
+                return
+            self.room_mode.set("Static")
+            self.role.current(room_image)
+            self.preview_note.set(f"{reason} · Checking static fallback…")
+
+            def show_static(result):
+                self.show_media(result)
+                self.timing_note.set(f"Static fallback · {reason}")
+
+            def fallback_failed(_):
+                if current():
+                    self.preview_note.set(f"{reason} · Static fallback unavailable")
+
+            self.preview_future = self.submit(
+                f"Load static fallback for {asset_id.key}",
+                lambda: open_preview(library, asset_id, "room_layer"), show_static, current, fallback_failed)
+
+        def completed(result):
+            if result[0] == "static_only":
+                fallback(result[1])
+            else:
+                self.show_media(result)
+
+        def preview_failed(exc):
+            action = "Animated preview" if room_animation else "Preview"
+            fallback(f"{action} failed: {exc}", retry=True)
+
+        room_animation = self.records[asset_id]["kind"] == "room" and role != "room_layer"
+        if role == "archive_palette_preview" or configuration:
+            archive = self.palette_archive(asset_id, library)
+            if not archive:
+                fallback("Original game folder not selected", retry=True)
+                return
+        self.preview_future = self.submit(
+            f"Load preview for {asset_id.game}/{asset_id.edition}/{asset_id.key} ({role})",
+            prepare, completed, current, preview_failed)
+
+    def show_media(self, result):
+        kind, payload = result
+        record = self.records[self.asset_id]
+        if kind == "costume":
+            self.scene, self.timing = payload
+            self.play_mode.set(MODES[0])
+            self.timing_note.set(self.timing.label)
+            self.seek(0)
+        elif kind in {"scene", "archive_palette", "archive_configuration"}:
+            if kind != "scene":
+                payload, path, archive = payload
+                self.archive_preview = path
+                digest = self.library.catalogue_digest(self.asset_id.game,self.asset_id.edition)
+                paths = dict(self.preferences.data.get("palette_archives",{}), **{digest:archive})
+                self.preferences.save(dict(self.preferences.data,palette_archives=paths))
+            self.scene = payload
+            if record["kind"] == "room":
+                self.unfiltered_scene = payload
+                self.layer_button.configure(state="normal")
+                show_layers = self.room_mode.get() == "Layers"
+                configuration = payload.source.get("room_configuration")
+                mode = "Assembled" if configuration else "Animated"
+                self.room_mode.set("Layers" if show_layers else mode)
+                if configuration:
+                    palette = " · palette cadence authored" if payload.background_animated else " · static scenery"
+                    self.timing_note.set(configuration["label"] + palette)
+                    if not payload.background_animated:
+                        from .workbench_playback import Playback
+                        self.timing = Playback("Static assembled configuration", payload.duration_ms, STEP, pose=True)
+                else:
+                    self.timing_note.set("Palette-only animation · archive cycle records · authored timing"
+                                         if kind == "archive_palette" else
+                                         "Reconstructed room · supported tracks only · cast is optional")
+                self.apply_room_filter()
+                if show_layers:
+                    self.room_layers()
+            else:
+                self.seek(0)
+        elif kind == "image":
+            self.image = payload
+            self.draw()
+            self.preview_note.set(f"{payload.width} × {payload.height} px · decoded library image")
+            if record["kind"] == "room":
+                self.room_mode.set("Static")
+                partial = record["metadata"].get("palette_cycles")
+                note = ("Static preview" if self.animated_room_index() is not None else
+                        "Static preview · choose Animated to compile the indexed palette cycles." if partial else
+                        "Static-only room · no reconstructed scene linked.")
+                self.timing_note.set(note)
+        else:
+            self.audio, rendition = payload
+            provenance = "Verified native rendition" if rendition else "Packaged WAV"
+            self.preview_note.set(provenance + " · Windows audio playback")
+        self.set_transport()
+        _, role, suffix = self.options[self.role.current()]
+        if role not in self.linked_rooms and not role.endswith("_initialized") and not self.archive_preview:
+            self.export.configure(state="normal")
+        record = self.records[self.asset_id]
+        if ((record["kind"] == "room" and (role == "room_layer" or suffix == ".zip"))
+                or (record["kind"] == "costume" and DIRECTION.fullmatch(role))
+                or (record["kind"] == "object" and role.startswith("im") and "_zp" not in role)):
+            self.compose.configure(state="normal")
+
+    def change_workspace(self, event=None):
+        selected = self.tabs.select()
+        if selected != str(self.create_tab):
+            self.editor.stop()
+        else:
+            self.stop()
+
+    def new_document(self):
+        if hasattr(self, "editor") and self.editor.winfo_exists():
+            self.editor.stop()
+        editor = SceneEditor(self.document_tabs, self)
+        tooltips(editor)
+        self.documents[str(editor)] = editor
+        self.document_tabs.add(editor, text="New scene")
+        self.document_tabs.select(editor)
+        self.editor = editor
+        return editor
+
+    def switch_document(self, event=None):
+        current = self.documents.get(self.document_tabs.select())
+        if current is not None and current is not self.editor:
+            if self.editor.winfo_exists():
+                self.editor.stop()
+            self.editor = current
+
+    def new_from_room(self):
+        self.tabs.select(0)
+        self.search_box.focus_set()
+        self.status.set("Select a room and click Use in Create to open a new scene document.")
+
+    def update_document_title(self, editor):
+        if editor.model and str(editor) in self.documents:
+            name = editor.project_path.stem if editor.project_path else f"{editor.model.asset.game} {editor.model.asset.key}"
+            self.document_tabs.tab(editor, text=name + (" *" if editor.dirty() else ""))
+
+    def autosave_path(self, editor):
+        return self.preferences.path.parent / "recovery" / f"{editor.document_id}.json"
+
+    def autosave(self):
+        try:
+            for editor in self.documents.values():
+                if editor.dirty() and editor.background_ref:
+                    write_project(self.autosave_path(editor), project_document(editor))
+        except (ValueError, OSError) as exc:
+            self.report_error("Autosave scene projects", exc)
+        finally:
+            self.autosave_after = self.root.after(15000, self.autosave)
+
+    def save_project(self, editor=None, save_as=False):
+        editor = editor or self.editor
+        if not editor.model or not editor.background_ref:
+            return False
+        path = editor.project_path
+        if path is None or save_as:
+            target = filedialog.asksaveasfilename(parent=self.root, title="Save editable scene",
+                       defaultextension=".scummscene", filetypes=[("ScummBucket project", "*.scummscene")])
+            if not target:
+                return False
+            path = Path(target).resolve()
+        write_project(path, project_document(editor))
+        editor.project_path, editor.saved_state = path, editor.document_state()
+        self.autosave_path(editor).unlink(missing_ok=True)
+        self.remember_project(path)
+        self.update_document_title(editor)
+        self.status.set(f"Saved editable scene to {path}")
+        return True
+
+    def remember_project(self, path):
+        path = str(Path(path).resolve())
+        recent = self.preferences.data.get("recent_projects", [])
+        self.preferences.save(dict(self.preferences.data,
+                                   recent_projects=[path, *(p for p in recent if p != path)][:10]))
+
+    def project_menu(self):
+        menu = tk.Menu(self.root, tearoff=False)
+        for path in self.preferences.data.get("recent_projects", []):
+            menu.add_command(label=Path(path).name, command=lambda path=path: self.open_project(path))
+        recovery = self.preferences.path.parent / "recovery"
+        if recovery.is_dir():
+            recoveries = sorted(recovery.glob("*.json"), key=lambda path: path.stat().st_mtime, reverse=True)
+            if recoveries:
+                menu.add_separator()
+            for path in recoveries[:10]:
+                data = read_project(path)
+                room = data["room"]
+                menu.add_command(label=f"Recover {room['game']} {room['key']} · {path.stem[:8]}",
+                                 command=lambda path=path: self.open_project(path, recovering=True))
+        if menu.index("end") is None:
+            menu.add_command(label="No recent projects or recovery files", state="disabled")
+        try:
+            menu.tk_popup(self.root.winfo_pointerx(), self.root.winfo_pointery())
+        finally:
+            menu.grab_release()
+
+    def open_project(self, path=None, recovering=False):
+        if self.restore_future is not None:
+            self.status.set("Wait for saved libraries to finish checking before opening a project.")
+            return
+        path = path or filedialog.askopenfilename(parent=self.root, title="Open an editable scene",
+                                                   filetypes=[("ScummBucket project", "*.scummscene")])
+        if not path:
+            return
+        available = self.registered_sources()
+
+        def prepare():
+            document = read_project(path)
+            asset = AssetId(**document["room"])
+            def resolve(reference, identity):
+                for catalogue, library, candidate in available:
+                    if candidate != identity or library.catalogue_digest(*identity) != reference["sha256"]:
+                        continue
+                    binding = SourceLibrary(catalogue, library, identity)
+                    if "archives" in reference and binding.descriptor()["archives"] != reference["archives"]:
+                        raise ValueError(f"Archive provenance changed for {catalogue}")
+                    return binding
+                raise ValueError(f"Missing or changed project library {identity[0]}/{identity[1]}: {reference['path']}")
+
+            identity = asset.game, asset.edition
+            primary = resolve(document["library"], identity)
+            catalogue, library = primary.path, primary.library
+            bindings = {primary.digest: primary}
+            if document["schema"] == MULTI_SCHEMA:
+                for key, ref in document["sources"].items():
+                    binding = resolve(ref, (ref["game"], ref["edition"]))
+                    if binding.digest != key:
+                        raise ValueError("Project source key differs from catalogue fingerprint")
+                    bindings[key] = binding
+            bg = document["background"]
+            media = library.media_path(asset, bg["role"]) if "role" in bg else Path(bg["package"])
+            if digest_file(media) != bg["sha256"]:
+                raise ValueError("Project background differs from its saved fingerprint")
+            if "package" in bg:
+                matched, base = library.open_scene_package(*identity, media)
+                if matched != asset:
+                    raise ValueError("Compiled package belongs to a different room")
+                bindings.update(verified_scene_sources(base, available))
+            else:
+                base, _ = load_room(library, asset, bg["role"], None)
+            if "components" in bg:
+                filtered = filter_room(base, set(bg["components"]), lambda cost:
+                    library.semantics(AssetId(asset.game,asset.edition,f"costume:{cost}"))["classification"])
+                base = replace(filtered, entities=base.entities) if base.source.get("room_configuration") else filtered
+            return document, asset, base, load_room_mask(library, asset, base, "zp01"), catalogue, library, bindings
+
+        def complete(result):
+            document, asset, base, mask, catalogue, library, bindings = result
+            existing = next((doc for doc in self.documents.values()
+                             if doc.document_id == document["id"]), None)
+            if existing:
+                self.document_tabs.select(existing)
+                self.editor = existing
+                self.tabs.select(self.create_tab)
+                return
+            editor = self.editor if not self.editor.model else self.new_document()
+            try:
+                editor.start_room(asset, base, mask, library, catalogue, document["background"])
+                editor.sources.update(bindings)
+                model, loop = restore_recipe(document, editor.model)
+                editor.serial = max((int(key[6:]) for key in model.layers), default=0)
+                editor.document_id = document["id"]
+                editor.view = restore_view(document["view"])
+                editor.update_model(model, document["selected"], loop=loop, repeat=document["repeat"], record=False)
+                editor.seek(document["playhead"])
+            except Exception:
+                self.discard_document(editor)
+                raise
+            if not recovering:
+                editor.project_path = Path(path).resolve()
+                editor.saved_state = editor.document_state()
+                self.remember_project(path)
+            self.update_document_title(editor)
+            self.tabs.select(self.create_tab)
+            self.status.set("Recovered unsaved scene" if recovering else f"Opened project {path}")
+
+        self.submit(f"Open project {path}", prepare, complete)
+
+    def confirm_close_document(self, editor):
+        if not editor.dirty():
+            return True
+        result = messagebox.askyesnocancel("Unsaved scene",
+                    "Save your changes before closing this scene?", parent=self.root)
+        if result is None:
+            return False
+        return self.save_project(editor) if result else True
+
+    def discard_document(self, editor):
+        if editor.inspector and editor.inspector.winfo_exists():
+            editor.inspector.close()
+        self.documents.pop(str(editor))
+        self.document_tabs.forget(editor)
+        if editor.thumbnail_timer is not None:
+            editor.after_cancel(editor.thumbnail_timer)
+        editor.destroy()
+        if not self.documents:
+            self.new_document()
+        else:
+            self.switch_document()
+
+    def close_scene(self):
+        editor = self.editor
+        if self.confirm_close_document(editor):
+            self.autosave_path(editor).unlink(missing_ok=True)
+            self.discard_document(editor)
+
+    def bind_shortcuts(self):
+        keys = {
+            "<Control-z>": lambda: self.editor.restore_history("undo"),
+            "<Control-y>": lambda: self.editor.restore_history("redo"),
+            "<Control-Shift-Z>": lambda: self.editor.restore_history("redo"),
+            "<Control-s>": self.save_project,
+            "<Control-Shift-S>": lambda: self.save_project(save_as=True),
+            "<Control-d>": lambda: self.editor.deselect(),
+            "<Control-Shift-D>": lambda: self.editor.duplicate_layer(),
+            "<plus>": lambda: self.editor.adjust_layer("scale", 5),
+            "<minus>": lambda: self.editor.adjust_layer("scale", -5),
+            "<KP_Add>": lambda: self.editor.adjust_layer("scale", 5),
+            "<KP_Subtract>": lambda: self.editor.adjust_layer("scale", -5),
+            "<h>": lambda: self.editor.toggle_layer_property("visible"),
+            "<l>": lambda: self.editor.toggle_layer_property("locked"),
+            "<Control-bracketright>": lambda: self.editor.move_layer(1),
+            "<Control-bracketleft>": lambda: self.editor.move_layer(-1),
+            "<Alt-Up>": lambda: self.editor.adjust_layer("depth", 1),
+            "<Alt-Down>": lambda: self.editor.adjust_layer("depth", -1),
+            "<Alt-Left>": lambda: self.editor.adjust_layer("phase_ms", -100),
+            "<Alt-Right>": lambda: self.editor.adjust_layer("phase_ms", 100),
+            "<r>": lambda: self.editor.change_facing(),
+            "<F2>": lambda: self.editor.rename_layer(),
+            "<m>": lambda: self.editor.toggle_layer_property("occlude"),
+            "<Delete>": lambda: self.editor.remove_layer(),
+            "<f>": lambda: self.editor.fit_view(),
+            "<Home>": lambda: self.editor.seek(0),
+            "<Escape>": lambda: self.editor.escape(),
+        }
+        for name, vector in (("Left",(-1,0)),("Right",(1,0)),("Up",(0,-1)),("Down",(0,1))):
+            for prefix, distance in (("",1),("Shift-",10)):
+                def move(vector=vector, distance=distance):
+                    key = self.editor.selected()
+                    if key:
+                        self.editor.move_at_playhead(key, vector[0]*distance, vector[1]*distance)
+                keys[f"<{prefix}{name}>"] = move
+        def invoke(event, action):
+            if self.tabs.select() != str(self.create_tab):
+                return None
+            if event.widget.winfo_class() in {"TEntry","Entry","Text","TCombobox","TScale","Spinbox","TSpinbox"}:
+                return None
+            action()
+            return "break"
+        for key, action in keys.items():
+            self.root.bind(key, lambda event, action=action: invoke(event, action), add="+")
+
+    def show_shortcuts(self):
+        messagebox.showinfo("Scene editor shortcuts",
+            "Ctrl+Z Undo · Ctrl+Y or Ctrl+Shift+Z Redo\nCtrl+S Save · Ctrl+Shift+S Save As\n"
+            "Ctrl+D Deselect · Ctrl+Shift+D Duplicate · Delete Remove\nArrow keys Move 1 pixel · Shift+arrows Move 10 pixels\n"
+            "+/− Scale 5% · H Visibility · L Lock · Ctrl+[/] Draw order\n"
+            "Alt+Up/Down Depth 1 · Alt+Left/Right Phase 100 ms · R Facing · F2 Rename · M Depth mask\n"
+            "Wheel Zoom · Middle drag or Space+drag Pan\nF Fit · Home Start timeline · Esc Cancel gesture or deselect",
+            parent=self.root)
+
+    def send_to_editor(self):
+        asset = self.asset_id
+        _, role, _ = self.options[self.role.current()]
+        record = self.records[asset]
+        path = self.paths[self.game.get()]
+        if record["kind"] != "room":
+            source = SourceLibrary(path, self.library, (asset.game, asset.edition))
+            self.editor.add_layer(asset, role, source=source)
+            self.tabs.select(self.create_tab)
+            return
+        mask = next((ref["role"] for ref in record.get("media", []) if ref["role"] == "zp01"), None)
+
+        library = self.library
+        preview_scene = self.scene
+        if preview_scene and preview_scene.source.get("room_configuration"):
+            preview_scene = replace(preview_scene, entities=self.unfiltered_scene.entities)
+        components = set(self.components) if self.unfiltered_scene else None
+        link = self.linked_rooms.get(role)
+        if self.archive_preview:
+            link = reference(self.archive_preview)
+            link["path"] = link.pop("package")
+        available = self.registered_sources()
+
+        def prepare_room():
+            media = Path(link["path"]) if link else library.media_path(asset, role)
+            bg = reference(media, None if link else role, components)
+            if link and bg["sha256"] != link["sha256"]:
+                raise ValueError("Linked room package changed after preview validation")
+            if preview_scene is not None and role != "room_layer":
+                return (preview_scene, load_room_mask(library, asset, preview_scene, mask), library, path, bg,
+                        verified_scene_sources(preview_scene, available))
+            return (*load_room(library, asset, role, mask), library, path, bg)
+
+        def finished(result):
+            editor = self.editor if not self.editor.model else self.new_document()
+            editor.start_room(asset, *result)
+            self.tabs.select(self.create_tab)
+
+        self.submit(f"Open room {asset.key} in Create", prepare_room, finished)
+
+    def set_transport(self):
+        self.play.configure(state="normal" if (self.scene and not (self.timing and self.timing.pose)) or self.audio
+                            else "disabled")
+        self.play_mode.configure(state="readonly" if self.timing and not self.timing.pose else "disabled")
+        for widget in [*self.steps, self.timebar, self.speed]:
+            widget.configure(state=("readonly" if widget is self.speed else "normal")
+                             if self.scene else "disabled")
+        self.timebar.configure(to=max(1, (self.timing.duration if self.timing else self.scene.duration_ms) - 1) if self.scene else 1)
+
+    def seek(self, position):
+        if not self.scene:
+            return
+        duration = self.timing.duration if self.timing else self.scene.duration_ms
+        self.position = max(0, min(float(position), duration - 1))
+        ms = int(self.position)
+        # Setting the Scale widget directly invokes seek again through its command.
+        self.time_value.set(ms)
+        if ms != self.rendered_ms:
+            self.image = self.scene.frame_at(ms)
+            self.rendered_ms = ms
+            self.draw()
+            self.preview_note.set(
+                f"{self.image.width} × {self.image.height} px · compiled playback · "
+                f"{ms / 1000:.2f} / {duration / 1000:.2f} s")
+
+    def toggle_play(self):
+        if self.playing:
+            self.stop()
+            return
+        if self.audio:
+            with wave.open(str(self.audio), "rb") as audio:
+                duration = audio.getnframes() / audio.getframerate()
+            winsound.PlaySound(str(self.audio), winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT)
+            self.audio_end = time.monotonic() + duration
+        elif not self.scene:
+            return
+        if self.timing and self.position >= self.timing.duration - 1:
+            self.seek(0)
+        self.playing = True
+        self.last_tick = time.monotonic()
+        self.play.configure(text="Stop" if self.audio else "Pause")
+        if self.timing:
+            self.timing_note.set(self.timing.label + " · playing")
+
+    def stop(self):
+        if self.audio and self.playing:
+            winsound.PlaySound(None, 0)
+        self.playing = False
+        self.play.configure(text="Play")
+        if self.timing:
+            self.timing_note.set(self.timing.label)
+
+    def tick(self):
+        self.editor.tick()
+        try:
+            if self.playing:
+                now = time.monotonic()
+                if self.scene:
+                    elapsed = (now - self.last_tick) * 1000 * float(self.speed.get())
+                    self.last_tick = now
+                    if self.timing:
+                        position, playing = self.timing.advance(self.position + elapsed, self.play_mode.get())
+                        self.seek(position)
+                        if not playing:
+                            self.stop()
+                            self.timing_note.set(self.timing.label + " · holding terminal pose")
+                    else:
+                        self.seek((self.position + elapsed) % self.scene.duration_ms)
+                elif now >= self.audio_end:
+                    self.stop()
+        except Exception as exc:
+            self.report_error(f"Play {self.asset_id.key if self.asset_id else 'preview'}", exc)
+            self.stop()
+        finally:
+            self.tick_after = self.root.after(33, self.tick)
+
+    def draw(self, event=None):
+        if self.image is None:
+            self.canvas.itemconfigure(self.canvas_image, image="")
+            self.photo = None
+            self.canvas.configure(scrollregion=(0, 0, 0, 0))
+            return
+        width, height = self.canvas.winfo_width(), self.canvas.winfo_height()
+        iw, ih = self.image.size
+        choice = self.zoom.get()
+        ratio = (min(width / iw, height / ih) if choice == "Fit" else int(choice[:-1]))
+        size = max(1, int(iw * ratio)), max(1, int(ih * ratio))
+        scaled = self.image.resize(size, Image.Resampling.NEAREST)
+        if self.photo is not None and (self.photo.width(), self.photo.height()) == size:
+            self.photo.paste(scaled)
+        else:
+            self.photo = ImageTk.PhotoImage(scaled, master=self.root)
+            self.canvas.itemconfigure(self.canvas_image, image=self.photo)
+        sw, sh = max(width, size[0]), max(height, size[1])
+        self.canvas.configure(scrollregion=(0, 0, sw, sh))
+        self.canvas.coords(self.canvas_image, sw // 2, sh // 2)
+
+    def registered_sources(self):
+        return [(self.paths[key], library, self.editions[key]) for key, library in self.libraries.items()]
+
+    def export_scene(self, mode):
+        scene = self.editor.scene
+        if scene is None:
+            raise ValueError("Open a scene in Create before exporting")
+        fps = Fraction(self.scene_fps.get()) if mode != "zip" else None
+        if fps is not None and not 0 < fps <= 240:
+            raise ValueError("Frame rate must be greater than zero and at most 240")
+        target = filedialog.asksaveasfilename(
+            parent=self.root, title="Name the new PNG sequence folder" if mode == "png" else "Export active scene",
+            defaultextension="" if mode == "png" else "." + mode)
+        if not target:
+            return
+        output = Path(target)
+
+        def publish():
+            if mode == "zip":
+                return export_compiled_scene(scene, output)
+            if mode == "gif":
+                return export_scene_gif(scene, output, fps)
+            from math import ceil
+            count = ceil(scene.duration_ms * fps / 1000)
+            if count > 12000 or count * scene.size[0] * scene.size[1] > 600_000_000:
+                raise ValueError("PNG export exceeds the frame or pixel budget")
+            count = scene.export_png(output, fps)
+            write_project(output / "scene-provenance.json",
+                          {**scene_metadata(scene), "fps": str(fps), "frames": count})
+            return count
+
+        self.status.set(f"Exporting {output}…")
+        self.submit(f"Export scene to {output}", publish,
+                    lambda result: self.status.set(f"Exported scene to {output}"))
+
+    def export_media(self):
+        asset_id = self.asset_id
+        _, role, suffix = self.options[self.role.current()]
+        output = filedialog.asksaveasfilename(parent=self.root, defaultextension=suffix,
+                                             initialfile=asset_id.key.replace(":", "-") + "-" + role + suffix)
+        if output:
+            library = self.library
+            self.submit(f"Export media to {output}",
+                        lambda: library.export_media(asset_id, role, output),
+                        lambda _: self.status.set(f"Media saved to {output}"))
+
+    def report_error(self, operation, error):
+        summary, details = record_error(self.log_path, operation, error)
+        self.errors.append(details)
+        self.show_error_banner(summary)
+
+    def show_error_banner(self, summary):
+        self.error_summary.set(summary)
+        self.error_banner.pack(before=self.tabs, fill="x", padx=14, pady=(0, 6))
+        self.root.bell()
+
+    def show_errors(self):
+        dialog = tk.Toplevel(self.root)
+        dialog.title("ScummBucket error details")
+        dialog.transient(self.root)
+        dialog.geometry("840x460")
+        ttk.Label(dialog, text=f"Diagnostic log  {self.log_path}", padding=8).pack(anchor="w")
+        content = tk.Text(dialog, wrap="word", bg=PANEL, fg=INK, padx=10, pady=10)
+        scroll = ttk.Scrollbar(dialog, command=content.yview)
+        content.configure(yscrollcommand=scroll.set)
+        scroll.pack(side="right", fill="y")
+        content.pack(fill="both", expand=True)
+        content.insert("end", "\n".join(reversed(self.errors)))
+        crash_path = self.preferences.path.with_suffix(".crash.log")
+        try:
+            if crash_path.exists() and crash_path.stat().st_size:
+                # The on-disk log retains the full history. Bound the amount shown in Tk.
+                with crash_path.open("rb") as stream:
+                    stream.seek(max(0, crash_path.stat().st_size - 65536))
+                    crash = stream.read(65536).decode("utf-8", errors="replace")
+                content.insert("end", f"\nCrash log  {crash_path}\n\n{crash}")
+        except OSError as exc:
+            self.report_error(f"Read crash diagnostics at {crash_path}", exc)
+            content.insert("end", f"\n{self.error_summary.get()}\n")
+        content.configure(state="disabled")
+
+    def report_callback_exception(self, kind, value, traceback):
+        operation = "Workbench interface"
+        if self.asset_id:
+            operation += f" ({self.asset_id.game}/{self.asset_id.key})"
+        self.report_error(operation, value.with_traceback(traceback))
+
+    def close(self):
+        for editor in tuple(self.documents.values()):
+            if not self.confirm_close_document(editor):
+                return
+        for editor in self.documents.values():
+            editor.stop()
+            if editor.inspector and editor.inspector.winfo_exists():
+                editor.inspector.close()
+            self.autosave_path(editor).unlink(missing_ok=True)
+        self.stop()
+        self.save_settings()
+        for callback in (self.poll_after, self.tick_after, self.refresh_after, self.autosave_after):
+            if callback is not None:
+                self.root.after_cancel(callback)
+        self.executor.shutdown(wait=False, cancel_futures=True)
+        self.root.destroy()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--settings", type=Path, default=Path(
+        os.environ.get("LOCALAPPDATA", Path.home())) / "ScummBucket" / "workbench.json")
+    args = parser.parse_args()
+    crash_path = args.settings.with_suffix(".crash.log")
+    crash_log = None
+    root = None
+    try:
+        crash_path.parent.mkdir(parents=True, exist_ok=True)
+        crash_log = crash_path.open("a", encoding="utf-8")
+        faulthandler.enable(file=crash_log)
+        root = tk.Tk()
+        root.withdraw()
+        Workbench(root, Preferences(args.settings))
+        root.deiconify()
+        root.mainloop()
+    except Exception as exc:
+        path = args.settings.with_suffix(".errors.log")
+        summary, details = record_error(path, "Run ScummBucket", exc)
+        message = f"{summary}\n\nDiagnostic log  {path}"
+        if "Could not write the diagnostic log" in details:
+            message = details
+        ctypes.windll.user32.MessageBoxW(None, message, "ScummBucket stopped", 0x00040010)
+        return 1
+    finally:
+        if crash_log is not None:
+            faulthandler.disable()
+            crash_log.close()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,178 @@
+"""Build a private Workbench catalogue from user-selected original game files."""
+
+from hashlib import sha256
+import json
+from pathlib import Path
+import re
+import struct
+from tempfile import TemporaryDirectory
+
+from .archive_v4 import MEMBER, V4Archive
+from .asset_catalogue import build_catalogue
+from .asset_coverage import make_media_manifest, requested_exports, sweep
+from .asset_media import pack_media_manifests, validate_media
+from .audio_media import export_audio_manifest
+from .costume_batch import export_costumes
+from .game_archive import open_archive
+from .music import parse_sbl, pcm_wave, sound_rendition_chunks
+from .room_delivery import export_rooms
+
+IMPORT_SCHEMA = "scummbucket-game-import/1"
+MI2_MEMBER = re.compile(r"MONKEY2\.00[01]", re.I)
+
+
+def source_path(path):
+    path = Path(path).resolve(strict=True)
+    if path.is_dir() or path.suffix.casefold() == ".zip":
+        return path
+    if path.is_file() and (MEMBER.fullmatch(path.name) or MI2_MEMBER.fullmatch(path.name)):
+        return path.parent
+    raise ValueError("Choose a game folder, a DOS game resource file, or a ZIP containing the DOS files")
+
+
+def import_receipt(catalogue_path):
+    catalogue_path = Path(catalogue_path)
+    receipt = json.loads(catalogue_path.with_name("game-import.json").read_bytes())
+    if receipt.get("schema") != IMPORT_SCHEMA:
+        raise ValueError("Expected a Workbench game-file import receipt")
+    if sha256(catalogue_path.read_bytes()).hexdigest() != receipt.get("catalogue_sha256"):
+        raise ValueError("Imported catalogue differs from the recorded import")
+    return receipt
+
+
+def checked_archive(source):
+    archive = open_archive(source)
+    if not isinstance(archive, V4Archive) and archive.report["status"] != "success":
+        diagnostics = archive.report["diagnostics"]
+        messages = "; ".join(row["message"] for row in diagnostics[:4])
+        raise ValueError(messages or "The selected files do not form a supported DOS VGA game")
+    return archive
+
+
+def native_samples(catalogue, inspection, workspace):
+    report, data = inspection
+    entries = {row["id"]: row for row in report["directory_links"]["entries"]
+               if row["directory"] == "DSOU" and row["status"] == "linked"}
+    samples, issues = [], []
+    for asset in catalogue["assets"]:
+        metadata = asset["metadata"]
+        if asset["kind"] != "sound" or not any(row["tag"] == "SBL " for row in metadata.get("renditions", [])):
+            continue
+        sound = metadata["id"]
+        try:
+            entry = entries[sound]
+            start = entry["source_offset"]
+            _, children = sound_rendition_chunks(data, start, start + entry["byte_length"])
+            intervals = [(first, last) for tag, first, last in children if tag == b"SBL "]
+            if len(intervals) != 1:
+                raise ValueError("Expected one native Sound Blaster rendition")
+            info, pcm = parse_sbl(data, *intervals[0])
+            path = workspace / f"native-sample-{sound}.wav"
+            path.write_bytes(pcm_wave(pcm, info["sample_rate"]))
+            samples.append((sound, path))
+        except (KeyError, ValueError, struct.error) as exc:
+            issues.append({"sound": sound, "reason": str(exc)})
+    if not samples:
+        return None, issues
+    output = workspace / "audio"
+    rendered = export_audio_manifest(catalogue, [], output, sampled=samples, inspection=inspection)
+    return output / rendered["media_manifest"], issues
+
+
+def import_mi2(source, archive, workspace, library, costume_manifest):
+    inspection = archive.report, archive.data
+    rooms, objects, fonts = (workspace / kind for kind in ("rooms", "objects", "fonts"))
+    coverage = sweep(source, rooms, object_images=objects, room_masks=True, font_images=fonts,
+                     individual_glyphs=True, inspection=inspection, analyze_costumes=False)
+    catalogue = build_catalogue(coverage)
+    catalogue["edition"] = archive.edition
+    exports = list(requested_exports(coverage, rooms, objects, fonts, True))
+    graphics = make_media_manifest(exports, workspace / "graphics.json")
+    graphics["sources"] = archive.sources
+    manifest = json.loads(costume_manifest.read_bytes())
+    manifests = [(graphics, workspace), (manifest, costume_manifest.parent)]
+    samples, failures = native_samples(catalogue, inspection, workspace)
+    if samples:
+        manifests.append((json.loads(samples.read_bytes()), samples.parent))
+    catalogue["coverage"]["import_media_failures"] = [
+        {"key": key, "role": row.get("role") if row else None,
+         "reason": row.get("reason") if row else "Asset decoder did not produce this image"}
+        for key, _, row in exports if row is None or row["status"] != "verified"
+    ] + failures
+    packed = pack_media_manifests(catalogue, manifests, library)
+    if packed["status"] != "success":
+        failures = [row for row in packed["media"] if row["status"] == "failed"]
+        raise ValueError(f"Media packing failed: {failures[0]}")
+    return graphics["failed_exports"] + len(failures)
+
+
+def build_import(path, cache, progress=lambda message: None):
+    source = source_path(path)
+    cache = Path(cache).resolve()
+    if source.is_dir() and cache.is_relative_to(source):
+        raise ValueError("Choose a cache outside the original game folder")
+    if any((folder / ".git").exists() for folder in (cache, *cache.parents)):
+        raise ValueError("Game-derived libraries need a local cache outside Git worktrees")
+
+    progress("Checking original game files…")
+    archive = checked_archive(source)
+    key = sha256(json.dumps([IMPORT_SCHEMA, str(source), archive.sources], sort_keys=True).encode()).hexdigest()
+    target = cache / key
+    final = target / "catalogue.json"
+    if target.exists():
+        progress("Checking the existing local import…")
+        receipt = import_receipt(final)
+        catalogue = json.loads(final.read_bytes())
+        if catalogue["sources"] != archive.sources:
+            raise ValueError("Cached library provenance differs from the selected game files")
+        validate_media(catalogue, target)
+        return final, dict(receipt, reused=True)
+
+    cache.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(prefix=".import-", dir=cache) as folder:
+        workspace = Path(folder)
+        library = workspace / "library"
+        costume_dir = workspace / "costume-build"
+        progress("Decoding standalone costume selections from the source archive…")
+        # The preview palette follows the package pipeline's existing defaults for these editions.
+        palette_room = 7 if 7 in archive.rooms else min(archive.rooms, default=None)
+        if palette_room is None:
+            raise ValueError("No rooms found for the costume preview palette")
+        costumes = export_costumes(source, costume_dir, palette_room=palette_room)
+        costume_manifest = costume_dir / costumes["media_manifest"]
+
+        progress("Decoding room, object and font media and cataloguing sounds…")
+        if isinstance(archive, V4Archive):
+            result = export_rooms(source, library, include_fonts=True, include_objects=True,
+                                  include_sounds=True, costume_manifest=costume_manifest)
+            failures = len(result["failures"])
+        else:
+            failures = import_mi2(source, archive, workspace, library, costume_manifest)
+
+        path = library / "catalogue.json"
+        catalogue = json.loads(path.read_bytes())
+        progress("Validating the source provenance and media hashes…")
+        if catalogue["sources"] != archive.sources or checked_archive(source).sources != archive.sources:
+            raise ValueError("Game files changed during import. Run the import again with a stable source.")
+        validation = validate_media(catalogue, library)
+        if not any(ref["role"] == "room_layer" for asset in catalogue["assets"] for ref in asset.get("media", [])):
+            raise ValueError("The selected archive did not yield a usable room background")
+        failed_costumes = [row for row in costumes["selections"] if row["status"] == "failed"]
+        receipt = {
+            "schema": IMPORT_SCHEMA, "source": str(source),
+            "catalogue_sha256": sha256(path.read_bytes()).hexdigest(),
+            "asset_count": len(catalogue["assets"]), **validation,
+            "decode_failures": failures, "unavailable_costume_selections": len(failed_costumes),
+        }
+        (library / "import-coverage.json").write_text(json.dumps({
+            "unavailable_costume_selections": failed_costumes,
+            "coverage": catalogue.get("coverage", {}),
+        }, indent=2), encoding="utf-8")
+        (library / "game-import.json").write_text(json.dumps(receipt, indent=2), encoding="utf-8")
+        try:
+            library.rename(target)
+        except FileExistsError:
+            cached = import_receipt(final)
+            validate_media(json.loads(final.read_bytes()), target)
+            return final, dict(cached, reused=True)
+    return final, dict(receipt, reused=False)

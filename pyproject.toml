@@ -10,9 +10,14 @@ requires-python = ">=3.10"
 
 [project.optional-dependencies]
 gif = ["Pillow>=12.3,<14"]
+workbench = ["Pillow>=12.3,<14"]
 
 [project.scripts]
 scummbucket = "scummbucket.cli:main"
+scummbucket-workbench = "scummbucket.workbench:main"
+
+[tool.setuptools]
+include-package-data = false
 
 [tool.setuptools.packages.find]
 include = ["scummbucket*"]

@@ -67,6 +67,10 @@ The bundled semantic overlay currently has 17 records: 5 marked verified and 12 
 
 That distinction is essential. Do not weaken it.
 
+### Supplied MI1 archive identity check
+
+The uploaded `monkey.zip` was checked during this C1 session. Its SHA-256 is `8eccc094ed123c0015185bde6e2ba8b3e2d5f76ce711f1b18313c0fb0ab319b7`, matching the M5 identification report exactly. The ZIP contains 12 entries and passes its CRC check. This confirms the same MI1 DOS VGA floppy source fingerprint used by M5; it does not itself provide new classification evidence. The archive remains private and outside Git.
+
 ### MI1 semantic seed coverage
 
 A direct count of the bundled `curated_semantics.json` shows only six MI1 costume annotations against the 120-costume MI1 inventory: costumes 1, 2, 57, 75, 89 and 101. Costume 1 is verified; the other five are suggested. The other 114 MI1 costumes have no bundled semantic entry yet. The overlay also contains nine MI2 costume entries and two MI1 sound entries.
@@ -450,7 +454,7 @@ The current spike validates:
 
 The v1 migration helper preserves display names, descriptions, tags, character-group metadata and the original classification status. Existing evidence strings are copied verbatim into `legacy_text` evidence records. No status is upgraded, and legacy text is explicitly marked as not independently normalized. The migration does not invent relationships that v1 did not record.
 
-Synthetic tests cover the schema and migration, including separate room, sound and font facets. The first Windows CI attempt exposed a test-fixture issue: a deliberately dangling relationship endpoint was also referenced by an evidence scope, so the earlier evidence-scope check correctly failed first. The fixture was corrected to isolate the intended relationship check. The corrected checkpoint passed **329 tests with 10 skips**. A further test exercises migration of the complete bundled v1 semantics file; GitHub Actions run [#498](https://github.com/87otlto-coder/Scummbucket/actions/runs/47530293496) passed **330 tests with 10 skips**. A documentation-only follow-up has its own CI run in progress.
+Synthetic tests cover the schema and migration, including separate room, sound and font facets. The first Windows CI attempt exposed a test-fixture issue: a deliberately dangling relationship endpoint was also referenced by an evidence scope, so the earlier evidence-scope check correctly failed first. The fixture was corrected to isolate the intended relationship check. The corrected checkpoint passed **329 tests with 10 skips**. A further test exercises migration of the complete bundled v1 semantics file; GitHub Actions run [#498](https://github.com/87otlto-coder/Scummbucket/actions/runs/47530293496) passed **330 tests with 10 skips**. The kind-specific room, sound and font facets and their synthetic regression passed in run [#504](https://github.com/87otlto-coder/Scummbucket/actions/runs/47530702047): **331 tests passed, 10 skipped, zero failures**.
 
 This remains a schema experiment. Do not wire it into the Workbench or migrate production overlays until the pilot and owner review establish that the facets and relationship vocabulary are useful.
 
@@ -505,6 +509,10 @@ Never reduce the number of unclassified assets by guessing.
 ### Contact-sheet and preview requirements
 
 A costume review must expose animation number, facing, initialization state and preview sampling. It must not hide empty or failed selections.
+
+**The existing `costume_contact_sheet.py` is not exhaustive enough for classification.** It samples at most 12 numerically distributed animation/direction packages per costume, checks five times per package, and chooses the frame with the greatest nontransparent pixel count. This is a useful browsing aid, not a complete classification record. It can miss uncommon selections, one-shot actions, inherited-limb differences, partial poses and direction-specific evidence.
+
+C2 must produce an exhaustive review manifest for every available costume selection and direction, including playable, empty and failed entries; initialization variants; frame/pose counts; timing provenance; and known omissions. Contact-sheet pages must show all selected entries or explicitly identify any pagination/filtering. A maximum-alpha representative frame must never stand in for the complete selection.
 
 An object review must expose each decoded image state and mask. A multi-state object must not be labeled animated until behavior is established.
 

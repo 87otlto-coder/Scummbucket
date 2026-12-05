@@ -2,6 +2,7 @@
 
 import argparse
 import ctypes
+from dataclasses import replace
 import faulthandler
 from fractions import Fraction
 from concurrent.futures import ThreadPoolExecutor
@@ -23,6 +24,8 @@ from .asset_media import digest_file
 from .asset_semantics import CLASSIFICATIONS
 from .workbench_classify import ClassificationReview
 from .workbench_palette import NoVisiblePaletteChange, palette_scene
+from .workbench_room_config import (ASSEMBLED_TRACKS, available_configurations,
+                                    room_configuration_scene)
 from .workbench_sources import SourceLibrary, verified_scene_sources
 from .workbench_scene_package import export_compiled_scene, scene_metadata
 from .scene_gif import export_scene_gif
@@ -236,6 +239,10 @@ class Workbench:
         self.export.pack(side="left")
         self.compose = ttk.Button(controls, text="Use in Create", command=self.send_to_editor, state="disabled")
         self.compose.pack(side="left", padx=(4, 0))
+        self.retry_preview = ttk.Button(controls, text="Retry preview", command=self.retry_room_preview)
+        self.retry_preview.pack(side="left", padx=(4, 0))
+        self.retry_preview.pack_forget()
+        self.retry_role = None
         preview = ttk.Frame(center)
         preview.pack(fill="both", expand=True, padx=8)
         preview.rowconfigure(0, weight=1)
@@ -282,7 +289,8 @@ class Workbench:
         self.room_mode = ttk.Combobox(modes, values=("Static", "Animated", "Layers"), width=10, state="disabled")
         self.room_mode.pack(side="left", padx=5)
         self.room_mode.bind("<<ComboboxSelected>>", self.select_room_mode)
-        self.components = {"Background", "Palette cycling", "Animated objects", "Environmental actors", "Foreground"}
+        self.components = {"Background", "Palette cycling", "Animated objects", "Environmental actors",
+                           "Foreground", *ASSEMBLED_TRACKS}
         self.layer_button = ttk.Button(modes, text="Room layers…", command=self.room_layers, state="disabled")
         self.layer_button.pack(side="left")
         self.link_button = ttk.Button(modes, text="Link room ZIP…", command=self.link_room, state="disabled")
@@ -528,12 +536,10 @@ class Workbench:
             if not future.done():
                 continue
             self.jobs.remove(job)
-            if future.cancelled():
+            if future.cancelled() or not current():
                 continue
             try:
-                result = future.result()
-                if current():
-                    completed(result)
+                completed(future.result())
             except Exception as exc:
                 self.report_error(operation, exc)
                 if failed is not None:
@@ -642,9 +648,14 @@ class Workbench:
         self.asset_id = asset_id
         self.options = media_options(self.records[asset_id], self.preferences.annotation(asset_id)) if asset_id else []
         self.linked_rooms = {}
+        self.room_variants = {}
         self.archive_preview = None
+        self.components = {name for name in self.components if not name.startswith("Hide room/")}
         room = bool(asset_id and self.records[asset_id]["kind"] == "room")
         if room:
+            self.room_variants = available_configurations(asset_id, self.records[asset_id])
+            for role, config in self.room_variants.items():
+                self.options.append((f"Assembled · {config['label']}", role, ".zip"))
             for link in self.preferences.data.get("room_scenes", {}).get(self.room_link_key(), []):
                 role = "local_scene_" + link["sha256"][:16]
                 self.linked_rooms[role] = link
@@ -653,11 +664,22 @@ class Workbench:
             self.options.append(("Palette cycle · archive-only preview", "archive_palette_preview", ".zip"))
         animated = None
         if room:
-            can_compile = (self.records[asset_id]["metadata"].get("palette_cycles") and
+            can_compile = ((self.room_variants or self.records[asset_id]["metadata"].get("palette_cycles")) and
                            self.palette_archive(asset_id, self.library, prompt=False))
             animated = self.animated_room_index(allow_archive=bool(can_compile))
         self.room_mode.configure(state="readonly" if room else "disabled")
-        self.room_mode.set("Animated" if animated is not None else "Static" if room else "")
+        mode = "Assembled" if animated is not None and self.options[animated][1] in self.room_variants else "Animated"
+        modes = ["Static"]
+        if self.room_variants:
+            modes.append("Assembled")
+        if room and (self.animated_room_index() is not None or
+                     self.records[asset_id]["metadata"].get("palette_cycles") or
+                     any(configuration.get("palette_cycle") for configuration in self.room_variants.values())):
+            modes.append("Animated")
+        if room and any(suffix == ".zip" for _, _, suffix in self.options):
+            modes.append("Layers")
+        self.room_mode.configure(values=modes)
+        self.room_mode.set(mode if animated is not None else "Static" if room else "")
         self.link_button.configure(state="normal" if room else "disabled")
         self.role.configure(values=[label for label, _, _ in self.options],
                             state="readonly" if self.options else "disabled")
@@ -774,7 +796,8 @@ class Workbench:
 
     def animated_room_index(self, allow_archive=False):
         packaged = next((i for i, (_, role, suffix) in enumerate(self.options)
-                         if suffix == ".zip" and role != "archive_palette_preview"), None)
+                         if suffix == ".zip" and role != "archive_palette_preview" and
+                         (allow_archive or not role.startswith("room_configuration_"))), None)
         if packaged is not None or not allow_archive:
             return packaged
         return next((i for i, (_, role, _) in enumerate(self.options)
@@ -811,8 +834,13 @@ class Workbench:
             else:
                 self.room_layers()
             return
-        index = (self.animated_room_index(allow_archive=True) if self.room_mode.get() == "Animated" else
-                 next((i for i, (_, role, _) in enumerate(self.options) if role == "room_layer"), None))
+        mode = self.room_mode.get()
+        if mode == "Assembled":
+            index = next((i for i, (_, role, _) in enumerate(self.options) if role in self.room_variants), None)
+        elif mode == "Animated":
+            index = self.animated_room_index(allow_archive=True)
+        else:
+            index = next((i for i, (_, role, _) in enumerate(self.options) if role == "room_layer"), None)
         if index is not None:
             self.role.current(index)
             self.choose_media()
@@ -826,7 +854,12 @@ class Workbench:
         dialog.transient(self.root)
         panel = ttk.Frame(dialog, padding=12)
         panel.pack(fill="both", expand=True)
-        for name in ("Background", "Palette cycling", *ROOM_TRACKS, "Depth masks"):
+        configured = self.unfiltered_scene.source.get("room_configuration", {}) if self.unfiltered_scene else {}
+        tracks = tuple(dict.fromkeys(row["category"] for row in configured.get("components", ())))
+        layers = ["Background", *(tracks or ROOM_TRACKS), "Depth masks"]
+        if self.unfiltered_scene and self.unfiltered_scene.palette_frames:
+            layers.insert(1, "Palette cycling")
+        for name in layers:
             flag = tk.BooleanVar(value=name in self.components)
             def change(name=name, flag=flag):
                 if flag.get():
@@ -835,6 +868,21 @@ class Workbench:
                     self.components.discard(name)
                 self.apply_room_filter()
             ttk.Checkbutton(panel, text=name, variable=flag, command=change).pack(anchor="w")
+        if configured:
+            ttk.Separator(panel).pack(fill="x", pady=6)
+            for row in configured["components"]:
+                key = f"Hide room/room-object-{row['object']}"
+                visible = tk.BooleanVar(value=key not in self.components)
+
+                def toggle(key=key, visible=visible):
+                    if visible.get():
+                        self.components.discard(key)
+                    else:
+                        self.components.add(key)
+                    self.apply_room_filter()
+
+                ttk.Checkbutton(panel, text=f"Object {row['object']} · {row['category']}",
+                                variable=visible, command=toggle).pack(anchor="w")
 
     def apply_room_filter(self):
         if self.unfiltered_scene is None:
@@ -876,7 +924,14 @@ class Workbench:
         tick = self.timing.tick if self.timing else STEP
         self.seek((int(self.position // tick) + direction) * tick)
 
+    def retry_room_preview(self):
+        if self.retry_role is not None:
+            self.role.current(self.retry_role)
+            self.choose_media()
+
     def choose_media(self, event=None):
+        self.retry_role = None
+        self.retry_preview.pack_forget()
         if self.preview_future:
             self.preview_future.cancel()
         self.generation += 1
@@ -905,10 +960,15 @@ class Workbench:
         library = self.library
         link = self.linked_rooms.get(role)
         catalogue = self.paths[self.game.get()]
+        configuration = self.room_variants.get(role)
         archive = None
 
         def prepare():
             if archive:
+                if configuration:
+                    result = room_configuration_scene(library, asset_id, catalogue, archive,
+                                                      self.preferences.path.parent / "room-variants", configuration)
+                    return "archive_configuration", (*result, archive)
                 try:
                     result = palette_scene(library, asset_id, catalogue, archive,
                                            self.preferences.path.parent / "palette-previews")
@@ -927,9 +987,12 @@ class Workbench:
         def current():
             return generation == self.generation
 
-        def fallback(reason):
+        def fallback(reason, *, retry=False):
             if not current():
                 return
+            if retry:
+                self.retry_role = index
+                self.retry_preview.pack(side="left", padx=(4, 0))
             room_image = next((i for i, (_, option, _) in enumerate(self.options)
                                if option == "room_layer"), None)
             if role == "room_layer" or room_image is None:
@@ -959,13 +1022,13 @@ class Workbench:
 
         def preview_failed(exc):
             action = "Animated preview" if room_animation else "Preview"
-            fallback(f"{action} failed: {exc}")
+            fallback(f"{action} failed: {exc}", retry=True)
 
         room_animation = self.records[asset_id]["kind"] == "room" and role != "room_layer"
-        if role == "archive_palette_preview":
+        if role == "archive_palette_preview" or configuration:
             archive = self.palette_archive(asset_id, library)
             if not archive:
-                fallback("Original game folder not selected")
+                fallback("Original game folder not selected", retry=True)
                 return
         self.preview_future = self.submit(
             f"Load preview for {asset_id.game}/{asset_id.edition}/{asset_id.key} ({role})",
@@ -979,8 +1042,8 @@ class Workbench:
             self.play_mode.set(MODES[0])
             self.timing_note.set(self.timing.label)
             self.seek(0)
-        elif kind in {"scene", "archive_palette"}:
-            if kind == "archive_palette":
+        elif kind in {"scene", "archive_palette", "archive_configuration"}:
+            if kind != "scene":
                 payload, path, archive = payload
                 self.archive_preview = path
                 digest = self.library.catalogue_digest(self.asset_id.game,self.asset_id.edition)
@@ -991,10 +1054,19 @@ class Workbench:
                 self.unfiltered_scene = payload
                 self.layer_button.configure(state="normal")
                 show_layers = self.room_mode.get() == "Layers"
-                self.room_mode.set("Layers" if show_layers else "Animated")
-                self.timing_note.set("Palette-only animation · archive cycle records · authored timing"
-                                     if kind == "archive_palette" else
-                                     "Reconstructed room · supported tracks only · cast is optional")
+                configuration = payload.source.get("room_configuration")
+                mode = "Assembled" if configuration else "Animated"
+                self.room_mode.set("Layers" if show_layers else mode)
+                if configuration:
+                    palette = " · palette cadence authored" if payload.background_animated else " · static scenery"
+                    self.timing_note.set(configuration["label"] + palette)
+                    if not payload.background_animated:
+                        from .workbench_playback import Playback
+                        self.timing = Playback("Static assembled configuration", payload.duration_ms, STEP, pose=True)
+                else:
+                    self.timing_note.set("Palette-only animation · archive cycle records · authored timing"
+                                         if kind == "archive_palette" else
+                                         "Reconstructed room · supported tracks only · cast is optional")
                 self.apply_room_filter()
                 if show_layers:
                     self.room_layers()
@@ -1017,7 +1089,7 @@ class Workbench:
             self.preview_note.set(provenance + " · Windows audio playback")
         self.set_transport()
         _, role, suffix = self.options[self.role.current()]
-        if role not in self.linked_rooms and not role.endswith("_initialized") and role != "archive_palette_preview":
+        if role not in self.linked_rooms and not role.endswith("_initialized") and not self.archive_preview:
             self.export.configure(state="normal")
         record = self.records[self.asset_id]
         if ((record["kind"] == "room" and (role == "room_layer" or suffix == ".zip"))
@@ -1164,8 +1236,9 @@ class Workbench:
             else:
                 base, _ = load_room(library, asset, bg["role"], None)
             if "components" in bg:
-                base = filter_room(base, set(bg["components"]), lambda cost:
+                filtered = filter_room(base, set(bg["components"]), lambda cost:
                     library.semantics(AssetId(asset.game,asset.edition,f"costume:{cost}"))["classification"])
+                base = replace(filtered, entities=base.entities) if base.source.get("room_configuration") else filtered
             return document, asset, base, load_room_mask(library, asset, base, "zp01"), catalogue, library, bindings
 
         def complete(result):
@@ -1297,9 +1370,11 @@ class Workbench:
 
         library = self.library
         preview_scene = self.scene
+        if preview_scene and preview_scene.source.get("room_configuration"):
+            preview_scene = replace(preview_scene, entities=self.unfiltered_scene.entities)
         components = set(self.components) if self.unfiltered_scene else None
         link = self.linked_rooms.get(role)
-        if role == "archive_palette_preview" and self.archive_preview:
+        if self.archive_preview:
             link = reference(self.archive_preview)
             link["path"] = link.pop("package")
         available = self.registered_sources()

@@ -75,6 +75,12 @@ def encode_scene(scene):
     spec["background"] = picture(scene.background, scene.background_animated)
     sequence_ids = {}
     mask_ids = {}
+    if scene.room_depth_mask is not None:
+        mask = Image.new("RGBA", scene.background.size)
+        mask.putalpha(scene.room_depth_mask)
+        spec["occlusion_masks"]["room-depth"] = png(mask)
+        spec["room_depth_mask"] = "room-depth"
+        mask_ids[id(scene.room_depth_mask)] = "room-depth"
     for entity, _, states in scene.entities:
         rows = []
         origins = scene.track_provenance.get(entity, ())

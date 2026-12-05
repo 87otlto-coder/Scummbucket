@@ -36,6 +36,7 @@ class WorkbenchErrorTests(unittest.TestCase):
         app.paths = {"portable": Path("catalogue.json")}
         app.records = {asset: {"kind": "room"}}
         app.linked_rooms = {}
+        app.room_variants = {}
         app.options = [("Native room background", "room_layer", ".png"),
                        ("Palette cycle", "archive_palette_preview", ".zip")]
         app.role.current.return_value = 1

@@ -191,6 +191,17 @@ def inspector_sections(asset_id, record, annotation):
     if metadata.get("status"):
         source.append(("Catalogue status", metadata["status"].replace("_", " ").capitalize()))
     sections = [("Asset", overview), ("Catalogue", source)]
+    if record["kind"] == "room":
+        from .workbench_room_config import available_configurations
+        from .workbench_room_evidence import ROOM_ACTIONS
+
+        variants = available_configurations(asset_id, record)
+        if variants:
+            sections.append(("Room configurations", [(row["label"], row["limitations"]) for row in variants.values()]))
+        action = ROOM_ACTIONS.get((asset_id.game, asset_id.edition, asset_id.key, metadata.get("source_sha256")))
+        if action:
+            sections.append(("Scripted interaction", [(action["label"], action["effects"]),
+                                                       ("Preview", action["preview"])]))
 
     personal = []
     for key, label in (("name", "Name"), ("description", "Description"),

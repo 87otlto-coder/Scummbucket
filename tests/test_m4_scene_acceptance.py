@@ -85,6 +85,14 @@ def acceptance_archive(path, *, long_cycle=False, font_chunk=b"", sound_chunk=b"
 
 @unittest.skipIf(Image is None, "Pillow is required")
 class TransparentSceneTests(unittest.TestCase):
+    def test_transparent_v4_object_strips_merge_depth_and_opaque_strips_replace(self):
+        from scummbucket.scene_compile import apply_v4_object_mask
+
+        depth = bytearray([255] * 16)
+        object_mask = bytes([0] * 16)
+        apply_v4_object_mask(depth, (16, 1), (16, 1), (0, 0), object_mask, [0])
+        self.assertEqual(depth, bytes([255] * 8 + [0] * 8))
+
     def test_codec88_alpha_survives_palette_preview_and_exports(self):
         from scummbucket.scene_gif import export_scene_gif
         from scummbucket.workbench_palette import NoVisiblePaletteChange, validate_preview

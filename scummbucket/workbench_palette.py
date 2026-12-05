@@ -1,5 +1,6 @@
 """Opt-in palette-only room playback compiled from original archive records."""
 
+from hashlib import sha256
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -37,39 +38,50 @@ def validate_preview(scene, static_path=None):
         raise NoVisiblePaletteChange("No visible palette changes under the archive preview schedule")
 
 
-def palette_scene(library, asset, catalogue_path, source, cache):
+def archive_room_package(library, asset, catalogue_path, source, cache, recipe,
+                         *, validate, label):
     identity = asset.game, asset.edition
     original = checked_archive(Path(source))
     if source_fingerprints(original.sources) != source_fingerprints(library.archive_sources(*identity)):
         raise ValueError("Original game files do not match the selected catalogue")
-    _, record = library.query(*identity, key=asset.key)[0]
-    room_id = record["metadata"]["id"]
     digest = library.catalogue_digest(*identity)
     cache.mkdir(parents=True, exist_ok=True)
-    target = cache / f"palette-v2-{digest}-{room_id}.zip"
-    static_path = (library.media_path(asset, "room_layer")
-                   if any(ref["role"] == "room_layer" for ref in record.get("media", [])) else None)
+    recipe_digest = sha256(json.dumps(recipe, sort_keys=True).encode()).hexdigest()
+    target = cache / f"{label}-{digest}-{recipe_digest}.zip"
+
+    def open_checked(path):
+        room, scene = library.open_scene_package(*identity, path)
+        if room != asset:
+            raise ValueError("Room package does not match the selected room")
+        validate(scene)
+        return scene
+
     if target.is_file():
-        room, scene = library.open_scene_package(*identity, target)
-        if room != asset or not scene.background_animated:
-            raise ValueError("Cached palette preview does not match the selected room")
-        validate_preview(scene, static_path)
-        return scene, target
-    timing = {"tick_ms": 90, "counter_delta": 1} if asset.game == "monkey" else {"tick_ms": 25, "counter_delta": 6}
-    with TemporaryDirectory(prefix="palette-", dir=cache) as folder:
+        return open_checked(target), target
+    with TemporaryDirectory(prefix=f"{label}-", dir=cache) as folder:
         folder = Path(folder)
-        manifest = folder / "scene"
-        compile_scene(source, {"room": room_id, "duration_ms": 4800, "palette_cycle": timing}, manifest)
-        spec = json.loads((manifest / "scene.json").read_bytes())
+        manifest = compile_scene(source, recipe, folder / "scene")
+        spec = json.loads(manifest.read_bytes())
         catalogue = json.loads(Path(catalogue_path).read_bytes())
         catalogue["sources"] = original.sources
         if spec["source"]["archive"] != original.sources or digest_file(Path(catalogue_path)) != digest:
-            raise ValueError("Source or catalogue changed while creating the palette preview")
+            raise ValueError("Source or catalogue changed while compiling the room")
         payload = folder / "package"
-        result = package_scene(manifest / "scene.json", catalogue, payload)
+        result = package_scene(manifest, catalogue, payload)
         package = payload / result["package"]
-        scene = library.open_scene_package(*identity, package)[1]
-        validate_preview(scene, static_path)
+        scene = open_checked(package)
         with package.open("rb") as stream:
             publish_file(target, stream, result["sha256"])
     return scene, target
+
+
+def palette_scene(library, asset, catalogue_path, source, cache):
+    _, record = library.query(asset.game, asset.edition, key=asset.key)[0]
+    room_id = record["metadata"]["id"]
+    static_path = (library.media_path(asset, "room_layer")
+                   if any(ref["role"] == "room_layer" for ref in record.get("media", [])) else None)
+    timing = {"tick_ms": 90, "counter_delta": 1} if asset.game == "monkey" else {"tick_ms": 25, "counter_delta": 6}
+    return archive_room_package(
+        library, asset, catalogue_path, source, cache,
+        {"room": room_id, "duration_ms": 4800, "palette_cycle": timing},
+        validate=lambda scene: validate_preview(scene, static_path), label="palette-v2")

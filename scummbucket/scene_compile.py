@@ -180,6 +180,21 @@ def inspect_costume(archive, resource_id):
             "sequences": sequences}
 
 
+def apply_v4_object_mask(mask, room_size, sprite_size, position, pixels, transparent_strips):
+    room_width, room_height = room_size
+    width, height = sprite_size
+    x, y = position
+    transparent = set(transparent_strips)
+    for row in range(max(0, -y), min(height, room_height - y)):
+        for column in range(max(0, -x), min(width, room_width - x)):
+            spot = (y + row) * room_width + x + column
+            value = pixels[row * width + column]
+            if column // 8 in transparent:
+                mask[spot] |= value
+            else:
+                mask[spot] = value
+
+
 def compile_scene(archive, recipe, output):
     """Decode a room, explicitly timed object states and selected background masks."""
     output = Path(output).resolve()
@@ -188,7 +203,7 @@ def compile_scene(archive, recipe, output):
     if not isinstance(recipe, dict):
         raise ValueError("Scene recipe must be a JSON object")
     extra = recipe.keys() - {"room", "duration_ms", "camera", "size", "objects", "room_masks", "actors",
-                             "palette_cycle"}
+                             "palette_cycle", "room_configuration"}
     if extra:
         raise ValueError(f"Unsupported recipe fields: {', '.join(sorted(extra))}")
 
@@ -221,6 +236,11 @@ def compile_scene(archive, recipe, output):
                       "room_sha256": sha256(data[offset:offset + size]).hexdigest(),
                       "background_offsets": bg["source"], "background_diagnostics": bg["diagnostics"]}
         costumes = linked_costumes(report)
+    if "room_configuration" in recipe:
+        configuration = recipe["room_configuration"]
+        if configuration["physical_room"] != room_id or configuration["room_sha256"] != provenance["room_sha256"]:
+            raise ValueError("Room configuration does not match the source resource")
+        provenance["room_configuration"] = configuration
     width, height = bg["width"], bg["height"]
 
     with TemporaryDirectory(prefix=".scene-", dir=output.parent) as temp:
@@ -295,6 +315,8 @@ def compile_scene(archive, recipe, output):
             if len(trans) != 1:
                 raise ValueError(f"Room {room_id} needs one TRNS chunk for object decoding")
             transparent = data[trans[0].offset + 8]
+        configuration_mask = (bytearray(bg["masks"]["zp01"])
+                              if v4 is not None and "room_configuration" in recipe and "zp01" in bg["masks"] else None)
         for obj in objects:
             object_id = obj["object"]
             source_room_id = integer(obj.get("source_room", room_id), "Object source room", 1)
@@ -318,7 +340,15 @@ def compile_scene(archive, recipe, output):
                         decoded = v4.object_image(source_room_id, object_id, paint_palette)
                         if tag != "IM01" or decoded is None:
                             raise ValueError(f"No image {tag} for v4 object {object_id}")
-                        meta, png, _ = decoded
+                        meta, png, object_masks = decoded
+                        if configuration_mask is not None and "zp01" in object_masks:
+                            apply_v4_object_mask(configuration_mask, (width, height), meta["size"], state["position"],
+                                                 object_masks["zp01"], meta["transparent_strips"])
+                        if "room_configuration" in recipe:
+                            component = next((row for row in configuration["components"]
+                                              if row["object"] == object_id), {})
+                            if component.get("sha256") != meta["sha256"]:
+                                raise ValueError(f"Room configuration object {object_id} changed")
                     else:
                         meta, png, _ = decode_object_state(
                             data, obim_offset=images[0], state_tag=tag, palette=paint_palette,
@@ -331,6 +361,13 @@ def compile_scene(archive, recipe, output):
                 states.append({**{k: v for k, v in state.items() if k != "image"},
                                "sequence": key})
             spec["entities"].append({"id": obj["id"], "states": states})
+
+        if configuration_mask is not None:
+            packed = bytes(sum((configuration_mask[i + bit] != 0) << (7 - bit) for bit in range(8))
+                           for i in range(0, len(configuration_mask), 8))
+            spec["occlusion_masks"]["assembled-room"] = dict(write("assembled-mask.bin", packed),
+                                                              encoding="packed-msb")
+            spec["room_depth_mask"] = "assembled-room"
 
         costume_assets = {}
         for actor_number, actor in enumerate(recipe.get("actors", [])):

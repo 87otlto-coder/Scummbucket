@@ -60,3 +60,29 @@ class WorkbenchDocumentTests(unittest.TestCase):
         asset={"kind":"object","semantics":{"classification":"unclassified","verification":"unverified"},
                "media":[{"role":"im01","path":"one.png"},{"role":"im02","path":"two.png"}]}
         self.assertIn("usage is unverified",suggestion(asset))
+
+    def test_assembled_component_visibility_is_editable_and_serializable(self):
+        from scummbucket.workbench_composition import still_sequence
+        from scummbucket.workbench_room_config import configuration_recipe
+
+        item = dict(object=1, image="IM01", category="Structural scenery", position=[0, 0])
+        recipe = configuration_recipe({"physical_room": 1, "components": [item]})
+        name = recipe["objects"][0]["id"]
+        sequence = still_sequence(Image.new("RGBA", (2, 2), "red"))
+        state = (0, sequence, (0, 0), -1, 100, 0, False, True, None, 0)
+        asset = AssetId("monkey", "dos-vga-floppy", "room:1")
+        scene = Scene(Image.new("RGBA", (2, 2), "blue"), (0, 0), (2, 2), 100,
+                      ((name, (0,), (state,)),))
+        base = Composition(asset, scene, 100)
+        data = {"schema": SCHEMA, "room": {"game": asset.game, "edition": asset.edition, "key": asset.key},
+                "duration": 100, "layers": [], "camera": [[0, [0, 0]]], "viewport_width": 2,
+                "loop": {"start": 0, "end": 100}, "palette_excerpt": None, "room_clip": None,
+                "hidden_room_components": [name]}
+        hidden, _ = restore_recipe(data, base)
+        self.assertEqual(base.compile(None, None).frame_at(0).getpixel((0, 0)), (255, 0, 0, 255))
+        self.assertEqual(hidden.compile(None, None).frame_at(0).getpixel((0, 0)), (0, 0, 255, 255))
+        data["hidden_room_components"] = ["different-object"]
+        with self.assertRaisesRegex(ValueError, "unknown room component"):
+            restore_recipe(data, base)
+        with self.assertRaisesRegex(ValueError, "distinct visual components"):
+            configuration_recipe({"physical_room": 1, "components": [item, item]})

@@ -65,6 +65,7 @@ def project_document(editor):
             for key, layer in model.layers.items()],
         "camera": sorted(model.camera_points.items()), "viewport_width": model.viewport_width,
         "palette_excerpt": model.palette_excerpt, "room_clip": model.room_clip,
+        "hidden_room_components": sorted(model.hidden_room_components),
         "loop": asdict(editor.loop_region), "repeat": editor.loop_enabled.get(),
         "playhead": editor.position, "selected": editor.selected(),
         "view": asdict(editor.view),
@@ -131,7 +132,13 @@ def restore_recipe(data, base):
     loop = LoopRegion(**data["loop"])
     loop.validate(duration)
     excerpt = data["palette_excerpt"]
+    hidden = data.get("hidden_room_components")
+    if hidden is not None and (not isinstance(hidden, list) or
+                               any(not isinstance(key, str) for key in hidden) or
+                               set(hidden) - {key for key, _, _ in base.base.entities}):
+        raise ValueError("Project contains an unknown room component")
     model = replace(base, duration=duration, layers=layers,
+                    hidden_room_components=base.hidden_room_components if hidden is None else frozenset(hidden),
                     camera_points={time: tuple(xy) for time, xy in data["camera"]},
                     viewport_width=data["viewport_width"],
                     palette_excerpt=tuple(excerpt) if excerpt else None, room_clip=data["room_clip"])

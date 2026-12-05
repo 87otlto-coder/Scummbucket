@@ -123,6 +123,10 @@ def costume_playback(scene):
 
 
 def room_component(scene, name, semantic):
+    configuration = scene.source.get("room_configuration", {})
+    for component in configuration.get("components", ()):
+        if name == f"room-object-{component['object']}":
+            return component["category"]
     rows = scene.track_provenance.get(name, ())
     if name.startswith("foreground"):
         return "Foreground"
@@ -138,7 +142,8 @@ def room_component(scene, name, semantic):
 def filter_room(scene, components, semantic):
     return replace(scene,
                    entities=tuple(entity for entity in scene.entities
-                                  if room_component(scene, entity[0], semantic) in components),
+                                  if room_component(scene, entity[0], semantic) in components
+                                  and f"Hide room/{entity[0]}" not in components),
                    show_background="Background" in components,
                    freeze_palette="Palette cycling" not in components,
                    show_masks="Depth masks" in components)

@@ -5,6 +5,8 @@ from tkinter import ttk
 
 
 HELP = {
+    "Scene components…": "Show or hide assembled room objects. The verified layout’s depth mask stays fixed.",
+    "Retry preview": "Retry the original preview after a failure. The verified static room image remains available.",
     "Layers": "Ctrl+D or an empty canvas click clears the selection. Ctrl+Shift+D duplicates the selected layer.",
     "Layer properties": "Edit the selected layer. Escape cancels a gesture or clears the selection.",
     "Save": "Save the editable scene recipe and its verified asset references (Ctrl+S).",

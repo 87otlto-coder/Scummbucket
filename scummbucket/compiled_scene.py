@@ -328,7 +328,8 @@ def load_scene_spec(spec, read_bytes):
     return Scene(background, camera, size, duration, tuple(entities),
                  palette_times, palette_frames, background_animated,
                  palette_horizon_ms=(palette_horizon or duration) if timeline is not None else None,
-                 track_provenance=track_provenance, source=spec.get("source", {}), **optional)
+                 track_provenance=track_provenance, source=spec.get("source", {}),
+                 room_depth_mask=masks[spec["room_depth_mask"]] if "room_depth_mask" in spec else None, **optional)
 
 
 def indexed_rgba(pixels, palette=None):
@@ -380,6 +381,7 @@ class Scene:
     show_masks: bool = False
     source: dict = field(default_factory=dict)
     authored_order: frozenset = frozenset()
+    room_depth_mask: object = None
 
     def camera_at(self, time_ms):
         return self.camera_track.at(time_ms) if self.camera_track else self.camera
@@ -449,14 +451,15 @@ class Scene:
         for _, sprite, position, _ in self.drawables_at(time_ms):
             canvas.alpha_composite(sprite, position)
         if self.show_masks:
-            from PIL import Image
-            for entity in self.entities:
-                mask = self.entity_state_at(entity, time_ms)[8]
-                if mask is not None:
-                    layer = Image.new("RGBA", self.size, (255, 110, 55, 0))
-                    layer.putalpha(mask.crop((left, top, left + width, top + height)).point(lambda n: n // 3))
-                    canvas.alpha_composite(layer)
-                    break
+            mask = self.room_depth_mask
+            if mask is None:
+                mask = next((item for entity in self.entities
+                             if (item := self.entity_state_at(entity, time_ms)[8]) is not None), None)
+            if mask is not None:
+                from PIL import Image
+                layer = Image.new("RGBA", self.size, (255, 110, 55, 0))
+                layer.putalpha(mask.crop((left, top, left + width, top + height)).point(lambda n: n // 3))
+                canvas.alpha_composite(layer)
         return canvas
 
     def export_png(self, output, fps):

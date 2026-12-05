@@ -46,6 +46,7 @@ class Composition:
     viewport_width: int | None = None
     palette_excerpt: tuple[int, int] | None = None
     room_clip: str | None = None
+    hidden_room_components: frozenset[str] = frozenset()
 
     def compile(self, sequence_for, has_role, *, bind_layer=None):
         width, height = self.base.background.size
@@ -68,6 +69,8 @@ class Composition:
         provenance = {}
         motion = {}
         for name, times, states in self.base.entities:
+            if name in self.hidden_room_components:
+                continue
             if self.room_clip is not None:
                 if name != self.room_clip:
                     continue
@@ -128,7 +131,8 @@ class Composition:
                        track_provenance=provenance,
                        authored_order=frozenset(self.layers) | {key for key, _, _ in entities if key.startswith("room/") and key[5:] in self.base.authored_order},
                        room_horizon_ms=(self.base.room_horizon_ms or self.base.duration_ms)
-                       if self.base.entities and self.room_clip is None else None,
+                       if self.base.entities and self.room_clip is None
+                       and not self.base.source.get("room_configuration") else None,
                        camera_track=PositionTrack(tuple(t for t, _ in camera),
                                                   tuple(position for _, position in camera)))
 

@@ -485,11 +485,9 @@ The supplied archive SHA-256 matches the M5 baseline and its ZIP CRC check passe
 | `costume:89` | 13 populated and 46 empty slots; animation 6 facing 180 contains three limb ranges | Text-like `special_purpose_sprite` remains suggested; it is a CO resource, not a font |
 | `font:4` | Standalone `904.LFL`; 2 bpp, 15-pixel font height, 100 decoded glyphs from 256 slots | Font resource verified; specific font usage role left unassigned |
 | `sound:110` / `sound:160` | Direct WA/AD hardware chunks for 110 (plus nested and malformed wrapper data); direct RO for 160 | Existing opening-credits music identities retained as verified; no playback was rerun |
-| `room:39` / `object:39:539` | Matching OI and OC chunks; 40×24 bitmap, one ZP01 mask, embedded object label and response text | Room storage and image/code links verified; `interactive_scenery` remains suggested |
+| `room:39` / `object:39:539` | Matching OI and OC chunks; 40×24 bitmap, one ZP01 mask, embedded object label and response text; initial global state 0 | Storage and image/code links verified; `interactive_scenery` suggested; `conditional_visibility` inferred from the v4 draw filter |
 
 The object 539 relationships are `stored_in`, `image_state_of` and `code_for`. There is deliberately no `component_of` relationship: storage in a room bundle does not prove runtime visibility or active composition.
-
-### Remaining C1 pilot gap
 
 ### MI1 v4 image-state limitation
 

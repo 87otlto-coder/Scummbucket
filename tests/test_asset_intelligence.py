@@ -157,6 +157,60 @@ class AssetIntelligenceTests(unittest.TestCase):
         parse_intelligence_overlay(document)
         self.assertEqual(document, original)
 
+
+    def test_supports_kind_specific_room_sound_and_font_facets(self):
+        physical = {"game": "monkey", "edition": "dos-vga-floppy", "key": "room:58"}
+        logical = {
+            "game": "monkey", "edition": "dos-vga-floppy", "key": "room:58/logical:201",
+        }
+        sound = {"game": "monkey", "edition": "dos-vga-floppy", "key": "sound:110"}
+        font = {"game": "monkey", "edition": "dos-vga-floppy", "key": "font:4"}
+        document = {
+            "schema": SCHEMA,
+            "assets": [
+                dict(physical, claims=[{
+                    "facet": "room_role", "value": "physical_room",
+                    "status": "verified", "evidence_ids": ["ev-room"],
+                }]),
+                dict(logical, parent=physical, claims=[{
+                    "facet": "room_role", "value": "logical_location",
+                    "status": "verified", "evidence_ids": ["ev-location"],
+                }]),
+                dict(sound, claims=[{
+                    "facet": "sound_role", "value": "music",
+                    "status": "suggested", "evidence_ids": ["ev-sound"],
+                }]),
+                dict(font, claims=[{
+                    "facet": "font_role", "value": "dialogue",
+                    "status": "suggested", "evidence_ids": ["ev-font"],
+                }]),
+            ],
+            "relationships": [{
+                "from": logical, "predicate": "logical_location_maps_to", "to": physical,
+                "status": "verified", "evidence_ids": ["ev-location"],
+            }],
+            "evidence": [
+                {"id": "ev-room", "type": "archive_structure", "source": {"room_id": 58},
+                 "method": "Synthetic room inventory", "observation": "Physical room resource exists."},
+                {"id": "ev-location", "type": "static_disassembly", "source": {"script_id": 1},
+                 "method": "Synthetic script audit", "observation": "Logical room maps to physical room."},
+                {"id": "ev-sound", "type": "visual_review", "source": {"preview": "synthetic"},
+                 "method": "Synthetic audio review", "observation": "Candidate music role."},
+                {"id": "ev-font", "type": "visual_review", "source": {"preview": "synthetic"},
+                 "method": "Synthetic font review", "observation": "Candidate dialogue font role."},
+            ],
+        }
+        parsed = parse_intelligence_overlay(document)
+        self.assertEqual(
+            parsed["assets"][("monkey", "dos-vga-floppy", "sound:110")]["claims"][0]["value"],
+            "music",
+        )
+        self.assertEqual(
+            parsed["assets"][("monkey", "dos-vga-floppy", "font:4")]["claims"][0]["value"],
+            "dialogue",
+        )
+        self.assertEqual(parsed["relationships"][0]["predicate"], "logical_location_maps_to")
+
     def test_v1_migration_preserves_identity_status_tags_and_legacy_evidence(self):
         evidence = "Boot script 1 initializes actor 1 with costume 1 and Name(Gu ybrush)."
         group_evidence = "The script assigns the display name Guybrush."

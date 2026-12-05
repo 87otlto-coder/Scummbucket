@@ -22,6 +22,7 @@ from .asset_library import AssetId, AssetLibrary
 from .asset_media import digest_file
 from .asset_semantics import CLASSIFICATIONS
 from .workbench_classify import ClassificationReview
+from .workbench_palette import palette_scene
 from .workbench_sources import SourceLibrary, verified_scene_sources
 from .workbench_scene_package import export_compiled_scene, scene_metadata
 from .scene_gif import export_scene_gif
@@ -641,12 +642,15 @@ class Workbench:
         self.asset_id = asset_id
         self.options = media_options(self.records[asset_id], self.preferences.annotation(asset_id)) if asset_id else []
         self.linked_rooms = {}
+        self.archive_preview = None
         room = bool(asset_id and self.records[asset_id]["kind"] == "room")
         if room:
             for link in self.preferences.data.get("room_scenes", {}).get(self.room_link_key(), []):
                 role = "local_scene_" + link["sha256"][:16]
                 self.linked_rooms[role] = link
                 self.options.append((f"Local animation · {Path(link['path']).stem}", role, ".zip"))
+        if room and self.records[asset_id]["metadata"].get("palette_cycles"):
+            self.options.append(("Palette cycle · archive-only preview", "archive_palette_preview", ".zip"))
         animated = self.animated_room_index() if room else None
         self.room_mode.configure(state="readonly" if room else "disabled")
         self.room_mode.set("Animated" if animated is not None else "Static" if room else "")
@@ -764,8 +768,13 @@ class Workbench:
     def room_link_key(self):
         return json.dumps([str(self.paths[self.game.get()]), self.asset_id.key])
 
-    def animated_room_index(self):
-        return next((i for i, (_, _, suffix) in enumerate(self.options) if suffix == ".zip"), None)
+    def animated_room_index(self, allow_archive=False):
+        packaged = next((i for i, (_, role, suffix) in enumerate(self.options)
+                         if suffix == ".zip" and role != "archive_palette_preview"), None)
+        if packaged is not None or not allow_archive:
+            return packaged
+        return next((i for i, (_, role, _) in enumerate(self.options)
+                     if role == "archive_palette_preview"), None)
 
     def link_room(self):
         path = filedialog.askopenfilename(parent=self.root, title="Link a compiled room scene",
@@ -791,14 +800,14 @@ class Workbench:
     def select_room_mode(self, event=None):
         if self.room_mode.get() == "Layers":
             if self.unfiltered_scene is None:
-                index = self.animated_room_index()
+                index = self.animated_room_index(allow_archive=True)
                 if index is not None:
                     self.role.current(index)
                     self.choose_media()
             else:
                 self.room_layers()
             return
-        index = (self.animated_room_index() if self.room_mode.get() == "Animated" else
+        index = (self.animated_room_index(allow_archive=True) if self.room_mode.get() == "Animated" else
                  next((i for i, (_, role, _) in enumerate(self.options) if role == "room_layer"), None))
         if index is not None:
             self.role.current(index)
@@ -832,6 +841,21 @@ class Workbench:
         self.rendered_ms = None
         self.seek(self.position)
 
+    def palette_archive(self, asset, library):
+        label = self.game.get()
+        digest = library.catalogue_digest(asset.game, asset.edition)
+        paths = self.preferences.data.get("palette_archives", {})
+        if digest in paths and Path(paths[digest]).is_dir():
+            return paths[digest]
+        receipt = self.import_info.get(label)
+        if receipt:
+            return receipt["source"]
+        rows = library.archive_sources(asset.game, asset.edition)
+        files = [Path(row["label"]) for row in rows]
+        if files and all(path.is_absolute() and path.is_file() and path.parent == files[0].parent for path in files):
+            return str(files[0].parent)
+        return filedialog.askdirectory(parent=self.root, title="Locate the matching original DOS game folder")
+
     def change_play_mode(self, event=None):
         self.stop()
         if self.timing and self.play_mode.get() == MODES[2]:
@@ -854,6 +878,7 @@ class Workbench:
         self.stop()
         self.scene = self.image = self.audio = None
         self.timing = self.unfiltered_scene = None
+        self.archive_preview = None
         self.position = 0.0
         self.rendered_ms = None
         self.draw()
@@ -873,11 +898,26 @@ class Workbench:
         asset_id, (_, role, _) = self.asset_id, self.options[index]
         library = self.library
         link = self.linked_rooms.get(role)
+        catalogue = self.paths[self.game.get()]
+        archive = None
+        if role == "archive_palette_preview":
+            archive = self.palette_archive(asset_id, library)
+            if not archive:
+                self.preview_note.set("Select the original game folder to compile a palette preview.")
+                return
         def prepare():
+            if archive:
+                result = palette_scene(library, asset_id, catalogue, archive,
+                                       self.preferences.path.parent / "palette-previews")
+                return "archive_palette", (*result, archive)
             if link:
                 if digest_file(Path(link["path"])) != link["sha256"]:
                     raise ValueError("Linked scene package changed. Link it again to verify the replacement.")
                 return "scene", library.open_scene_package(asset_id.game, asset_id.edition, link["path"])[1]
+            if role.endswith("_initialized"):
+                from .workbench_playback import costume_playback
+                source = SourceLibrary(catalogue, library, (asset_id.game, asset_id.edition))
+                return "costume", costume_playback(source.preview_selection(asset_id, role))
             return open_preview(library, asset_id, role)
         self.preview_future = self.submit(
                     f"Load preview for {asset_id.game}/{asset_id.edition}/{asset_id.key} ({role})",
@@ -892,14 +932,22 @@ class Workbench:
             self.play_mode.set(MODES[0])
             self.timing_note.set(self.timing.label)
             self.seek(0)
-        elif kind == "scene":
+        elif kind in {"scene", "archive_palette"}:
+            if kind == "archive_palette":
+                payload, path, archive = payload
+                self.archive_preview = path
+                digest = self.library.catalogue_digest(self.asset_id.game,self.asset_id.edition)
+                paths = dict(self.preferences.data.get("palette_archives",{}), **{digest:archive})
+                self.preferences.save(dict(self.preferences.data,palette_archives=paths))
             self.scene = payload
             if record["kind"] == "room":
                 self.unfiltered_scene = payload
                 self.layer_button.configure(state="normal")
                 show_layers = self.room_mode.get() == "Layers"
                 self.room_mode.set("Layers" if show_layers else "Animated")
-                self.timing_note.set("Reconstructed room · supported tracks only · cast is optional")
+                self.timing_note.set("Palette-only animation · archive cycle records · authored timing"
+                                     if kind == "archive_palette" else
+                                     "Reconstructed room · supported tracks only · cast is optional")
                 self.apply_room_filter()
                 if show_layers:
                     self.room_layers()
@@ -913,7 +961,7 @@ class Workbench:
                 self.room_mode.set("Static")
                 partial = record["metadata"].get("palette_cycles")
                 note = ("Static preview" if self.animated_room_index() is not None else
-                        "Static-only preview · palette records indexed; no animation package." if partial else
+                        "Static preview · choose Animated to compile the indexed palette cycles." if partial else
                         "Static-only room · no reconstructed scene linked.")
                 self.timing_note.set(note)
         else:
@@ -922,7 +970,7 @@ class Workbench:
             self.preview_note.set(provenance + " · Windows audio playback")
         self.set_transport()
         _, role, suffix = self.options[self.role.current()]
-        if role not in self.linked_rooms:
+        if role not in self.linked_rooms and not role.endswith("_initialized") and role != "archive_palette_preview":
             self.export.configure(state="normal")
         record = self.records[self.asset_id]
         if ((record["kind"] == "room" and (role == "room_layer" or suffix == ".zip"))
@@ -1142,6 +1190,21 @@ class Workbench:
             "<Control-Shift-S>": lambda: self.save_project(save_as=True),
             "<Control-d>": lambda: self.editor.deselect(),
             "<Control-Shift-D>": lambda: self.editor.duplicate_layer(),
+            "<plus>": lambda: self.editor.adjust_layer("scale", 5),
+            "<minus>": lambda: self.editor.adjust_layer("scale", -5),
+            "<KP_Add>": lambda: self.editor.adjust_layer("scale", 5),
+            "<KP_Subtract>": lambda: self.editor.adjust_layer("scale", -5),
+            "<h>": lambda: self.editor.toggle_layer_property("visible"),
+            "<l>": lambda: self.editor.toggle_layer_property("locked"),
+            "<Control-bracketright>": lambda: self.editor.move_layer(1),
+            "<Control-bracketleft>": lambda: self.editor.move_layer(-1),
+            "<Alt-Up>": lambda: self.editor.adjust_layer("depth", 1),
+            "<Alt-Down>": lambda: self.editor.adjust_layer("depth", -1),
+            "<Alt-Left>": lambda: self.editor.adjust_layer("phase_ms", -100),
+            "<Alt-Right>": lambda: self.editor.adjust_layer("phase_ms", 100),
+            "<r>": lambda: self.editor.change_facing(),
+            "<F2>": lambda: self.editor.rename_layer(),
+            "<m>": lambda: self.editor.toggle_layer_property("occlude"),
             "<Delete>": lambda: self.editor.remove_layer(),
             "<f>": lambda: self.editor.fit_view(),
             "<Home>": lambda: self.editor.seek(0),
@@ -1168,6 +1231,8 @@ class Workbench:
         messagebox.showinfo("Scene editor shortcuts",
             "Ctrl+Z Undo · Ctrl+Y or Ctrl+Shift+Z Redo\nCtrl+S Save · Ctrl+Shift+S Save As\n"
             "Ctrl+D Deselect · Ctrl+Shift+D Duplicate · Delete Remove\nArrow keys Move 1 pixel · Shift+arrows Move 10 pixels\n"
+            "+/− Scale 5% · H Visibility · L Lock · Ctrl+[/] Draw order\n"
+            "Alt+Up/Down Depth 1 · Alt+Left/Right Phase 100 ms · R Facing · F2 Rename · M Depth mask\n"
             "Wheel Zoom · Middle drag or Space+drag Pan\nF Fit · Home Start timeline · Esc Cancel gesture or deselect",
             parent=self.root)
 
@@ -1187,6 +1252,9 @@ class Workbench:
         preview_scene = self.scene
         components = set(self.components) if self.unfiltered_scene else None
         link = self.linked_rooms.get(role)
+        if role == "archive_palette_preview" and self.archive_preview:
+            link = reference(self.archive_preview)
+            link["path"] = link.pop("package")
         available = self.registered_sources()
 
         def prepare_room():

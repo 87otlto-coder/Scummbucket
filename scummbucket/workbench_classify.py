@@ -74,6 +74,7 @@ class ClassificationReview(tk.Toplevel):
         super().__init__(app.root)
         self.app = app
         self.library = app.library
+        self.catalogue = app.paths[app.game.get()]
         self.edition = app.editions[app.game.get()]
         self.records = dict(app.records)
         self.title(f"Review classifications · {app.game.get()}")
@@ -273,7 +274,7 @@ class ClassificationReview(tk.Toplevel):
         number=DIRECTION.fullmatch(self.options[index][1])[1]
         annotation=dict(self.app.preferences.annotation(asset))
         sets=dict(annotation.get("animations",{}))
-        sets[number]={"name":self.animation_name.get().strip(),"type":self.animation_type.get()}
+        sets[number]={"name":self.animation_name.get().strip(),"type":self.animation_type.get(),"status":"user-confirmed"}
         self.app.preferences.annotate(asset,dict(annotation,animations=sets))
         self.summary.set(f"Saved {self.animation_type.get().lower()} label for animation {number} across directions.")
 
@@ -283,6 +284,10 @@ class ClassificationReview(tk.Toplevel):
             return
         asset,role=self.focus_asset,self.options[index][1]
         def load():
+            if role.endswith("_initialized"):
+                from .workbench_sources import SourceLibrary
+                identity = asset.game, asset.edition
+                return costume_playback(SourceLibrary(self.catalogue, self.library, identity).preview_selection(asset, role))
             return costume_playback(load_scene(self.library.media_path(asset,role)))
         def complete(result):
             scene,timing=result

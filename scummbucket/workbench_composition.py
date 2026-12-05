@@ -8,6 +8,7 @@ from PIL import Image
 
 from .compiled_scene import CostumeSequence, Frame, PositionTrack, Scene, Sequence
 from .workbench_assets import DIRECTION
+from .workbench_costume_state import CostumeTimeline
 
 
 @dataclass(frozen=True)
@@ -16,6 +17,7 @@ class Waypoint:
     position: tuple[int, int]
     role: str
     jump: bool = False
+    facing_override: bool = False
 
 
 @dataclass
@@ -94,22 +96,26 @@ class Composition:
             binding = bind_layer(layer) if bind_layer else None
             available = binding.has_role if binding else has_role
             previous_role = None
+            timeline = CostumeTimeline()
             for index, point in enumerate(points):
                 role = point.role
                 direction = DIRECTION.fullmatch(role)
-                if layer.auto_face and direction and index + 1 < len(points) and not points[index + 1].jump:
+                if layer.auto_face and not point.facing_override and direction and index + 1 < len(points) and not points[index + 1].jump:
                     facing = travel_facing(point.position, points[index + 1].position)
                     candidate = f"scene_costume_{direction[1]}_{facing}"
-                    if facing is not None and available(layer.asset, candidate):
+                    if facing is not None and facing != int(direction[2]) and available(layer.asset, candidate):
                         role = candidate
                 if role == previous_role:
                     continue
+                phase = layer.phase_ms
                 if binding:
                     sequence, origin = binding.selection(layer.asset, role)
+                    if isinstance(sequence, CostumeSequence):
+                        sequence, origin, phase = timeline.select(sequence, origin, point.time, phase)
                     selections.append(origin)
                 else:
                     sequence = sequence_for(layer.asset, role)
-                states.append((point.time, sequence, point.position, layer.depth, layer.scale, layer.phase_ms,
+                states.append((point.time, sequence, point.position, layer.depth, layer.scale, phase,
                                not isinstance(sequence, CostumeSequence), layer.visible,
                                self.mask if layer.occlude else None, order))
                 previous_role = role
@@ -120,6 +126,7 @@ class Composition:
         return replace(self.base, duration_ms=self.duration, size=(viewport, self.base.size[1]),
                        entities=tuple(entities), motion=motion, palette_excerpt=self.palette_excerpt,
                        track_provenance=provenance,
+                       authored_order=frozenset(self.layers) | {key for key, _, _ in entities if key.startswith("room/") and key[5:] in self.base.authored_order},
                        room_horizon_ms=(self.base.room_horizon_ms or self.base.duration_ms)
                        if self.base.entities and self.room_clip is None else None,
                        camera_track=PositionTrack(tuple(t for t, _ in camera),

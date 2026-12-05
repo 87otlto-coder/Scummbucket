@@ -141,11 +141,11 @@ def inspect_loop(scene, region, fps=30):
         if first[7] or final[7]:
             if getattr(first[1], "facing", None) != getattr(final[1], "facing", None):
                 mismatches.append("facing")
-            if first[1] is not final[1]:
+            if first[1] != final[1]:
                 mismatches.append("animation or object state")
             elif animation_state(first, start) != animation_state(final, end):
                 mismatches.append("animation phase")
-            if reset_at_boundary and (arriving[1] is not final[1] or
+            if reset_at_boundary and (arriving[1] != final[1] or
                                       animation_state(arriving, end) != animation_state(final, end)):
                 mismatches.append("explicit animation reset")
 

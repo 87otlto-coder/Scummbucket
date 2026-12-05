@@ -3,7 +3,7 @@ import unittest
 from PIL import Image
 from scummbucket.compiled_scene import CostumeSequence, Frame, Scene
 from scummbucket.workbench_assets import natural_key
-from scummbucket.workbench_playback import MODES, Playback, costume_playback
+from scummbucket.workbench_playback import MODES, Playback, costume_audit, costume_playback
 
 
 class WorkbenchPlaybackTests(unittest.TestCase):
@@ -39,3 +39,27 @@ class WorkbenchPlaybackTests(unittest.TestCase):
                 again,playing=timing.advance(200,MODES[1])
                 self.assertTrue(playing)
                 self.assertEqual(result.frame_at(again).getpixel((0,0)),(255,0,0,255))
+
+    def test_long_composite_is_sampled_and_never_certified_static(self):
+        class LongCostume(CostumeSequence):
+            def sample(self, elapsed, palette, size, screen):
+                colour = "blue" if elapsed >= 14000 else "red"
+                return Frame(Image.new("RGBA", (1, 1), colour), (0, 0), 0)
+
+        sequence = LongCostume(None, (((1,) * 23, 0), ((2,) * 29, 0)),
+                               0, 100, 255, bytes(768), False)
+        state = (0, sequence, (0, 0), 0, 100, 0, False, True, None, 0)
+        scene = Scene(Image.new("RGBA", (1, 1)), (0, 0), (1, 1), 6000,
+                      (("actor", (0,), (state,)),))
+        audit = costume_audit(scene)
+        self.assertEqual((audit["kind"], audit["total_ticks"], audit["sampled_ticks"],
+                          audit["unique_visible_poses"]), ("bounded", 667, 384, 2))
+
+    def test_evidence_is_scoped_and_user_labels_take_precedence(self):
+        from scummbucket.workbench_assets import ACTOR_DEFAULT_COSTUMES, animation_labels
+
+        record = {"metadata": {"sha256": next(iter(ACTOR_DEFAULT_COSTUMES))}}
+        self.assertEqual(animation_labels(record)["2"]["status"], "suggested")
+        self.assertEqual(animation_labels({}), {})
+        annotation = {"animations": {"2": {"type": "Other", "status": "user-confirmed"}}}
+        self.assertEqual(animation_labels(record, annotation)["2"]["type"], "Other")

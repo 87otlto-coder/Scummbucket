@@ -319,7 +319,10 @@ def load_scene_spec(spec, read_bytes):
             if type(flag) is not bool:
                 raise ValueError(f"Invalid {name} flag")
             optional[name] = flag
-        optional.update(motion=motion, camera_track=camera_track, palette_excerpt=excerpt,
+        authored_order = frozenset(spec.get("authored_order", []))
+        if authored_order - ids:
+            raise ValueError("Draw order refers to an unknown entity")
+        optional.update(authored_order=authored_order, motion=motion, camera_track=camera_track, palette_excerpt=excerpt,
                         room_horizon_ms=spec.get("room_horizon_ms"))
 
     return Scene(background, camera, size, duration, tuple(entities),
@@ -376,6 +379,7 @@ class Scene:
     freeze_palette: bool = False
     show_masks: bool = False
     source: dict = field(default_factory=dict)
+    authored_order: frozenset = frozenset()
 
     def camera_at(self, time_ms):
         return self.camera_track.at(time_ms) if self.camera_track else self.camera
@@ -414,7 +418,10 @@ class Scene:
                 else:
                     frame = sequence.sample(time_ms - start + phase, loop)
                 draws.append((depth, position[1], draw_order, name, position, scale, frame, mask))
-        for _, _, _, name, (x, y), scale, frame, mask in sorted(draws):
+        def draw_key(row):
+            depth, y, order, name = row[:4]
+            return (depth, 1, order, y, name) if name in self.authored_order else (depth, 0, y, order, name)
+        for _, _, _, name, (x, y), scale, frame, mask in sorted(draws, key=draw_key):
             sprite = indexed_rgba(frame.image, self.palette_at(time_ms)) if frame.palette_name else frame.image
             if scale != 100:
                 size = tuple(max(1, n * scale // 100) for n in sprite.size)

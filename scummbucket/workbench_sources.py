@@ -1,11 +1,12 @@
 """Bind scene assets to immutable catalogue and media fingerprints."""
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from hashlib import sha256
 from pathlib import Path
 
 from .asset_media import digest_file
-from .compiled_scene import CostumeSequence
+from .compiled_scene import CostumeSequence, Scene
+from .workbench_costume_state import initial_player, recovery_options, with_tracks
 from .workbench_assets import DIRECTION, media_options
 
 
@@ -54,6 +55,19 @@ class SourceLibrary:
         if not self.has_role(asset, role):
             raise ValueError(f"Missing supported selection {asset.game}/{asset.edition}/{asset.key} / {role}")
         record = self.record(asset)
+        recovered = recovery_options(record).get(role)
+        if recovered:
+            donor_role, animation, facing = recovered
+            donor, origin = self.selection(asset, donor_role)
+            cue = {**origin["selection"], "animation": animation, "facing": facing,
+                   "initialization": [{"animation": 1, "facing": 180, "ticks": 8}],
+                   "evidence": "M4 Woodtick Largo retained-limb native trace and accepted panorama schedule"}
+            if animation == 5:
+                cue["initialization"].append({"animation": 4, "facing": 180, "ticks": 24})
+            sequence, _ = with_tracks(donor, initial_player(donor, cue), facing)
+            result = sequence, {**origin, "role": role, "donor_role": donor_role, "selection": cue}
+            self.sequences[key] = result
+            return result
         path = self.library.media_path(asset, role)
         media = next(ref for ref in record["media"] if ref["role"] == role)
         context = {"asset": {"game": asset.game, "edition": asset.edition, "key": asset.key},
@@ -92,6 +106,18 @@ class SourceLibrary:
         return self.sequences[key]
 
 
+    def preview_selection(self, asset, role):
+        from PIL import Image
+        from .costume_batch import preview_canvas
+
+        sequence, origin = self.selection(asset, role)
+        size, anchor = preview_canvas(sequence.costume, sequence.facing,
+                                     [([], cursors, loop) for cursors, loop in sequence.tracks])
+        state = (0,sequence,tuple(anchor),0,100,0,False,True,None,0)
+        return Scene(Image.new("RGBA",size), (0,0), size, 6000, (("actor",(0,),(state,)),),
+                     track_provenance={"actor":(origin,)})
+
+
 def verified_scene_sources(scene, registered):
     """Resolve each authored playback track against the registered library it names."""
     from .asset_library import AssetId
@@ -114,6 +140,6 @@ def verified_scene_sources(scene, registered):
                     raise ValueError(f"Missing or changed compiled scene library {identity[0]}/{identity[1]} ({checksum[:12]})")
                 bindings[checksum] = binding
             _, expected = binding.selection(AssetId(**origin["asset"]), origin["role"])
-            if expected != origin:
+            if expected != {key: value for key, value in origin.items() if key != "transition"}:
                 raise ValueError(f"Compiled scene media provenance differs for {origin['asset']['key']}")
     return bindings

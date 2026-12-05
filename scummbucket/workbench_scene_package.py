@@ -32,7 +32,7 @@ def encode_scene(scene):
             "room_horizon_ms": scene.room_horizon_ms, "palette_horizon_ms": scene.palette_horizon_ms,
             "palette_excerpt": scene.palette_excerpt,
             "show_background": scene.show_background, "freeze_palette": scene.freeze_palette,
-            "show_masks": scene.show_masks}
+            "show_masks": scene.show_masks, "authored_order": sorted(scene.authored_order)}
     if scene.camera_track:
         spec["camera_track"] = track_data(scene.camera_track)
 

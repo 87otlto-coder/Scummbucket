@@ -32,33 +32,91 @@ class Playback:
         return self.duration - 1, False
 
 
-def costume_playback(scene):
-    state = scene.entities[0][2][0]
+def costume_audit(scene):
+    from .costume_playback import _limb_records, sample_cursor
+
+    name, _, states = scene.entities[0]
+    state = states[0]
     sequence = state[1]
     if not isinstance(sequence, CostumeSequence):
-        return scene, Playback("Packaged playback", scene.duration_ms, 33)
+        return None
+    provenance = next(iter(scene.track_provenance.get(name, ())), {})
+    cue = provenance.get("selection", provenance)
     tick = sequence.tick_ms
     intro = max(start for _, start in sequence.tracks)
     period = lcm(*(len(cursors) - start for cursors, start in sequence.tracks))
-    provenance = scene.track_provenance.get(scene.entities[0][0], ())
-    initialized = any(row.get("initialization") for row in provenance)
-    suffix = " · authored tick timing" + (" · initialized" if initialized else "")
-    if intro + period > MAX_ANALYSIS_TICKS:
-        return scene, Playback(f"Bounded preview · structural cycle {period * tick:,} ms" + suffix,
-                               scene.duration_ms, tick)
     count = intro + period
-    scene = replace(scene, duration_ms=count * tick)
-    signatures = []
-    visible = False
-    for index in range(count):
-        image = scene.frame_at(index * tick)
-        visible |= image.getchannel("A").getbbox() is not None
+    limit = MAX_ANALYSIS_TICKS
+    if count <= limit:
+        samples = range(count)
+    else:
+        early = min(count, max(48, min(intro + 1, limit // 2)))
+        samples = sorted(set(range(early)) | {
+            early + index * (count - early - 1) // (limit - early - 1)
+            for index in range(limit - early)
+        })
+    extended = replace(scene, duration_ms=count * tick)
+    signatures, states_seen, opaque = [], [], []
+    for index in samples:
+        image = extended.frame_at(index * tick)
+        alpha = image.getchannel("A")
+        opaque.append(alpha.getbbox() is not None)
         signatures.append(sha256(image.tobytes()).digest())
-    if len(set(signatures)) == 1:
-        return scene, Playback(("Static pose" if visible else "No visible pose") + suffix, tick, tick, pose=True)
-    tail = signatures[intro:]
-    if len(set(tail)) == 1:
-        finish = max(index for index in range(1, count) if signatures[index] != signatures[index - 1]) + 1
+        states_seen.append(tuple(sample_cursor(cursors, start, index) for cursors, start in sequence.tracks))
+
+    omitted, inherited = [], []
+    if "animation" in cue:
+        touched = {limb for limb, _, _ in _limb_records(sequence.costume, cue["animation"],
+                                                       sequence.facing, allow_empty=True)}
+        omitted = sorted(set(range(len(sequence.tracks))) - touched)
+        inherited = [limb for limb in omitted if any(cursor != 65535 for cursor in sequence.tracks[limb][0])]
+    complete = len(samples) == count
+    tail = signatures[intro:] if complete else []
+    visible_poses = len({sig for sig, shown in zip(signatures, opaque) if shown})
+    finish = None
+    cursor_changes = sum(a != b for a,b in zip(states_seen,states_seen[1:]))
+    if not complete:
+        kind = "bounded"
+    elif not any(opaque):
+        kind = "invisible"
+    elif len(set(signatures)) == 1:
+        kind = "pose"
+    elif len(set(tail)) == 1:
+        kind = "one-shot"
+        finish = max(index for index in range(1,count) if signatures[index] != signatures[index-1]) + 1
+    else:
+        kind = "repeat"
+    return {"kind":kind, "tick_ms":tick, "timing":"authored preview", "intro_ticks":intro,
+            "period_ticks":period, "sampled_ticks":len(samples), "total_ticks":count,
+            "complete":complete, "unique_visible_poses":visible_poses,
+            "transparent_samples":opaque.count(False), "cursor_changes_sampled":cursor_changes,
+            "rendered_changes_sampled":sum(a != b for a,b in zip(signatures,signatures[1:])),
+            "omitted_selection_limbs":omitted, "active_inherited_limbs":inherited,
+            "inactive_limbs": [i for i, (track, _) in enumerate(sequence.tracks) if all(c == 65535 for c in track)],
+            "initialization":cue.get("initialization", []),
+            "terminal_hold_ticks_in_sample":count-finish if finish is not None else None,
+            "action_ticks":finish}
+
+
+def costume_playback(scene):
+    audit = costume_audit(scene)
+    if audit is None:
+        return scene, Playback("Packaged playback", scene.duration_ms, 33)
+    tick, kind = audit["tick_ms"], audit["kind"]
+    count, intro, period = audit["total_ticks"], audit["intro_ticks"], audit["period_ticks"]
+    suffix = " · authored tick timing" + (" · initialized" if audit["initialization"] else "")
+    if kind == "bounded":
+        sampled = audit["sampled_ticks"]
+        poses = audit["unique_visible_poses"]
+        note = (f"Bounded preview · sampled {sampled:,}/{count:,} ticks · "
+                f"{poses:,} visible poses · structural period {period * tick:,} ms")
+        return scene, Playback(note + suffix, scene.duration_ms, tick)
+    scene = replace(scene, duration_ms=count * tick)
+    if kind in {"pose", "invisible"}:
+        return scene, Playback(("Static pose" if kind == "pose" else "No visible pose") + suffix,
+                               tick, tick, pose=True)
+    if kind == "one-shot":
+        finish = audit["action_ticks"]
         return scene, Playback(f"One-shot · {finish} ticks" + suffix, finish * tick, tick)
     return scene, Playback(f"Repeating · intro {intro * tick:,} ms · period {period * tick:,} ms · {count} ticks" + suffix,
                            count * tick, tick, intro * tick, period * tick)

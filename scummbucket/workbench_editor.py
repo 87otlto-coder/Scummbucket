@@ -10,7 +10,7 @@ from tkinter import simpledialog, ttk
 from PIL import Image, ImageTk
 
 from .compiled_scene import Scene, load_scene
-from .workbench_assets import DIRECTION, natural_key
+from .workbench_assets import DIRECTION, animation_labels, natural_key
 from .workbench_canvas import CanvasView
 from .workbench_classify import thumbnail_frame
 from .workbench_composition import (
@@ -19,6 +19,7 @@ from .workbench_composition import (
 from .workbench_loop_ui import LoopInspector
 from .workbench_loops import LoopRegion
 from .workbench_project import History
+from .workbench_tooltips import HELP, attach
 from .workbench_sources import SourceLibrary, layer_options
 
 
@@ -163,17 +164,38 @@ class SceneEditor(ttk.Frame):
         settings = ttk.Frame(props)
         settings.pack(fill="x")
         self.values = {}
-        for row, (label, key) in enumerate((("Name", "name"), ("Scale (%)", "scale"), ("Depth", "depth"), ("Phase (ms)", "phase_ms"))):
+        self.fields = {}
+        for row, (label, key) in enumerate((("Name", "name"), ("Scale (%)", "scale"),
+                                              ("Depth", "depth"), ("Phase (ms)", "phase_ms"))):
             ttk.Label(settings, text=label).grid(row=row, column=0, sticky="w", pady=2)
             value = self.values[key] = tk.StringVar()
-            ttk.Entry(settings, textvariable=value, width=12).grid(row=row, column=1, sticky="ew", padx=4)
+            field = self.fields[key] = ttk.Entry(settings, textvariable=value, width=12)
+            field.grid(row=row, column=1, sticky="ew", padx=4)
+            attach(field, HELP[label])
+            field.bind("<FocusIn>", lambda event: setattr(event.widget, "layer_key", self.selected()))
+            field.bind("<Return>", lambda event, name=key: self.commit_field(name, event.widget))
+            field.bind("<FocusOut>", lambda event, name=key: self.commit_field(name, event.widget))
         settings.columnconfigure(1, weight=1)
+        ttk.Label(settings, text="Facing").grid(row=4, column=0, sticky="w", pady=2)
+        self.facing_field = ttk.Combobox(settings, state="disabled", width=12)
+        attach(self.facing_field, HELP["Facing"])
+        self.facing_field.grid(row=4, column=1, sticky="ew", padx=4)
+        self.facing_field.bind("<<ComboboxSelected>>", lambda _: self.change_facing(int(self.facing_field.get()[:-1])))
         for label, key in (("Visible", "visible"), ("Use room depth mask", "occlude"),
                            ("Face travel direction", "auto_face"), ("Locked", "locked")):
             value = self.values[key] = tk.BooleanVar()
-            ttk.Checkbutton(props, text=label, variable=value).pack(anchor="w")
-        ttk.Button(props, text="Apply layer", command=self.apply_layer).pack(anchor="w", pady=4)
+            toggle = self.fields[key] = ttk.Checkbutton(
+                props, text=label, variable=value, command=lambda name=key: self.commit_field(name))
+            toggle.pack(anchor="w")
 
+        actions = ttk.Frame(props)
+        actions.pack(anchor="w", pady=4)
+        self.default_actions = {}
+        for kind in ("Walking", "Idle"):
+            button = ttk.Button(actions, text=kind, state="disabled",
+                                command=lambda selected=kind: self.use_action(selected))
+            button.pack(side="left", padx=(0, 4))
+            self.default_actions[kind] = button
         ttk.Label(props, text="Camera", font=("Segoe UI Semibold", 13)).pack(anchor="w", pady=(10, 0))
         camera = ttk.Frame(props)
         camera.pack(fill="x")
@@ -273,7 +295,7 @@ class SceneEditor(ttk.Frame):
                 continue
             options = self.layer_options(asset, self.asset_source)
             if options:
-                animations = self.app.preferences.annotation(asset).get("animations", {})
+                animations = animation_labels(record, self.app.preferences.annotation(asset))
                 walking = next((role for _,role in options if (match := DIRECTION.fullmatch(role))
                                 and animations.get(match[1], {}).get("type") == "Walking"), None)
                 self.palette[asset.key] = (asset, walking or options[0][1])
@@ -465,7 +487,13 @@ class SceneEditor(ttk.Frame):
         key = self.selected()
         self.points.delete(*self.points.get_children())
         if not key:
+            for button in self.default_actions.values():
+                button.configure(state="disabled")
             self.layer_source_note.set("")
+            for widget in self.fields.values():
+                widget.configure(state="disabled")
+            self.facing_field.configure(state="disabled", values=())
+            self.facing_field.set("")
             for var in self.values.values():
                 var.set(False if isinstance(var, tk.BooleanVar) else "")
             for var in self.point_fields:
@@ -476,6 +504,9 @@ class SceneEditor(ttk.Frame):
         layer = self.model.layers[key]
         for name, var in self.values.items():
             var.set(getattr(layer, name))
+            supported = (name != "occlude" or self.model.mask is not None) and (
+                name not in {"phase_ms", "auto_face"} or layer.asset.key.startswith("costume:"))
+            self.fields[name].configure(state="normal" if supported else "disabled")
         binding = self.binding_for(layer)
         self.layer_source_note.set(
             f"{layer.asset.game} / {layer.asset.edition} · {layer.asset.key} · {binding.digest[:8]}")
@@ -487,6 +518,74 @@ class SceneEditor(ttk.Frame):
                                values=(point.time, *point.position, labels[point.role]))
         point = next((p for p in reversed(layer.points) if p.time <= self.position), layer.points[0])
         self.load_waypoint(point)
+        self.refresh_facing()
+        for kind, button in self.default_actions.items():
+            button.configure(state="normal" if self.action_role(kind) else "disabled")
+
+    def action_role(self, kind):
+        active = self.active_waypoint()
+        if not active or active[1].locked:
+            return None
+        _, layer, point = active
+        direction = DIRECTION.fullmatch(point.role)
+        if not direction:
+            return None
+        binding = self.binding_for(layer)
+        labels = animation_labels(binding.record(layer.asset), self.app.preferences.annotation(layer.asset))
+        roles = [role for _, role in self.active_options if
+                 (match := DIRECTION.fullmatch(role)) and match[2] == direction[2] and
+                 labels.get(match[1], {}).get("type") == kind]
+        return roles[0] if roles else None
+
+    def use_action(self, kind):
+        role = self.action_role(kind)
+        if role:
+            key, _, point = self.active_waypoint()
+            self.put_waypoint(key, replace(point, time=self.position, role=role,
+                                           position=self.scene.motion[key].at(self.position),
+                                           jump=point.jump and point.time == self.position))
+
+    def active_waypoint(self):
+        key = self.selected()
+        if key:
+            layer = self.model.layers[key]
+            return key, layer, next(point for point in reversed(layer.points) if point.time <= self.position)
+        return None
+
+    def refresh_facing(self):
+        active = self.active_waypoint()
+        match = DIRECTION.fullmatch(active[2].role) if active else None
+        choices = []
+        if match:
+            binding = self.binding_for(active[1])
+            choices = [angle for angle in (0, 90, 180, 270)
+                       if binding.has_role(active[1].asset, f"scene_costume_{match[1]}_{angle}")]
+        self.facing_field.configure(values=[f"{angle}°" for angle in choices],
+                                    state="readonly" if choices else "disabled")
+        if match:
+            effective = next(state[1] for row in self.scene.entities if row[0] == active[0]
+                             for state in [self.scene.entity_state_at(row, self.position)])
+            self.facing_field.set(f"{getattr(effective, 'facing', match[2])}°")
+        else:
+            self.facing_field.set("")
+        return choices
+
+    def change_facing(self, facing=None):
+        active = self.active_waypoint()
+        choices = self.refresh_facing()
+        if not choices:
+            self.app.status.set("Facing is available for costumes with packaged directions.")
+            return
+        key, layer, point = active
+        match = DIRECTION.fullmatch(point.role)
+        if facing is None:
+            current = int(self.facing_field.get()[:-1])
+            facing = choices[(choices.index(current) + 1) % len(choices)] if current in choices else choices[0]
+        if facing in choices:
+            suffix = "_initialized" if point.role.endswith("_initialized") and facing == int(match[2]) else ""
+            anchor = self.scene.motion[key].at(self.position)
+            self.put_waypoint(key, Waypoint(self.position, anchor, f"scene_costume_{match[1]}_{facing}{suffix}",
+                                           jump=point.time == self.position and point.jump, facing_override=True))
 
     def load_waypoint(self, point):
         for var, value in zip(self.point_fields, (point.time, *point.position)):
@@ -548,13 +647,62 @@ class SceneEditor(ttk.Frame):
     def replace_layer(self, key, layer):
         self.update_model(replace(self.model, layers=dict(self.model.layers, **{key: layer})), key)
 
+    def commit_field(self, name, widget=None):
+        key = self.selected()
+        if not key or (widget is not None and getattr(widget, "layer_key", None) != key):
+            return "break"
+        layer = self.model.layers[key]
+        raw = self.values[name].get()
+        try:
+            value = self.layer_value(name, raw)
+        except ValueError as exc:
+            self.values[name].set(getattr(layer, name))
+            self.app.status.set(str(exc))
+            return "break"
+        if name == "occlude" and value and self.model.mask is None:
+            self.values[name].set(False)
+            self.app.status.set("This room has no compatible depth mask.")
+        elif value != getattr(layer, name):
+            self.replace_layer(key, replace(layer, **{name: value}))
+        return "break"
+
+    @staticmethod
+    def layer_value(name, value):
+        if name == "name":
+            if not value.strip():
+                raise ValueError("Enter a layer name.")
+            return value.strip()
+        limits = {"scale": (1,400), "depth": (-32768,32767), "phase_ms": (0,600000)}
+        if name in limits:
+            low,high = limits[name]
+            try:
+                value = int(value)
+            except ValueError:
+                value = low-1
+            if not low <= value <= high:
+                raise ValueError(f"{name.replace('_',' ').capitalize()} must be an integer from {low} to {high}.")
+        return value
+
+    def adjust_layer(self, name, delta):
+        key = self.selected()
+        if not key:
+            return
+        if str(self.fields[name].cget("state")) == "disabled":
+            self.app.status.set(f"{name.replace('_',' ').capitalize()} is unavailable for this layer.")
+            return
+        value = getattr(self.model.layers[key], name) + delta
+        try:
+            self.values[name].set(self.layer_value(name, value))
+        except ValueError as exc:
+            self.app.status.set(str(exc))
+            return
+        self.commit_field(name)
+
     def apply_layer(self):
         key = self.selected()
         if key:
             values = {name: var.get() for name, var in self.values.items()}
-            values.update(scale=int(values["scale"]), depth=int(values["depth"]), phase_ms=int(values["phase_ms"]))
-            if not values["name"].strip() or not 1 <= values["scale"] <= 400:
-                raise ValueError("Enter a layer name and a scale between 1% and 400%")
+            values = {name: self.layer_value(name, value) for name,value in values.items()}
             self.replace_layer(key, replace(self.model.layers[key], **values))
 
     def remove_layer(self):
@@ -589,7 +737,7 @@ class SceneEditor(ttk.Frame):
                 raise ValueError("Choose an animation or object state")
             prior = next((p for p in self.model.layers[key].points if p.time == time_ms), None)
             self.put_waypoint(key, Waypoint(time_ms, (x, y), self.active_options[index][1],
-                                           jump=bool(prior and prior.jump)))
+                                           jump=bool(prior and prior.jump), facing_override=bool(prior and prior.facing_override)))
             self.points.selection_set(str(time_ms))
             self.points.see(str(time_ms))
             self.seek(time_ms)
@@ -841,7 +989,8 @@ class SceneEditor(ttk.Frame):
         key = self.selected()
         if key:
             layer = self.model.layers[key]
-            self.replace_layer(key, replace(layer, **{name: not getattr(layer, name)}))
+            self.values[name].set(not getattr(layer, name))
+            self.commit_field(name)
 
     def start_layer_drag(self, event):
         self.canvas.focus_set()
@@ -984,6 +1133,8 @@ class SceneEditor(ttk.Frame):
             self.position = max(0, min(int(float(value)), self.scene.duration_ms - 1))
             self.scrubber_position.set(self.position)
             self.render()
+            if not self.playing:
+                self.refresh_facing()
 
     def render(self):
         if not self.scene:

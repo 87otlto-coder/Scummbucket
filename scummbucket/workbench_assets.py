@@ -11,7 +11,7 @@ from .compiled_scene import load_scene
 
 GAMES = {"monkey": "The Secret of Monkey Island", "monkey2": "Monkey Island 2"}
 EDITIONS = {"dos-vga": "DOS VGA", "dos-vga-floppy": "DOS VGA floppy"}
-DIRECTION = re.compile(r"scene_costume_(\d+)_(\d+)")
+DIRECTION = re.compile(r"scene_costume_(\d+)_(\d+)(?:_initialized)?")
 CATEGORIES = {
     "Unclassified": "unclassified", "Rooms": "room", "Objects": "object", "Fonts": "font", "Audio": "sound",
     "Music": "music", "Sound effects": "sound effect",
@@ -60,8 +60,29 @@ def natural_key(text):
                  for part in re.split(r"(\d+)", str(text)))
 
 
+ACTOR_DEFAULT_COSTUMES = {
+    "845ee38d9d396673dcbd5dc95343ced8046d3e7d12e63c85a99c6586eca9dd69",
+    "28c6e284a2ff58a336c17a03643c5d07a05bcaf89f59c2d15228cb41ef3f3296",
+}
+
+
+def animation_labels(record, annotation=None):
+    # ScummVM Actor::initActor defaults are evidence for suggestions only.
+    labels = {}
+    digest = record.get("metadata", {}).get("sha256")
+    if digest in ACTOR_DEFAULT_COSTUMES:
+        labels = {number: {"type": kind, "name": "", "status": "suggested"}
+                  for number, kind in (("2", "Walking"), ("3", "Idle"), ("4", "Talking"))}
+    if digest == "168a044f89ad02ff00f5d536d0648a6326b493efaebd2b03771c2565f2bc2683":
+        labels["6"] = {"type": "Interaction", "name": "Piano", "status": "verified", "facing": "0"}
+    return {**labels, **(annotation or {}).get("animations", {})}
+
+
 def media_options(record, annotation=None):
-    options = []
+    from .workbench_costume_state import recovery_options
+    options = [(f"Animation {animation} · Facing {facing}° · evidence-based initialization", role, ".zip")
+               for role, (_, animation, facing) in recovery_options(record).items()]
+    labels = animation_labels(record, annotation)
     for ref in record.get("media", []):
         role = ref["role"]
         suffix = Path(ref["path"]).suffix.lower()
@@ -69,9 +90,9 @@ def media_options(record, annotation=None):
         if match and suffix == ".zip":
             animation, facing = match.groups()
             label = f"Animation {animation} · Facing {facing}°"
-            classified = (annotation or {}).get("animations", {}).get(animation)
-            if classified:
-                label += f" · {classified['name'] or classified['type']}"
+            classified = labels.get(animation)
+            if classified and classified.get("facing", facing) == facing:
+                label += f" · {classified['name'] or classified['type']} ({classified.get('status', 'user-confirmed')})"
         elif record["kind"] == "room" and suffix == ".zip" and role.startswith("scene_"):
             label = "Compiled room animation · " + role.removeprefix("scene_")
         elif suffix == ".png" and not role.endswith("thumbnail"):

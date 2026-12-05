@@ -442,7 +442,7 @@ The isolated module `scummbucket/asset_intelligence.py` now implements the propo
 
 The current spike validates:
 - scoped asset identities and optional parent identities for subresources;
-- controlled values for semantic class, object role, behavior, timing origin and playback mode;
+- controlled values for semantic class, object role, room role, sound role, font role, behavior, timing origin and playback mode;
 - claim-level statuses and evidence references;
 - typed relationship predicates, endpoint existence and evidence;
 - duplicate asset, claim, evidence and relationship records;
@@ -450,7 +450,7 @@ The current spike validates:
 
 The v1 migration helper preserves display names, descriptions, tags, character-group metadata and the original classification status. Existing evidence strings are copied verbatim into `legacy_text` evidence records. No status is upgraded, and legacy text is explicitly marked as not independently normalized. The migration does not invent relationships that v1 did not record.
 
-Synthetic tests cover the schema and migration. The first Windows CI attempt exposed a test-fixture issue: a deliberately dangling relationship endpoint was also referenced by an evidence scope, so the earlier evidence-scope check correctly failed first. The fixture was corrected to isolate the intended relationship check. The corrected checkpoint passed **329 tests with 10 skips**. A further test exercises migration of the complete bundled v1 semantics file; GitHub Actions run [#498](https://github.com/87otlto-coder/Scummbucket/actions/runs/47530293496) passed **330 tests with 10 skips**. A documentation-only follow-up has its own CI run in progress.
+Synthetic tests cover the schema and migration, including separate room, sound and font facets. The first Windows CI attempt exposed a test-fixture issue: a deliberately dangling relationship endpoint was also referenced by an evidence scope, so the earlier evidence-scope check correctly failed first. The fixture was corrected to isolate the intended relationship check. The corrected checkpoint passed **329 tests with 10 skips**. A further test exercises migration of the complete bundled v1 semantics file; GitHub Actions run [#498](https://github.com/87otlto-coder/Scummbucket/actions/runs/47530293496) passed **330 tests with 10 skips**. A documentation-only follow-up has its own CI run in progress.
 
 This remains a schema experiment. Do not wire it into the Workbench or migrate production overlays until the pilot and owner review establish that the facets and relationship vocabulary are useful.
 

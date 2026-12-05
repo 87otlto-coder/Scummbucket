@@ -100,6 +100,7 @@ def _identity(value, label):
 
 
 def _status(value, label):
+    _text(value, f"{label}.status")
     if value not in STATUSES:
         raise ValueError(f"Invalid {label} status: {value!r}")
     return value
@@ -142,13 +143,15 @@ def parse_intelligence_overlay(document):
         evidence_id = _text(row["id"], "evidence.id")
         if evidence_id in evidence_by_id:
             raise ValueError(f"Duplicate evidence ID: {evidence_id}")
-        if row["type"] not in EVIDENCE_TYPES:
-            raise ValueError(f"Invalid evidence type for {evidence_id}: {row['type']!r}")
+        evidence_type = _text(row["type"], f"evidence[{evidence_id}].type")
+        if evidence_type not in EVIDENCE_TYPES:
+            raise ValueError(f"Invalid evidence type for {evidence_id}: {evidence_type!r}")
         if not isinstance(row["source"], dict) or not row["source"]:
             raise ValueError(f"Evidence {evidence_id} requires a nonempty source locator")
         _text(row["method"], f"evidence[{evidence_id}].method")
         _text(row["observation"], f"evidence[{evidence_id}].observation")
         normalized = deepcopy(row)
+        normalized["type"] = evidence_type
         if "scope" in row:
             normalized["scope"] = _identity(row["scope"], f"evidence[{evidence_id}].scope")
         evidence_by_id[evidence_id] = normalized

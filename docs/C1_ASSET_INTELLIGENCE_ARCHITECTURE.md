@@ -606,19 +606,23 @@ Edition-specific behavior must still be checked against the DOS VGA archives and
 
 ## 14. GitHub continuation instructions
 
-If the current chat reaches its usage or context limit, continue from this document.
+If the current chat reaches its usage or context limit, continue from this document and the linked MI1 pilot report.
 
 1. Repository: `87otlto-coder/Scummbucket`.
 2. C1 branch: `feature/c1-asset-intelligence`.
 3. Parent: `d950e3b49d0b2b39e2c7fd111b1fb3dd4dd9ea33`.
 4. M6 baseline branch: `feature/m6-creative-workbench`.
-5. Draft PR #32 remains open and unmerged. Do not merge it without the owner's approval.
+5. C1 draft PR #33 is open and targets M6. PR #32 remains open and unmerged. Do not merge either PR without the owner's approval.
 6. This branch is for C1 architecture and research. Do not modify M6 code or private game fixtures.
-7. Keep all original game archives, extracted game media, screenshots and private captures under FIXTURE and outside Git.
-8. Continue with the C1 schema/pilot only after reviewing this document and the current branch head.
+7. Keep original archives, extracted game media, screenshots and private captures under FIXTURE and outside Git. The committed MI1 evidence register is metadata-only: offsets, hashes, decoder observations and statuses; it contains no game media bytes.
+8. Read [`docs/research/C1_MI1_PILOT.md`](research/C1_MI1_PILOT.md) and validate [`docs/research/MI1_C1_PILOT_EVIDENCE.json`](research/MI1_C1_PILOT_EVIDENCE.json) before continuing.
 9. Commit and push meaningful checkpoints. Report actual commit IDs and test results.
-10. Do not begin mass MI1 classification until the schema pilot and compatibility tests pass.
+10. Do not begin mass MI1 classification until the v4 object-state and assembled-room evidence gaps below are resolved or explicitly bounded.
 
-**Next concrete task:** implement a small schema/validator spike on synthetic data, prove lossless reading of v1 semantics, and test the proposed claims and relationship graph against a representative MI1 pilot. Then review the result before classifying all 120 MI1 costumes and the object inventory.
+**Verified source archive:** SHA-256 `8eccc094ed123c0015185bde6e2ba8b3e2d5f76ce711f1b18313c0fb0ab319b7`. The M5 fingerprint matches. Keep the supplied archive read-only and outside Git.
+
+**Latest verified model checkpoint before this documentation update:** commit `9aec0e3f0184b216606300208bbdc9480f93a5ef`; Windows CI run [#509](https://github.com/87otlto-coder/Scummbucket/actions/runs/47532511874) passed 332 tests with 10 skips. The latest documentation-only checkpoint has a separate CI run; refresh its result before relying on it.
+
+**Next concrete task:** investigate MI1 v4 object-state semantics. The current 83-room scan found no duplicate OI IDs within a room; global object table state nibbles alone are not sufficient evidence. Use `descumm -4` to establish object/room script references, then obtain a ScummVM runtime trace for one assembled room configuration. Do not upgrade Room 39 object 539 from suggested `interactive_scenery`, and do not add `component_of` without direct evidence. Once this is resolved or documented as an edition limitation, complete C1 review and build the exhaustive per-selection manifest before C2 classifies all 120 MI1 costumes.
 
 The priority is evidence quality, not the number of labels assigned.

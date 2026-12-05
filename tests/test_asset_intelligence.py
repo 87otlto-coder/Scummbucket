@@ -296,8 +296,8 @@ class AssetIntelligenceTests(unittest.TestCase):
         pilot_path = root / "docs" / "research" / "MI1_C1_PILOT_EVIDENCE.json"
         pilot_source = json.loads(pilot_path.read_text(encoding="utf-8"))
         pilot = parse_intelligence_overlay(pilot_source)
-        self.assertEqual(len(pilot["assets"]), 17)
-        self.assertEqual(len(pilot["evidence"]), 23)
+        self.assertEqual(len(pilot["assets"]), 18)
+        self.assertEqual(len(pilot["evidence"]), 24)
         self.assertIn(
             "source_code_reference",
             {row["type"] for row in pilot["evidence"].values()},
@@ -333,6 +333,15 @@ class AssetIntelligenceTests(unittest.TestCase):
             (claim("object:39:539", "role")["value"],
              claim("object:39:539", "role")["status"]),
             ("interactive_scenery", "suggested"),
+        )
+        self.assertEqual(
+            (claim("object:39:539", "behavior")["value"],
+             claim("object:39:539", "behavior")["status"]),
+            ("conditional_visibility", "inferred"),
+        )
+        self.assertEqual(
+            pilot["assets"][("monkey", "dos-vga-floppy", "object:39:539/state:initial")]["parent"],
+            ("monkey", "dos-vga-floppy", "object:39:539"),
         )
 
         font = pilot["assets"][("monkey", "dos-vga-floppy", "font:4")]

@@ -19,7 +19,7 @@ from scummbucket.asset_catalogue import build_catalogue
 from scummbucket.asset_coverage import sweep
 from scummbucket.asset_media import pack_media, validate_media
 from test_inspector import chunk, index, make_zip
-from test_object_images import synth_obim
+from test_object_images import codec_pixels, synth_obim
 
 try:
     from PIL import Image
@@ -31,15 +31,21 @@ COLORS = {1: (0, 190, 220), 5: (220, 38, 28), 6: (22, 70, 225),
           7: (18, 201, 51), 8: (221, 42, 160)}
 
 
-def acceptance_archive(path, *, long_cycle=False, font_chunk=b"", sound_chunk=b"", size=(8, 8)):
+def acceptance_archive(path, *, long_cycle=False, font_chunk=b"", sound_chunk=b"", size=(8, 8),
+                       strips_for_background=None):
     palette = bytearray(768)
     for slot, color in COLORS.items():
         palette[slot * 3:slot * 3 + 3] = bytes(color)
     width, height = size
     strips = width // 8
     pixels = b"\x01" + bytes([5, 6] * (height * 4))
-    bitmap = chunk("SMAP", b"".join(struct.pack("<I", 8 + 4 * strips + i * len(pixels))
-                                   for i in range(strips)) + pixels * strips)
+    strip_data = strips_for_background or [pixels] * strips
+    offset = 8 + 4 * strips
+    offsets = []
+    for payload in strip_data:
+        offsets.append(struct.pack("<I", offset))
+        offset += len(payload)
+    bitmap = chunk("SMAP", b"".join(offsets + strip_data))
     column = bytes([0x88, 0x04]) * (height // 8)
     mask = chunk("ZP01", b"".join(struct.pack("<H", 8 + 2 * strips + i * len(column))
                                   for i in range(strips)) + column * strips)
@@ -75,6 +81,73 @@ def acceptance_archive(path, *, long_cycle=False, font_chunk=b"", sound_chunk=b"
     make_zip(path, a=directory,
              b=chunk("LECF", chunk("LOFF", b"\x01\x01" + struct.pack("<I", 30))
                      + chunk("LFLF", room + costume + font_chunk + sound_chunk)))
+
+
+@unittest.skipIf(Image is None, "Pillow is required")
+class TransparentSceneTests(unittest.TestCase):
+    def test_codec88_alpha_survives_palette_preview_and_exports(self):
+        from scummbucket.scene_gif import export_scene_gif
+        from scummbucket.workbench_palette import NoVisiblePaletteChange, validate_preview
+        from scummbucket.workbench_scene_package import export_compiled_scene
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            archive = root / "synthetic.zip"
+            acceptance_archive(archive, size=(24, 8), strips_for_background=[
+                b"\x01" + bytes([5] * 64), codec_pixels(88, 5), codec_pixels(88, 6),
+            ])
+            recipe = dict(room=1, duration_ms=200,
+                          palette_cycle={"updates": [{"at_ms": 100, "index": 6, "rgb": [90, 80, 70]}]})
+            manifest = compile_scene(archive, recipe, root / "scene")
+            self.assertEqual(json.loads(manifest.read_bytes())["background"]["encoding"], "indexed8-alpha")
+            scene = load_scene(manifest)
+            initial, changed = scene.frame_at(0), scene.frame_at(100)
+            self.assertEqual(initial.getpixel((0, 0)), (*COLORS[5], 255))
+            self.assertEqual(initial.getpixel((8, 0)), (*COLORS[5], 0))
+            self.assertEqual(initial.getpixel((16, 0)), (*COLORS[6], 255))
+            self.assertEqual(changed.getpixel((16, 0)), (90, 80, 70, 255))
+            alpha = initial.getchannel("A").tobytes()
+            self.assertEqual(changed.getchannel("A").tobytes(), alpha)
+            static = root / "static.png"
+            initial.save(static)
+            validate_preview(scene, static)
+            Image.new("RGBA", scene.size).save(static)
+            with self.assertRaisesRegex(ValueError, "pixels or alpha differ"):
+                validate_preview(scene, static)
+            recipe["palette_cycle"]["updates"][0]["index"] = 200
+            invisible = compile_scene(archive, recipe, root / "unused-palette")
+            with self.assertRaises(NoVisiblePaletteChange):
+                validate_preview(load_scene(invisible))
+
+            scene.export_png(root / "frames", 10)
+            with Image.open(root / "frames/frame-000001.png") as png:
+                self.assertEqual(png.tobytes(), changed.tobytes())
+            package = root / "export.zip"
+            export_compiled_scene(scene, package)
+            self.assertEqual(load_scene(package).frame_at(100).tobytes(), changed.tobytes())
+            gif = root / "export.gif"
+            export_scene_gif(scene, gif, 10)
+            with Image.open(gif) as preview:
+                self.assertEqual(preview.n_frames, 2)
+                for i in range(2):
+                    preview.seek(i)
+                    self.assertEqual(preview.convert("RGBA").getchannel("A").tobytes(), alpha)
+
+    def test_gif_restores_transparency_after_a_sprite_leaves(self):
+        from types import SimpleNamespace
+        from scummbucket.scene_gif import export_scene_gif
+
+        first = Image.new("RGBA", (2, 1), (255, 0, 0, 255))
+        last = first.copy()
+        last.putpixel((0, 0), (0, 0, 0, 0))
+        scene = SimpleNamespace(size=first.size, duration_ms=200,
+                                frame_at=lambda time: first if time < 100 else last)
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "transparent.gif"
+            export_scene_gif(scene, path, 10)
+            with Image.open(path) as preview:
+                preview.seek(1)
+                self.assertEqual(preview.convert("RGBA").getpixel((0, 0))[3], 0)
 
 
 @unittest.skipIf(Image is None, "Pillow is required")

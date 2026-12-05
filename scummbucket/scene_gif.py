@@ -26,20 +26,32 @@ def export_scene_gif(scene, output, fps, *, loop=False):
         return int(time / 10 + Fraction(1, 2)) * 10
 
     frames, durations = [], []
-    matte = Image.new("RGBA", scene.size, (0, 0, 0, 255))
     for index in range(count):
         time = index * step
         duration = boundary(min((index + 1) * step, scene.duration_ms)) - boundary(time)
         if duration:
-            frames.append(Image.alpha_composite(matte, scene.frame_at(time)).convert("RGB"))
+            frames.append(scene.frame_at(time))
             durations.append(duration)
     if not frames:
         raise ValueError("Scene duration is too short for GIF timing")
 
     buffer = BytesIO()
     options = {"loop": 0} if loop else {}
+    if any(frame.getchannel("A").getextrema()[0] < 128 for frame in frames):
+        # GIF has one transparent index per frame. Restore the canvas between
+        # frames so pixels from a departing sprite cannot fill an alpha hole.
+        for index, frame in enumerate(frames):
+            indexed = frame.convert("RGB").quantize(colors=255)
+            holes = frame.getchannel("A").point([255] * 128 + [0] * 128)
+            indexed.paste(255, mask=holes)
+            indexed.info["transparency"] = 255
+            frames[index] = indexed
+        options.update(transparency=255, background=255, disposal=2, optimize=False)
+    else:
+        frames = [frame.convert("RGB") for frame in frames]
+        options["disposal"] = 1
     frames[0].save(buffer, "GIF", save_all=True, append_images=frames[1:],
-                   duration=durations, disposal=1, **options)
+                   duration=durations, **options)
     output = Path(output)
     _write_new_verified(output, buffer.getvalue())
     return {"output": str(output), "sampled_frames": len(frames),

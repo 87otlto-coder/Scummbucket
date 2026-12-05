@@ -279,3 +279,39 @@ Coverage is sample-based. Broader initialization for MI1, Stan and other
 costumes still needs per-selection evidence. Native time comparisons here
 reuse earlier captures. Archive-derived scenery and alternate object states
 beyond existing compiled packages still need the context that triggers them.
+
+### MI2 room 36 pump preview
+
+Archive palette previews retain the background opacity mask. Their initial
+RGBA image is checked against the hash-verified static room image when the
+catalogue supplies one. If compilation or comparison fails, Explore reports
+the error and uses the validated static image. An archive palette schedule
+that leaves every visible pixel unchanged also displays the static image.
+
+For DOS VGA room 36, compilation retains 24 transparent pixels. Frame zero
+matches the 320 × 144 static image byte for byte. The 4.8-second authored
+archive schedule produces 96 distinct visible frames from 192 palette
+snapshots, with up to 1,271 visible pixels changing from the initial frame.
+PNG and compiled ZIP retain the alpha channel. GIF retains binary
+transparency at its quantized palette and frame timing.
+
+The archive contains five cycle ranges at palette entries 160–191. Object 366
+is named **pump** and object 367 **path**. Both declare zero object image
+states. The pump's verb handlers change bit 92 or dispatch local script 200.
+Script 200 animates the player using costume 69, starts or stops sound 35,
+toggles bit 92, then selects script 201 or 202. Those scripts ramp the five
+cycle delays in opposite directions in VGA mode. Room entry also chooses
+the delays from bit 92. The standalone preview demonstrates visible palette
+motion at an authored cadence. It does not execute the pump cutscene or
+reconstruct its saved state, phase or sound.
+
+In the runtime strip renderer, a transparent source pixel leaves the
+destination framebuffer pixel untouched. The editable scene instead exposes
+the corresponding alpha hole. Native framebuffer equivalence would require
+the destination contents and a runtime capture.
+
+The DOS VGA catalogue audit covered all 110 room records. Rooms 20, 32, 36,
+49, 74, 99–102 and 107 used transparency-aware strip codecs rejected by the
+previous compiler. All ten now compile with alpha and match their static
+catalogue images byte for byte at frame zero. Of those ten, room 36 alone
+has archive palette cycle records.

@@ -22,7 +22,7 @@ from .asset_library import AssetId, AssetLibrary
 from .asset_media import digest_file
 from .asset_semantics import CLASSIFICATIONS
 from .workbench_classify import ClassificationReview
-from .workbench_palette import palette_scene
+from .workbench_palette import NoVisiblePaletteChange, palette_scene
 from .workbench_sources import SourceLibrary, verified_scene_sources
 from .workbench_scene_package import export_compiled_scene, scene_metadata
 from .scene_gif import export_scene_gif
@@ -906,15 +906,14 @@ class Workbench:
         link = self.linked_rooms.get(role)
         catalogue = self.paths[self.game.get()]
         archive = None
-        if role == "archive_palette_preview":
-            archive = self.palette_archive(asset_id, library)
-            if not archive:
-                self.preview_note.set("Select the original game folder to compile a palette preview.")
-                return
+
         def prepare():
             if archive:
-                result = palette_scene(library, asset_id, catalogue, archive,
-                                       self.preferences.path.parent / "palette-previews")
+                try:
+                    result = palette_scene(library, asset_id, catalogue, archive,
+                                           self.preferences.path.parent / "palette-previews")
+                except NoVisiblePaletteChange as exc:
+                    return "static_only", str(exc)
                 return "archive_palette", (*result, archive)
             if link:
                 if digest_file(Path(link["path"])) != link["sha256"]:
@@ -925,10 +924,52 @@ class Workbench:
                 source = SourceLibrary(catalogue, library, (asset_id.game, asset_id.edition))
                 return "costume", costume_playback(source.preview_selection(asset_id, role))
             return open_preview(library, asset_id, role)
+        def current():
+            return generation == self.generation
+
+        def fallback(reason):
+            if not current():
+                return
+            room_image = next((i for i, (_, option, _) in enumerate(self.options)
+                               if option == "room_layer"), None)
+            if role == "room_layer" or room_image is None:
+                self.preview_note.set(reason)
+                return
+            self.room_mode.set("Static")
+            self.role.current(room_image)
+            self.preview_note.set(f"{reason} · Checking static fallback…")
+
+            def show_static(result):
+                self.show_media(result)
+                self.timing_note.set(f"Static fallback · {reason}")
+
+            def fallback_failed(_):
+                if current():
+                    self.preview_note.set(f"{reason} · Static fallback unavailable")
+
+            self.preview_future = self.submit(
+                f"Load static fallback for {asset_id.key}",
+                lambda: open_preview(library, asset_id, "room_layer"), show_static, current, fallback_failed)
+
+        def completed(result):
+            if result[0] == "static_only":
+                fallback(result[1])
+            else:
+                self.show_media(result)
+
+        def preview_failed(exc):
+            action = "Animated preview" if room_animation else "Preview"
+            fallback(f"{action} failed: {exc}")
+
+        room_animation = self.records[asset_id]["kind"] == "room" and role != "room_layer"
+        if role == "archive_palette_preview":
+            archive = self.palette_archive(asset_id, library)
+            if not archive:
+                fallback("Original game folder not selected")
+                return
         self.preview_future = self.submit(
-                    f"Load preview for {asset_id.game}/{asset_id.edition}/{asset_id.key} ({role})",
-                    prepare, self.show_media,
-                    lambda: generation == self.generation)
+            f"Load preview for {asset_id.game}/{asset_id.edition}/{asset_id.key} ({role})",
+            prepare, completed, current, preview_failed)
 
     def show_media(self, result):
         kind, payload = result

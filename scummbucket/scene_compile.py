@@ -210,7 +210,8 @@ def compile_scene(archive, recipe, output):
             raise ValueError(f"No unique archive room {room_id}")
         room = rooms[0]
         offset, size = room["room_offset"], room["room_size"]
-        bg = decode_room_background_indexed(data, room_offset=offset, room_length=size)
+        bg = decode_room_background_indexed(data, room_offset=offset, room_length=size,
+                                            allow_transparency=True)
         room_chunks = chunks(data, offset + 8, offset + size, str(archive))
         im00 = bg["source"]["im00_offset"]
         im00_length = int.from_bytes(data[im00 + 4:im00 + 8], "big")

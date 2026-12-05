@@ -169,7 +169,7 @@ The OI payload decodes to one 40×24 image with one ZP01 mask plane. The OC chun
 
 The object code has not been disassembled in this session. The strings are raw embedded text, not verified verb-handler boundaries. The engine's standard room-object draw pass filters out an object while its low-nibble state is zero, but a room script may change that state before drawing or explicitly draw the object. Whether Room 39 does so for object 539 remains unverified.
 
-### v4 object-state representation remains unresolved
+### MI1 v4 object-state and visibility semantics
 
 A bounded scan across all 83 room bundles found no duplicate OI object IDs within a single room. The v4 archive layout therefore does not expose multiple same-ID OI chunks in a room in the way a v5 IMxx state set does.
 

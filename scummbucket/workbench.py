@@ -755,13 +755,14 @@ class Workbench:
                                           filetypes=[("Compiled scene ZIP", "*.zip")])
         if not path:
             return
+        path = Path(path).resolve()
         library, asset, key = self.library, self.asset_id, self.room_link_key()
         def prepare():
             checksum = digest_file(path)
             room, _ = library.open_scene_package(asset.game, asset.edition, path)
             if room != asset or digest_file(path) != checksum:
                 raise ValueError("Package does not match the selected room or changed during validation")
-            return {"path": str(Path(path).resolve()), "sha256": checksum}
+            return {"path": str(path), "sha256": checksum}
         def complete(link):
             links = dict(self.preferences.data.get("room_scenes", {}))
             links[key] = [row for row in links.get(key, []) if row["path"] != link["path"]] + [link]
@@ -857,7 +858,7 @@ class Workbench:
         link = self.linked_rooms.get(role)
         def prepare():
             if link:
-                if digest_file(link["path"]) != link["sha256"]:
+                if digest_file(Path(link["path"])) != link["sha256"]:
                     raise ValueError("Linked scene package changed. Link it again to verify the replacement.")
                 return "scene", library.open_scene_package(asset_id.game, asset_id.edition, link["path"])[1]
             return open_preview(library, asset_id, role)

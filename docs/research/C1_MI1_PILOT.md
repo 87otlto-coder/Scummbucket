@@ -1,0 +1,204 @@
+# C1 MI1 pilot — archive-backed classification evidence
+
+**Date:** 2026-12-05  
+**Game:** The Secret of Monkey Island  
+**Edition:** Original English DOS VGA floppy  
+**Branch:** `feature/c1-asset-intelligence`  
+**Evidence register:** [`MI1_C1_PILOT_EVIDENCE.json`](MI1_C1_PILOT_EVIDENCE.json)
+
+This pilot applies the C1 v2 model to real archive resources. It is a bounded classification experiment, not a whole-game classification pass. The evidence register contains metadata, source offsets and hashes only. It contains no extracted game media or original archive bytes.
+
+## 1. Source identity and archive inventory
+
+The supplied `monkey.zip` was read without modification.
+
+| Check | Result |
+|---|---|
+| ZIP SHA-256 | `8eccc094ed123c0015185bde6e2ba8b3e2d5f76ce711f1b18313c0fb0ab319b7` |
+| ZIP entries | 12 |
+| ZIP CRC check | Passed |
+| `000.LFL` size | 8,357 bytes |
+| `000.LFL` MD5 | `15e03ffbfeddb9c2aebc13dcb2a4a8f4` |
+| Edition fingerprint | Matches the supported English DOS VGA floppy index in `archive_v4.py` |
+
+The archive SHA-256 matches the fingerprint recorded in `docs/M5_IDENTIFICATION.md`. The four disk-member SHA-256 values are recorded in the evidence register where relevant.
+
+A read-only reproduction of the v4 index and disk-offset parsing produced:
+
+| Directory | Slots | Located | Unused | Unresolved |
+|---|---:|---:|---:|---:|
+| Rooms (`0R`) | 99 | 83 | 16 | 0 |
+| Global scripts (`0S`) | 199 | 170 | 3 | 26 |
+| Sounds (`0N`) | 199 | 109 | 75 | 15 |
+| Costumes (`0C`) | 199 | 120 | 73 | 6 |
+
+The 47 unresolved directory offsets remain unresolved. This pilot does not alter or repair them.
+
+**Execution qualification:** The current chat runtime did not contain the ScummBucket Windows worktree or the external `descumm` executable. The archive and selected resource structures were parsed read-only in Python by reproducing the bounded format logic in the checked-in source. The implementation references below identify the source algorithms used. This is not a claim that the Windows CLI or descumm was executed in this session.
+
+## 2. Costume 1 — verified Guybrush reference
+
+**Source:** `DISK01.LEC`, offset 639,219, length 11,052  
+**Resource SHA-256:** `845ee38d9d396673dcbd5dc95343ced8046d3e7d12e63c85a99c6586eca9dd69`
+
+The COST header identifies the 16-colour format and a maximum animation slot of 51. The bounded selection-table pass found:
+
+- 45 populated animation/direction entries;
+- 7 empty entries;
+- 0 selection decode failures.
+
+The existing M5 annotation remains **verified** as `character` / Guybrush. Its evidence states that boot script 1 at offset `0x07E3` initializes actor 1 with costume 1 and the name Guybrush. The prior native Room 39 comparison for animation 1 facing 180 matched all 524 changed pixels.
+
+Those private runtime/disassembly findings were preserved from M5; they were not rerun in this pilot. The new COST inventory gives us the full set of selection slots to review rather than relying on a single reference pose.
+
+## 3. Costume 57 — cannon hypothesis
+
+**Source:** `DISK04.LEC`, offset 888,898, length 2,993  
+**Resource SHA-256:** `006aa4d75067acd2ec4e158effa62b2e6aa2ba8a3ead8c2a454f5066ea7aa6cd`
+
+The COST header identifies the 16-colour format and a maximum animation slot of 30. The bounded selection-table pass found:
+
+- 9 populated animation/direction entries;
+- 22 empty entries;
+- 0 selection decode failures.
+
+Animation 3 facing 180 contains two limb ranges:
+
+| Limb | Start | Encoded length | Hold-last |
+|---|---:|---:|---|
+| 0 | 1 | 2 | Yes |
+| 1 | 4 | 14 | Yes |
+
+The longer limb range has 15 cursor positions and begins with three blank-cel commands before its drawable sequence. A native-pixel preview shows a cannon-shaped body with small projectile/smoke-like elements.
+
+**Classification decision:** retain `semantic_class=animated_prop` and the cannon display label as **suggested**. Add a separate selection-level `behavior=frame_sequence` claim as **verified** because the encoded limb ranges and cursor sequence are directly present in the COST resource.
+
+Do not claim original room usage, script control, a gameplay trigger, or original frame timing. The hold-last flags describe the encoded cursor ranges; they do not, by themselves, prove how often the game selects the animation.
+
+## 4. Costume 89 versus Font 4
+
+### Costume 89
+
+**Source:** `DISK02.LEC`, offset 579,385, length 4,079  
+**Resource SHA-256:** `2b878414545ff3989e119bf944aba58bc3f8ff6b17c15319efa323eca4d9ede8`
+
+The COST header identifies the 16-colour format and a maximum animation slot of 58:
+
+- 13 populated animation/direction entries;
+- 46 empty entries;
+- 0 selection decode failures.
+
+Animation 6 facing 180 contains three limb ranges, each with six cursor positions and the hold-last bit set. The preview contains a red text-like graphic. The exact text and original purpose remain unresolved.
+
+**Classification decision:** preserve `special_purpose_sprite` as **suggested**. This resource is a CO costume chunk. It is not one of the separate 90x.LFL font resources.
+
+### Font 4
+
+**Source:** `904.LFL`, 4,368 bytes  
+**Resource SHA-256:** `9c90c965b6f110a057cc7524e044984123b3940dcba81c6487abe7388b29a415`
+
+The v4 font decoder reports:
+
+- 2 bits per pixel;
+- 15-pixel font height;
+- 256 declared character slots;
+- 100 populated and decoded glyph pointers.
+
+For an independently inspectable glyph example, code 65 decodes to 15×13 pixels with a 15-pixel advance.
+
+**Classification decision:** Font 4 is structurally verified as a font resource. Its specific usage role (dialogue, credits, UI, etc.) is not assigned by this pilot. Costume 89 and Font 4 remain separate identities with separate decoders and provenance.
+
+## 5. Opening credits — Sounds 110 and 160
+
+### Sound 110
+
+**Source:** `DISK01.LEC`, offset 69,070, length 33,301  
+**Resource SHA-256:** `dccb958dc3f573908ae9c5f2dd52f43d67ec23af06b353d8c359208a6158fdd2`
+
+The SO wrapper contains direct leading hardware children:
+
+- WA / PC Speaker: 11,565 bytes;
+- AD / AdLib: 21,474 bytes.
+
+A complete nested SO follows and contains an additional WA child (162 bytes) and AD child (35 bytes). The next child begins at offset 33,248, declares 256 bytes, but only 53 bytes remain inside the parent. Strict traversal therefore fails at the malformed tail.
+
+The existing bounded-prefix recovery intentionally keeps only the complete direct leading WA and AD chunks and retains the malformed diagnostic. It does not search past the parent boundary or silently promote nested partial results.
+
+### Sound 160
+
+**Source:** `DISK04.LEC`, offset 927,421, length 23,354  
+**Resource SHA-256:** `b573cd2cc54ffa95da34b80775bd2f10f008f8d18079eb17a0372032ea86abd1`
+
+Sound 160 is a direct RO chunk, mapped by the v4 adapter to a Roland MT-32 rendition.
+
+### Music identity evidence
+
+The existing verified v1 annotations and M5 disassembly report identify both resources as opening-credits music:
+
+- Boot script 1 assigns Var[87] = 110 in the non-card-4 branch.
+- Boot script 1 assigns Var[87] = 160 in the card-4 branch.
+- Global script 149 starts Var[87] at `0x001D` or `0x01A3` and waits for completion at `0x0A2E`.
+
+These script findings are preserved as legacy evidence and were not re-disassembled during this pilot. The pilot validates archive structure and hardware tags; it does not rerender or claim new playback verification.
+
+## 6. Room 39 — Object 539
+
+**Room source:** `DISK03.LEC`, offset 308,937, length 148,926  
+**Room-chunk SHA-256:** `7dfbf2093ac298f3f803556bd973f9fb53be0f1aafb9200b4411124983a32c81`
+
+Room 39 has a 640×144 background, one parsed palette-cycle record (id 1, rate 4914, colors 192–207), and 55 OI / 55 OC chunks plus 14 LS chunks.
+
+Object 539 has matching room-bundle resources:
+
+| Resource | Offset | Length | SHA-256 |
+|---|---:|---:|---|
+| OI image | 413,886 | 760 | `980d47bd0ed502ad1de213dca02dbeda017a5cff6b2034e22cb7c1e43d0214f8` |
+| OC code | 451,029 | 94 | `22d9403c763080a3e0a8ac26c26fd342f1c3e8fb97aa9d6607a11dc8d57131d0` |
+
+The OI payload decodes to one 40×24 image with one ZP01 mask plane. The OC chunk contains the strings `cluster of eyeballs` at decoded source offset 451,061 and `I'd rather not touch it.` at offset 451,097.
+
+**Classification decision:**
+
+- Room 39 is a verified physical-room resource.
+- Object 539's storage in the Room 39 bundle is verified.
+- Its OI image-state and OC code associations are verified by matching object IDs.
+- `interactive_scenery` remains **suggested**, based on the image and embedded response text.
+- No `component_of` relationship is asserted.
+- No claim is made that the object is visible, positioned, or active in the original Room 39 runtime composition.
+
+The object code has not been disassembled in this session. The strings are raw embedded text, not verified verb-handler boundaries. The object may prove interactive, decorative, conditional, or unused in a particular runtime state; that remains open.
+
+## 7. C1 model validation
+
+The metadata-only v2 evidence register contains 17 scoped assets, 22 evidence records and three verified relationships:
+
+- object 539 `stored_in` Room 39;
+- object 539 image `image_state_of` object 539;
+- object 539 code `code_for` object 539.
+
+It deliberately does **not** invent a `component_of` edge. Costume 57 and Costume 89 have selection-level child identities, and Sound 110 / Sound 160 have hardware-rendition child identities. Font 4 has a glyph-level child identity.
+
+The register preserves the existing v1 semantic status for Costume 1, Costume 57 and Costume 89. New archive-backed sequence claims are separate from the semantic identity claims. The font role is left unassigned.
+
+## 8. Source implementation references
+
+The bounded format logic was cross-checked against these current ScummBucket source files:
+
+- [archive_v4.py](../../scummbucket/archive_v4.py) — blob `e88694c3984ec890862e72fa36361e431dfd5a6d`
+- [classic_costume.py](../../scummbucket/classic_costume.py) — blob `6466d4549ca3bfeee9e19940de58898b81eab814`
+- [costume_playback.py](../../scummbucket/costume_playback.py) — blob `80ce38109fc7a9a43ba5b32cbafcc05a0b798635`
+- [font_decode.py](../../scummbucket/font_decode.py) — blob `3cd86c97c81ad6c77ce1fb8135bffcf7db9204cd`
+- [room_delivery.py](../../scummbucket/room_delivery.py) — blob `84e0760538f23e2daeda8ebf77809d1ff0f34a1f`
+
+These references explain the source algorithms; they are not claims that the full Windows CLI or native runtime was executed in this session.
+
+## 9. Remaining work before full MI1 classification
+
+1. Run `descumm -4` against Room 39 object 539 and its relevant local scripts. Establish verb table boundaries and operands before upgrading `interactive_scenery`.
+2. Obtain a ScummVM runtime trace or native capture for Room 39 to establish whether object 539 is actually drawn and under which state/position.
+3. Trace Costume 57 references in global/local/object scripts and capture its in-game use before upgrading the cannon identity or adding `script_controlled`.
+4. Investigate Costume 89's exact text and selection purpose. Keep it separate from Font 4 unless evidence shows a real relationship.
+5. Preserve sound 110's malformed-wrapper diagnostics and rerun native audio capture only when the relevant renderer is available.
+6. Build the exhaustive per-selection/per-direction review manifest before starting all 120 MI1 costumes. The current contact sheet's 12-package sampling is not a coverage report.
+
+**C1 pilot conclusion:** the proposed facets and relationship model can represent the evidence without collapsing archive storage, visual identity, animation data and runtime behaviour into one classification. The model is ready for owner review and the next targeted disassembly/runtime checks; whole-game classification is not yet authorized by this evidence.

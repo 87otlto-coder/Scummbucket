@@ -3,6 +3,7 @@
 import argparse
 import ctypes
 import faulthandler
+from fractions import Fraction
 from concurrent.futures import ThreadPoolExecutor
 import json
 import os
@@ -21,7 +22,10 @@ from .asset_library import AssetId, AssetLibrary
 from .asset_media import digest_file
 from .asset_semantics import CLASSIFICATIONS
 from .workbench_classify import ClassificationReview
-from .workbench_project import project_document, read_project, reference, restore_recipe, restore_view, write_project
+from .workbench_sources import SourceLibrary, verified_scene_sources
+from .workbench_scene_package import export_compiled_scene, scene_metadata
+from .scene_gif import export_scene_gif
+from .workbench_project import MULTI_SCHEMA, project_document, read_project, reference, restore_recipe, restore_view, write_project
 from .workbench_tooltips import tooltips
 from .workbench_errors import record_error
 from .workbench_playback import MODES, ROOM_TRACKS, filter_room
@@ -160,7 +164,15 @@ class Workbench:
         self.bind_shortcuts()
         output = ttk.Frame(tabs, padding=25)
         tabs.add(output, text="Export")
-        ttk.Label(output, text="Use Export media in Explore to copy an existing library asset.").pack(anchor="w")
+        ttk.Label(output, text="Export the active scene document", font=("Segoe UI Semibold", 15)).pack(anchor="w")
+        row = ttk.Frame(output)
+        row.pack(anchor="w", pady=10)
+        ttk.Label(row, text="Frames per second").pack(side="left", padx=(0, 6))
+        self.scene_fps = tk.StringVar(value="12")
+        ttk.Entry(row, textvariable=self.scene_fps, width=8).pack(side="left")
+        for label, kind in (("PNG sequence…", "png"), ("Animated GIF…", "gif"),
+                            ("Compiled scene ZIP…", "zip")):
+            ttk.Button(output, text=label, command=lambda mode=kind: self.export_scene(mode)).pack(anchor="w", pady=3)
         tabs.bind("<<NotebookTabChanged>>", self.change_workspace)
 
         filters = ttk.Frame(explore)
@@ -402,15 +414,20 @@ class Workbench:
             return
         library, identity = self.libraries[label], self.editions[label]
         catalogue_path = self.paths[label]
+        available = self.registered_sources()
 
         def prepare():
+            background = reference(path)
             asset, scene = library.open_scene_package(*identity, path)
-            return asset, scene, load_room_mask(library, asset, scene, "zp01"), reference(path)
+            sources = verified_scene_sources(scene, available)
+            if digest_file(Path(path)) != background["sha256"]:
+                raise ValueError("Compiled scene changed during validation")
+            return asset, scene, load_room_mask(library, asset, scene, "zp01"), background, sources
 
         def complete(result):
-            asset, scene, mask, background = result
+            asset, scene, mask, background, sources = result
             editor = self.editor if not self.editor.model else self.new_document()
-            editor.start_room(asset, scene, mask, library, catalogue_path, background)
+            editor.start_room(asset, scene, mask, library, catalogue_path, background, sources)
             self.tabs.select(self.create_tab)
             self.status.set(f"Opened compiled scene {path}")
 
@@ -1015,17 +1032,31 @@ class Workbench:
                                                    filetypes=[("ScummBucket project", "*.scummscene")])
         if not path:
             return
-        available = [(self.paths[key], library, self.editions[key]) for key, library in self.libraries.items()]
+        available = self.registered_sources()
 
         def prepare():
             document = read_project(path)
             asset = AssetId(**document["room"])
-            source = next((pair for pair in available
-                           if pair[2] == (asset.game,asset.edition) and pair[0].is_file() and
-                           digest_file(pair[0]) == document["library"]["sha256"]), None)
-            if source is None:
-                raise ValueError(f"Register the original project library: {document['library']['path']}")
-            catalogue, library, identity = source
+            def resolve(reference, identity):
+                for catalogue, library, candidate in available:
+                    if candidate != identity or library.catalogue_digest(*identity) != reference["sha256"]:
+                        continue
+                    binding = SourceLibrary(catalogue, library, identity)
+                    if "archives" in reference and binding.descriptor()["archives"] != reference["archives"]:
+                        raise ValueError(f"Archive provenance changed for {catalogue}")
+                    return binding
+                raise ValueError(f"Missing or changed project library {identity[0]}/{identity[1]}: {reference['path']}")
+
+            identity = asset.game, asset.edition
+            primary = resolve(document["library"], identity)
+            catalogue, library = primary.path, primary.library
+            bindings = {primary.digest: primary}
+            if document["schema"] == MULTI_SCHEMA:
+                for key, ref in document["sources"].items():
+                    binding = resolve(ref, (ref["game"], ref["edition"]))
+                    if binding.digest != key:
+                        raise ValueError("Project source key differs from catalogue fingerprint")
+                    bindings[key] = binding
             bg = document["background"]
             media = library.media_path(asset, bg["role"]) if "role" in bg else Path(bg["package"])
             if digest_file(media) != bg["sha256"]:
@@ -1034,15 +1065,16 @@ class Workbench:
                 matched, base = library.open_scene_package(*identity, media)
                 if matched != asset:
                     raise ValueError("Compiled package belongs to a different room")
+                bindings.update(verified_scene_sources(base, available))
             else:
                 base, _ = load_room(library, asset, bg["role"], None)
             if "components" in bg:
                 base = filter_room(base, set(bg["components"]), lambda cost:
                     library.semantics(AssetId(asset.game,asset.edition,f"costume:{cost}"))["classification"])
-            return document, asset, base, load_room_mask(library, asset, base, "zp01"), catalogue, library
+            return document, asset, base, load_room_mask(library, asset, base, "zp01"), catalogue, library, bindings
 
         def complete(result):
-            document, asset, base, mask, catalogue, library = result
+            document, asset, base, mask, catalogue, library, bindings = result
             existing = next((doc for doc in self.documents.values()
                              if doc.document_id == document["id"]), None)
             if existing:
@@ -1053,11 +1085,9 @@ class Workbench:
             editor = self.editor if not self.editor.model else self.new_document()
             try:
                 editor.start_room(asset, base, mask, library, catalogue, document["background"])
+                editor.sources.update(bindings)
                 model, loop = restore_recipe(document, editor.model)
-                for layer in model.layers.values():
-                    for point in layer.points:
-                        if not editor.has_role(layer.asset, point.role):
-                            raise ValueError(f"Missing project media {layer.asset.key} / {point.role}")
+                editor.serial = max((int(key[6:]) for key in model.layers), default=0)
                 editor.document_id = document["id"]
                 editor.view = restore_view(document["view"])
                 editor.update_model(model, document["selected"], loop=loop, repeat=document["repeat"], record=False)
@@ -1110,11 +1140,12 @@ class Workbench:
             "<Control-Shift-Z>": lambda: self.editor.restore_history("redo"),
             "<Control-s>": self.save_project,
             "<Control-Shift-S>": lambda: self.save_project(save_as=True),
-            "<Control-d>": lambda: self.editor.duplicate_layer(),
+            "<Control-d>": lambda: self.editor.deselect(),
+            "<Control-Shift-D>": lambda: self.editor.duplicate_layer(),
             "<Delete>": lambda: self.editor.remove_layer(),
             "<f>": lambda: self.editor.fit_view(),
             "<Home>": lambda: self.editor.seek(0),
-            "<Escape>": lambda: self.editor.cancel_gesture(),
+            "<Escape>": lambda: self.editor.escape(),
         }
         for name, vector in (("Left",(-1,0)),("Right",(1,0)),("Up",(0,-1)),("Down",(0,1))):
             for prefix, distance in (("",1),("Shift-",10)):
@@ -1136,8 +1167,8 @@ class Workbench:
     def show_shortcuts(self):
         messagebox.showinfo("Scene editor shortcuts",
             "Ctrl+Z Undo · Ctrl+Y or Ctrl+Shift+Z Redo\nCtrl+S Save · Ctrl+Shift+S Save As\n"
-            "Ctrl+D Duplicate · Delete Remove\nArrow keys Move 1 pixel · Shift+arrows Move 10 pixels\n"
-            "Wheel Zoom · Middle drag or Space+drag Pan\nF Fit · Home Start timeline · Esc Cancel gesture",
+            "Ctrl+D Deselect · Ctrl+Shift+D Duplicate · Delete Remove\nArrow keys Move 1 pixel · Shift+arrows Move 10 pixels\n"
+            "Wheel Zoom · Middle drag or Space+drag Pan\nF Fit · Home Start timeline · Esc Cancel gesture or deselect",
             parent=self.root)
 
     def send_to_editor(self):
@@ -1146,9 +1177,8 @@ class Workbench:
         record = self.records[asset]
         path = self.paths[self.game.get()]
         if record["kind"] != "room":
-            if self.editor.catalogue_path is not None and path != self.editor.catalogue_path:
-                raise ValueError("The current scene uses a different source library. Start a room from this import first.")
-            self.editor.add_layer(asset, role)
+            source = SourceLibrary(path, self.library, (asset.game, asset.edition))
+            self.editor.add_layer(asset, role, source=source)
             self.tabs.select(self.create_tab)
             return
         mask = next((ref["role"] for ref in record.get("media", []) if ref["role"] == "zp01"), None)
@@ -1157,6 +1187,7 @@ class Workbench:
         preview_scene = self.scene
         components = set(self.components) if self.unfiltered_scene else None
         link = self.linked_rooms.get(role)
+        available = self.registered_sources()
 
         def prepare_room():
             media = Path(link["path"]) if link else library.media_path(asset, role)
@@ -1164,7 +1195,8 @@ class Workbench:
             if link and bg["sha256"] != link["sha256"]:
                 raise ValueError("Linked room package changed after preview validation")
             if preview_scene is not None and role != "room_layer":
-                return preview_scene, load_room_mask(library, asset, preview_scene, mask), library, path, bg
+                return (preview_scene, load_room_mask(library, asset, preview_scene, mask), library, path, bg,
+                        verified_scene_sources(preview_scene, available))
             return (*load_room(library, asset, role, mask), library, path, bg)
 
         def finished(result):
@@ -1270,6 +1302,41 @@ class Workbench:
         sw, sh = max(width, size[0]), max(height, size[1])
         self.canvas.configure(scrollregion=(0, 0, sw, sh))
         self.canvas.coords(self.canvas_image, sw // 2, sh // 2)
+
+    def registered_sources(self):
+        return [(self.paths[key], library, self.editions[key]) for key, library in self.libraries.items()]
+
+    def export_scene(self, mode):
+        scene = self.editor.scene
+        if scene is None:
+            raise ValueError("Open a scene in Create before exporting")
+        fps = Fraction(self.scene_fps.get()) if mode != "zip" else None
+        if fps is not None and not 0 < fps <= 240:
+            raise ValueError("Frame rate must be greater than zero and at most 240")
+        target = filedialog.asksaveasfilename(
+            parent=self.root, title="Name the new PNG sequence folder" if mode == "png" else "Export active scene",
+            defaultextension="" if mode == "png" else "." + mode)
+        if not target:
+            return
+        output = Path(target)
+
+        def publish():
+            if mode == "zip":
+                return export_compiled_scene(scene, output)
+            if mode == "gif":
+                return export_scene_gif(scene, output, fps)
+            from math import ceil
+            count = ceil(scene.duration_ms * fps / 1000)
+            if count > 12000 or count * scene.size[0] * scene.size[1] > 600_000_000:
+                raise ValueError("PNG export exceeds the frame or pixel budget")
+            count = scene.export_png(output, fps)
+            write_project(output / "scene-provenance.json",
+                          {**scene_metadata(scene), "fps": str(fps), "frames": count})
+            return count
+
+        self.status.set(f"Exporting {output}…")
+        self.submit(f"Export scene to {output}", publish,
+                    lambda result: self.status.set(f"Exported scene to {output}"))
 
     def export_media(self):
         asset_id = self.asset_id

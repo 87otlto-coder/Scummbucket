@@ -103,7 +103,7 @@ def load_scene(path):
 def load_scene_spec(spec, read_bytes):
     from PIL import Image
 
-    if spec["version"] not in (1, 2, 3):
+    if spec["version"] not in (1, 2, 3, 4):
         raise ValueError("Unsupported scene format version")
 
     def asset_bytes(ref):
@@ -149,6 +149,8 @@ def load_scene_spec(spec, read_bytes):
             return pixels
         return indexed_rgba(pixels)
     duration = integer(spec["duration_ms"], "duration_ms", 1)
+    authored = spec["version"] == 4
+    palette_horizon = spec.get("palette_horizon_ms") if authored else None
     timeline = spec.get("palette_timeline")
     if ((spec["version"] == 2 and timeline is None)
             or (spec["version"] == 1 and timeline is not None)):
@@ -161,7 +163,7 @@ def load_scene_spec(spec, read_bytes):
         if timeline_name not in palettes:
             raise ValueError("Palette timeline must reference a known palette")
         timestamps = tuple(integer(time, "palette time", 1) for time in timeline["times_ms"])
-        if timestamps != tuple(sorted(set(timestamps))) or any(time >= duration for time in timestamps):
+        if timestamps != tuple(sorted(set(timestamps))) or any(time >= (palette_horizon or duration) for time in timestamps):
             raise ValueError("Palette times must increase and be inside the scene duration")
         data = asset_bytes(timeline)
         if len(data) != len(timestamps) * 768:
@@ -184,9 +186,10 @@ def load_scene_spec(spec, read_bytes):
         if "costume_tracks" in asset:
             from .classic_costume import ClassicCostume
 
-            if spec["version"] != 3:
-                raise ValueError("Costume cursor tracks require scene format version 3")
-            costume = ClassicCostume(asset_bytes(asset["costume"]))
+            if spec["version"] < 3:
+                raise ValueError("Costume cursor tracks require scene format version 3 or later")
+            raw_costume = asset_bytes(asset["costume"])
+            costume = ClassicCostume(raw_costume)
             colors = bytes(asset["costume_palette"])
             if len(colors) != costume.colors:
                 raise ValueError("Costume palette has an invalid length")
@@ -208,6 +211,12 @@ def load_scene_spec(spec, read_bytes):
             if facing not in (0, 90, 180, 270) or scale > 255:
                 raise ValueError("Invalid costume facing or scale")
             palette_name = asset["palette"]
+            provenance = asset["provenance"]
+            if authored and "library" in provenance:
+                if (provenance.get("resource_sha256") != hashlib.sha256(raw_costume).hexdigest()
+                        or provenance.get("palette", {}).get("sha256") != hashlib.sha256(palettes[palette_name]).hexdigest()
+                        or palette_name == timeline_name):
+                    raise ValueError(f"Independent costume source or palette differs for {name}")
             sequences[name] = CostumeSequence(costume, tuple(tracks), facing,
                 integer(asset["tick_ms"], "costume tick duration", 1), scale,
                 palettes[palette_name], palette_name == timeline_name)
@@ -258,7 +267,7 @@ def load_scene_spec(spec, read_bytes):
         states = []
         for key in entity["states"]:
             time = integer(key["at_ms"], "state time")
-            if (not states and time != 0) or (states and states[-1][0] >= time) or time >= duration:
+            if (not states and time != 0) or (states and states[-1][0] >= time) or time >= duration + int(authored):
                 raise ValueError(f"Expected increasing in-range state times from zero: {name}")
             sequence = key["sequence"]
             if sequence not in sequences:
@@ -266,7 +275,7 @@ def load_scene_spec(spec, read_bytes):
             loop, visible = key.get("loop", False), key.get("visible", True)
             if type(loop) is not bool or type(visible) is not bool:
                 raise ValueError(f"Invalid loop or visibility flag: {name}")
-            if isinstance(sequences[sequence], CostumeSequence) and (loop or key.get("phase_ms", 0)):
+            if isinstance(sequences[sequence], CostumeSequence) and (loop or (not authored and key.get("phase_ms", 0))):
                 raise ValueError("Costume cursor sequences use their authored interval timing")
             mask_name = key.get("occlusion_mask")
             if mask_name is not None and mask_name not in masks:
@@ -282,10 +291,41 @@ def load_scene_spec(spec, read_bytes):
         track_provenance[name] = tuple(spec["sequences"][key["sequence"]]["provenance"]
                                        for key in entity["states"])
 
+    optional = {}
+    if authored:
+        def position_track(data):
+            times = tuple(integer(time, "track time") for time in data["times"])
+            positions = tuple(pair(position, "track position") for position in data["positions"])
+            jumps = frozenset(integer(time, "track jump", 1) for time in data.get("jumps", []))
+            if (not times or times[0] != 0 or times != tuple(sorted(set(times))) or times[-1] > duration
+                    or len(positions) != len(times) or not jumps.issubset(times)):
+                raise ValueError("Invalid authored position track")
+            return PositionTrack(times, positions, jumps)
+
+        motion = {name: position_track(track) for name, track in spec.get("motion", {}).items()}
+        if motion.keys() - ids:
+            raise ValueError("Position track refers to an unknown entity")
+        camera_track = position_track(spec["camera_track"]) if "camera_track" in spec else None
+        if camera_track and any(any(origin < 0 or origin + extent > bound for origin, extent, bound in
+                                    zip(pos, size, background.size)) for pos in camera_track.positions):
+            raise ValueError("Camera track exceeds the background")
+        excerpt = spec.get("palette_excerpt")
+        if excerpt is not None:
+            excerpt = pair(excerpt, "palette excerpt", 0)
+            if not palette_frames or not excerpt[0] < excerpt[1] <= (palette_horizon or duration):
+                raise ValueError("Invalid authored palette excerpt")
+        for name, default in (("show_background", True), ("freeze_palette", False), ("show_masks", False)):
+            flag = spec.get(name, default)
+            if type(flag) is not bool:
+                raise ValueError(f"Invalid {name} flag")
+            optional[name] = flag
+        optional.update(motion=motion, camera_track=camera_track, palette_excerpt=excerpt,
+                        room_horizon_ms=spec.get("room_horizon_ms"))
+
     return Scene(background, camera, size, duration, tuple(entities),
                  palette_times, palette_frames, background_animated,
-                 palette_horizon_ms=duration if timeline is not None else None,
-                 track_provenance=track_provenance)
+                 palette_horizon_ms=(palette_horizon or duration) if timeline is not None else None,
+                 track_provenance=track_provenance, source=spec.get("source", {}), **optional)
 
 
 def indexed_rgba(pixels, palette=None):
@@ -335,6 +375,7 @@ class Scene:
     show_background: bool = True
     freeze_palette: bool = False
     show_masks: bool = False
+    source: dict = field(default_factory=dict)
 
     def camera_at(self, time_ms):
         return self.camera_track.at(time_ms) if self.camera_track else self.camera

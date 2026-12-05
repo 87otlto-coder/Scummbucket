@@ -171,3 +171,29 @@ and personal labels. Preview a costume selection to label the same
 animation number across its packaged directions. The room library
 prefers a user-labelled Walking selection when placing a costume.
 Semantic overlays can be exported and imported independently of catalogues.
+
+## Compose with multiple games
+
+Open a room in Create. Use the **Asset library** selector above the room
+asset list to browse another registered library, or select a costume or
+object in Explore and click **Use in Create**. The layer properties show
+its game, edition, and resource key. The selected scene retains its own
+source libraries and the current camera. Use **Ctrl+D** or an empty
+canvas click to deselect. **Ctrl+Shift+D** duplicates the selected layer.
+**Escape** cancels a gesture, or deselects when the canvas is idle.
+
+Each authored layer uses a verified catalogue fingerprint and a validated
+media selection. Standalone costumes retain their packaged source CLUT,
+cursor tracks, and initialization. Object colours come from the decoded
+source image. The destination room contributes ordering and its depth mask.
+Custom palette remapping and independent animated palettes for standalone
+costumes are outside the supported selection formats.
+
+Editable project files record each library independently. Register the
+matching catalogues before reopening. Projects saved before the multi-game
+update still use their original room library. The **Export** workspace can
+write a PNG sequence with a provenance manifest, an animated GIF, or a
+self-contained compiled scene ZIP. A compiled ZIP plays through the shared
+renderer. Opening it in Workbench verifies its declared source libraries
+and exposes the package as a playback base for additional authored layers.
+GIF encoding quantizes colours.

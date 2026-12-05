@@ -1,6 +1,7 @@
 """Interactive room, layer and waypoint editing for the Windows Workbench."""
 
 from dataclasses import replace
+from pathlib import Path
 import time
 from uuid import uuid4
 import tkinter as tk
@@ -9,15 +10,16 @@ from tkinter import simpledialog, ttk
 from PIL import Image, ImageTk
 
 from .compiled_scene import Scene, load_scene
-from .workbench_assets import DIRECTION, media_options, natural_key
+from .workbench_assets import DIRECTION, natural_key
 from .workbench_canvas import CanvasView
 from .workbench_classify import thumbnail_frame
 from .workbench_composition import (
-    Composition, Layer, Waypoint, circulation_route, read_image, seeded_route, still_sequence,
+    Composition, Layer, Waypoint, circulation_route, read_image, seeded_route,
 )
 from .workbench_loop_ui import LoopInspector
 from .workbench_loops import LoopRegion
 from .workbench_project import History
+from .workbench_sources import SourceLibrary, layer_options
 
 
 class SceneEditor(ttk.Frame):
@@ -27,6 +29,8 @@ class SceneEditor(ttk.Frame):
         self.model = self.scene = None
         self.catalogue_path = None
         self.source_library = None
+        self.sources = {}
+        self.asset_source = None
         self.document_id = str(uuid4())
         self.project_path = None
         self.history = History()
@@ -36,7 +40,6 @@ class SceneEditor(ttk.Frame):
         self.loop_region = None
         self.inspector = None
         self.records = {}
-        self.sequences = {}
         self.playing = False
         self.position = 0
         self.serial = 0
@@ -99,7 +102,11 @@ class SceneEditor(ttk.Frame):
         for text, action in (("Remove", self.remove_layer), ("Up", lambda: self.move_layer(-1)),
                              ("Down", lambda: self.move_layer(1))):
             ttk.Button(layer_buttons, text=text, command=action).pack(side="left")
-        ttk.Label(sidebar, text="Room library").pack(anchor="w", pady=(10, 0))
+        ttk.Label(sidebar, text="Asset library").pack(anchor="w", pady=(10, 0))
+        self.source_picker = ttk.Combobox(sidebar, state="readonly", width=24,
+                                          postcommand=self.list_source_options)
+        self.source_picker.pack(fill="x")
+        self.source_picker.bind("<<ComboboxSelected>>", self.change_asset_source)
         self.search = tk.StringVar()
         self.search.trace_add("write", lambda *_: self.filter_assets())
         ttk.Entry(sidebar, textvariable=self.search).pack(fill="x", pady=3)
@@ -133,7 +140,7 @@ class SceneEditor(ttk.Frame):
         self.canvas.bind("<KeyPress-space>", lambda _: self.hold_space(True))
         self.canvas.bind("<KeyRelease-space>", lambda _: self.hold_space(False))
         self.canvas.bind("<FocusOut>", lambda _: self.hold_space(False))
-        self.canvas.bind("<Escape>", lambda _: self.cancel_gesture())
+        self.canvas.bind("<Escape>", lambda _: self.escape())
         view_controls = ttk.Frame(stage)
         view_controls.pack(fill="x", padx=8)
         for label, action in (("−", lambda: self.change_zoom(-1)), ("+", lambda: self.change_zoom(1)),
@@ -151,6 +158,8 @@ class SceneEditor(ttk.Frame):
         self.scrubber.pack(fill="x", padx=8)
 
         ttk.Label(props, text="Layer properties", font=("Segoe UI Semibold", 13)).pack(anchor="w")
+        self.layer_source_note = tk.StringVar()
+        ttk.Label(props, textvariable=self.layer_source_note, wraplength=225).pack(anchor="w")
         settings = ttk.Frame(props)
         settings.pack(fill="x")
         self.values = {}
@@ -210,9 +219,14 @@ class SceneEditor(ttk.Frame):
                               ("Remove waypoint", self.remove_waypoint), ("Patrol return", self.patrol)):
             ttk.Button(buttons, text=label, command=action).pack(side="left", padx=(0, 4))
 
-    def start_room(self, asset, base, mask, source_library, catalogue_path, background=None):
-        from .asset_media import digest_file
-        self.library_digest = digest_file(catalogue_path)
+    def start_room(self, asset, base, mask, source_library, catalogue_path, background=None, sources=None):
+        binding = SourceLibrary(catalogue_path, source_library, (asset.game, asset.edition))
+        self.library_digest = binding.digest
+        self.sources = {**(sources or {}), binding.digest: binding}
+        self.asset_source = binding
+        self.list_source_options()
+        label = next((label for label, path in self.app.paths.items() if path == Path(catalogue_path)), "")
+        self.source_picker.set(label)
         self.background_ref = background
         self.stop()
         if self.inspector and self.inspector.winfo_exists():
@@ -221,8 +235,14 @@ class SceneEditor(ttk.Frame):
         self.loop_enabled.set(True)
         self.source_library = source_library
         self.catalogue_path = catalogue_path
-        self.records = dict(source_library.query(asset.game, asset.edition))
-        self.sequences.clear()
+        self.records = binding.records
+        primary = source_library.query(asset.game, asset.edition, key=asset.key)[0][1]
+        if not base.source:
+            base = replace(base, source={"archive": binding.descriptor()["archives"],
+                                        "room_id": primary["metadata"]["id"],
+                                        "room_sha256": primary["metadata"]["source_sha256"]})
+        base = replace(base, source={**base.source, "game": asset.game, "edition": asset.edition,
+                                     "catalogue_sha256": binding.digest})
         self.thumbnail_images.clear()
         self.thumbnail_pending.clear()
         self.thumbnail_generation += 1
@@ -231,7 +251,9 @@ class SceneEditor(ttk.Frame):
         self.position = 0
         self.title_line.configure(text=f"{asset.game} · {asset.key} · {base.background.width} × {base.background.height}")
         model = Composition(asset, base, base.duration_ms, mask,
-                            camera_points={0: base.camera}, viewport_width=base.size[0])
+                            camera_points=dict(zip(base.camera_track.times, base.camera_track.positions))
+                            if base.camera_track else {0: base.camera},
+                            viewport_width=base.size[0], palette_excerpt=base.palette_excerpt)
         self.update_model(model, record=False)
         self.camera_x.set(str(base.camera[0]))
         self.search.set("")
@@ -243,13 +265,13 @@ class SceneEditor(ttk.Frame):
         search = self.search.get().casefold().split()
         if self.model is None:
             return
-        for asset, record in sorted(self.records.items(), key=lambda pair: natural_key(pair[0].key)):
+        for asset, record in sorted(self.asset_source.records.items(), key=lambda pair: natural_key(pair[0].key)):
             if record["kind"] not in {"costume", "object"}:
                 continue
             name = self.app.preferences.annotation(asset).get("name") or record["semantics"].get("display_name") or asset.key
             if not all(term in f"{name} {asset.key}".casefold() for term in search):
                 continue
-            options = self.layer_options(asset)
+            options = self.layer_options(asset, self.asset_source)
             if options:
                 animations = self.app.preferences.annotation(asset).get("animations", {})
                 walking = next((role for _,role in options if (match := DIRECTION.fullmatch(role))
@@ -269,7 +291,7 @@ class SceneEditor(ttk.Frame):
         if not self.model or not self.assets.winfo_ismapped():
             return
         generation = self.thumbnail_generation
-        library = self.source_library
+        library = self.asset_source.library
         visible = dict.fromkeys(self.assets.identify_row(y)
                                 for y in range(1, self.assets.winfo_height(), 14))
         keys = [key for key in visible if key in self.palette
@@ -305,43 +327,54 @@ class SceneEditor(ttk.Frame):
         self.app.submit("Generate visible room-library thumbnails", prepare, complete,
                         lambda: self.winfo_exists() and self.thumbnail_generation == generation)
 
-    def layer_options(self, asset):
-        kind = self.records[asset]["kind"]
-        return [(label, role) for label, role, suffix in media_options(self.records[asset], self.app.preferences.annotation(asset))
-                if (kind == "costume" and DIRECTION.fullmatch(role)) or
-                (kind == "object" and suffix == ".png" and role.startswith("im") and "_zp" not in role)]
+    def list_source_options(self):
+        self.source_picker.configure(values=tuple(self.app.libraries))
+
+    def remember_source(self, binding):
+        return self.sources.setdefault(binding.digest, binding)
+
+    def change_asset_source(self, event=None):
+        if not self.model:
+            return
+        label = self.source_picker.get()
+        binding = SourceLibrary(self.app.paths[label], self.app.libraries[label], self.app.editions[label])
+        self.asset_source = self.remember_source(binding)
+        self.thumbnail_generation += 1
+        self.thumbnail_images.clear()
+        self.thumbnail_pending.clear()
+        self.filter_assets()
+
+    def layer_options(self, asset, source=None):
+        binding = source or self.sources[self.library_digest]
+        return layer_options(binding.record(asset), self.app.preferences.annotation(asset))
+
+    def binding_for(self, layer):
+        key = layer.source or self.library_digest
+        if key not in self.sources:
+            raise ValueError(f"Register the source library for {layer.asset.game}/{layer.asset.edition}/{layer.asset.key}")
+        return self.sources[key]
 
     def sequence_for(self, asset, role):
-        key = asset, role
-        if key not in self.sequences:
-            path = self.source_library.media_path(asset, role)
-            if DIRECTION.fullmatch(role):
-                preview = load_scene(path)
-                if len(preview.entities) != 1 or len(preview.entities[0][2]) != 1:
-                    raise ValueError(f"{asset.key} / {role} needs a standalone costume package")
-                sequence = preview.entities[0][2][0][1]
-            else:
-                sequence = still_sequence(read_image(path))
-            self.sequences[key] = sequence
-        return self.sequences[key]
+        return self.sources[self.library_digest].selection(asset, role)[0]
 
     def has_role(self, asset, role):
-        return any(media["role"] == role for media in self.records[asset].get("media", []))
+        return self.sources[self.library_digest].has_role(asset, role)
 
-    def add_layer(self, asset, role, position=None):
-        if self.model is None or (asset.game, asset.edition) != (self.model.asset.game, self.model.asset.edition):
-            raise ValueError("Start with a room from the same game and edition")
-        if role not in {option for _, option in self.layer_options(asset)}:
+    def add_layer(self, asset, role, position=None, *, source=None):
+        if self.model is None:
+            raise ValueError("Open a room in Create before adding a layer")
+        binding = self.remember_source(source or self.sources[self.library_digest])
+        if not binding.has_role(asset, role):
             raise ValueError("Choose a standalone costume animation or object image state")
         if position is None:
             x, y = self.scene.camera_at(self.position)
             width, height = self.scene.size
             position = (x + width // 2, y + height * 3 // 4)
-        record = self.records[asset]
+        record = binding.record(asset)
         name = self.app.preferences.annotation(asset).get("name") or record["semantics"].get("display_name") or asset.key
         self.serial += 1
         key = f"layer-{self.serial}"
-        layers = dict(self.model.layers, **{key: Layer(name, asset, [Waypoint(0, position, role)])})
+        layers = dict(self.model.layers, **{key: Layer(name, asset, [Waypoint(0, position, role)], source=binding.digest)})
         self.update_model(replace(self.model, layers=layers), key)
 
     def start_asset_drag(self, event):
@@ -355,19 +388,19 @@ class SceneEditor(ttk.Frame):
             point = self.room_point(event.x_root - self.canvas.winfo_rootx(),
                                     event.y_root - self.canvas.winfo_rooty())
             if point:
-                self.add_layer(*self.palette[asset], point)
+                self.add_layer(*self.palette[asset], point, source=self.asset_source)
 
     def add_clicked_asset(self, event):
         self.drag_asset = None
         key = self.assets.identify_row(event.y)
         if key in self.palette:
-            self.add_layer(*self.palette[key])
+            self.add_layer(*self.palette[key], source=self.asset_source)
         return "break"
 
     def add_selected_asset(self, event=None):
         selection = self.assets.selection()
         if selection:
-            self.add_layer(*self.palette[selection[0]])
+            self.add_layer(*self.palette[selection[0]], source=self.asset_source)
 
     def selected(self):
         if self.model is None:
@@ -388,7 +421,7 @@ class SceneEditor(ttk.Frame):
         self.draw_tracks()
 
     def update_model(self, model, select=None, *, loop=None, repeat=None, record=True):
-        compiled = model.compile(self.sequence_for, self.has_role)
+        compiled = model.compile(self.sequence_for, self.has_role, bind_layer=self.binding_for)
         previous = self.document_state()
         self.stop()
         key = select or self.selected()
@@ -432,6 +465,7 @@ class SceneEditor(ttk.Frame):
         key = self.selected()
         self.points.delete(*self.points.get_children())
         if not key:
+            self.layer_source_note.set("")
             for var in self.values.values():
                 var.set(False if isinstance(var, tk.BooleanVar) else "")
             for var in self.point_fields:
@@ -442,7 +476,10 @@ class SceneEditor(ttk.Frame):
         layer = self.model.layers[key]
         for name, var in self.values.items():
             var.set(getattr(layer, name))
-        self.active_options = self.layer_options(layer.asset)
+        binding = self.binding_for(layer)
+        self.layer_source_note.set(
+            f"{layer.asset.game} / {layer.asset.edition} · {layer.asset.key} · {binding.digest[:8]}")
+        self.active_options = self.layer_options(layer.asset, binding)
         labels = {role: label for label, role in self.active_options}
         self.point_role.configure(values=tuple(label for label, _ in self.active_options))
         for point in layer.points:
@@ -819,6 +856,8 @@ class SceneEditor(ttk.Frame):
             anchor = self.scene.motion[key].at(self.position)
             camera = self.scene.camera_at(self.position)
             self.drag_sprite = sprite, tuple(p+c-a for p,c,a in zip(position,camera,anchor))
+        else:
+            self.deselect()
         return None
 
     def preview_asset_drag(self, event):
@@ -869,6 +908,19 @@ class SceneEditor(ttk.Frame):
     def clear_drag(self):
         self.canvas.delete("drag-guide")
         self.placement.set("")
+
+    def deselect(self):
+        selection = self.layers.selection()
+        if selection:
+            self.layers.selection_remove(*selection)
+        self.populate_layer()
+        self.draw_selection()
+
+    def escape(self):
+        if self.pan_origin is not None or self.drag_layer is not None or self.drag_asset is not None:
+            return self.cancel_gesture()
+        self.deselect()
+        return "break"
 
     def cancel_gesture(self):
         if self.pan_origin:

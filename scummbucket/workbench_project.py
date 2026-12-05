@@ -11,6 +11,7 @@ from .workbench_composition import Layer, Waypoint
 from .workbench_loops import LoopRegion
 
 SCHEMA = "scummbucket-project/1"
+MULTI_SCHEMA = "scummbucket-project/2"
 
 
 class History:
@@ -38,11 +39,12 @@ class History:
 
 
 def reference(path, role=None, components=None):
+    path = Path(path).resolve()
     data = {"sha256": digest_file(path)}
     if role is not None:
         data["role"] = role
     else:
-        data["package"] = str(Path(path).resolve())
+        data["package"] = str(path)
     if components is not None:
         data["components"] = sorted(components)
     return data
@@ -50,12 +52,17 @@ def reference(path, role=None, components=None):
 
 def project_document(editor):
     model = editor.model
+    source_keys = {layer.source or editor.library_digest for layer in model.layers.values()}
+    source_keys.update(row["library"]["sha256"] for states in model.base.track_provenance.values()
+                       for row in states if "library" in row)
     return {
-        "schema": SCHEMA, "id": editor.document_id,
-        "library": {"path": str(editor.catalogue_path), "sha256": editor.library_digest},
+        "schema": MULTI_SCHEMA, "id": editor.document_id,
+        "library": editor.sources[editor.library_digest].project_ref(),
+        "sources": {key: editor.sources[key].project_ref() for key in sorted(source_keys)},
         "room": asdict(model.asset), "background": editor.background_ref,
         "duration": model.duration, "layers": [
-            {"id": key, **asdict(layer)} for key, layer in model.layers.items()],
+            {"id": key, **asdict(layer), "source": layer.source or editor.library_digest}
+            for key, layer in model.layers.items()],
         "camera": sorted(model.camera_points.items()), "viewport_width": model.viewport_width,
         "palette_excerpt": model.palette_excerpt, "room_clip": model.room_clip,
         "loop": asdict(editor.loop_region), "repeat": editor.loop_enabled.get(),
@@ -79,7 +86,7 @@ def write_project(path, data):
 
 def read_project(path):
     data = json.loads(Path(path).read_bytes())
-    if data.get("schema") != SCHEMA:
+    if data.get("schema") not in {SCHEMA, MULTI_SCHEMA}:
         raise ValueError("Expected a ScummBucket editable project")
     from uuid import UUID
     UUID(data["id"])
@@ -97,8 +104,16 @@ def restore_recipe(data, base):
         if key in layers or not isinstance(key, str) or not key.startswith("layer-") or not key[6:].isdigit():
             raise ValueError("Invalid or duplicate project layer ID")
         asset = AssetId(**row.pop("asset"))
-        if (asset.game, asset.edition) != (room.game, room.edition):
-            raise ValueError("Project references an asset from a different game or edition")
+        if data["schema"] == SCHEMA:
+            if row.get("source") is not None or (asset.game, asset.edition) != (room.game, room.edition):
+                raise ValueError("Legacy project references a layer outside its room library")
+            row["source"] = data.get("library", {}).get("sha256")
+        else:
+            key_source = row.get("source")
+            reference = data["sources"].get(key_source)
+            if (not reference or reference.get("sha256") != key_source
+                    or (reference.get("game"), reference.get("edition")) != (asset.game, asset.edition)):
+                raise ValueError(f"Invalid source reference for {asset.game}/{asset.edition}/{asset.key}")
         points = []
         for point in row.pop("points"):
             position = point["position"]

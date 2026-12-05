@@ -30,6 +30,7 @@ class Layer:
     auto_face: bool = False
     phase_ms: int = 0
     locked: bool = False
+    source: str | None = None
 
 
 @dataclass
@@ -44,7 +45,7 @@ class Composition:
     palette_excerpt: tuple[int, int] | None = None
     room_clip: str | None = None
 
-    def compile(self, sequence_for, has_role):
+    def compile(self, sequence_for, has_role, *, bind_layer=None):
         width, height = self.base.background.size
         viewport = self.viewport_width or self.base.size[0]
         if not 1 <= viewport <= width:
@@ -62,6 +63,8 @@ class Composition:
                 raise ValueError("Palette excerpt endpoints must use identical palette values")
 
         entities = []
+        provenance = {}
+        motion = {}
         for name, times, states in self.base.entities:
             if self.room_clip is not None:
                 if name != self.room_clip:
@@ -72,8 +75,11 @@ class Composition:
                 states = ((0, *state[1:6], True, *state[7:]),)
                 times = (0,)
             within = tuple(state for state in states if state[0] <= self.duration)
-            entities.append((f"room/{name}", times[:len(within)], within))
-        motion = {}
+            track = f"room/{name}"
+            entities.append((track, times[:len(within)], within))
+            provenance[track] = self.base.track_provenance.get(name, ())[:len(within)]
+            if self.room_clip is None and name in self.base.motion:
+                motion[track] = self.base.motion[name]
         for order, (key, layer) in enumerate(self.layers.items()):
             points = layer.points
             times = tuple(point.time for point in points)
@@ -84,6 +90,9 @@ class Composition:
             if layer.occlude and self.mask is None:
                 raise ValueError("The current room has no packaged depth mask")
             states = []
+            selections = []
+            binding = bind_layer(layer) if bind_layer else None
+            available = binding.has_role if binding else has_role
             previous_role = None
             for index, point in enumerate(points):
                 role = point.role
@@ -91,21 +100,28 @@ class Composition:
                 if layer.auto_face and direction and index + 1 < len(points) and not points[index + 1].jump:
                     facing = travel_facing(point.position, points[index + 1].position)
                     candidate = f"scene_costume_{direction[1]}_{facing}"
-                    if facing is not None and has_role(layer.asset, candidate):
+                    if facing is not None and available(layer.asset, candidate):
                         role = candidate
                 if role == previous_role:
                     continue
-                sequence = sequence_for(layer.asset, role)
+                if binding:
+                    sequence, origin = binding.selection(layer.asset, role)
+                    selections.append(origin)
+                else:
+                    sequence = sequence_for(layer.asset, role)
                 states.append((point.time, sequence, point.position, layer.depth, layer.scale, layer.phase_ms,
                                not isinstance(sequence, CostumeSequence), layer.visible,
                                self.mask if layer.occlude else None, order))
                 previous_role = role
             entities.append((key, tuple(state[0] for state in states), tuple(states)))
+            provenance[key] = tuple(selections)
             motion[key] = PositionTrack(times, tuple(point.position for point in points),
                                         frozenset(point.time for point in points if point.jump))
         return replace(self.base, duration_ms=self.duration, size=(viewport, self.base.size[1]),
                        entities=tuple(entities), motion=motion, palette_excerpt=self.palette_excerpt,
-                       room_horizon_ms=self.base.duration_ms if self.base.entities and self.room_clip is None else None,
+                       track_provenance=provenance,
+                       room_horizon_ms=(self.base.room_horizon_ms or self.base.duration_ms)
+                       if self.base.entities and self.room_clip is None else None,
                        camera_track=PositionTrack(tuple(t for t, _ in camera),
                                                   tuple(position for _, position in camera)))
 

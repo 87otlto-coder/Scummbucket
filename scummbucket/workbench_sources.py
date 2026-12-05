@@ -1,0 +1,116 @@
+"""Bind scene assets to immutable catalogue and media fingerprints."""
+
+from dataclasses import dataclass, field
+from hashlib import sha256
+from pathlib import Path
+
+from .asset_media import digest_file
+from .compiled_scene import CostumeSequence
+from .workbench_assets import DIRECTION, media_options
+
+
+def layer_options(record, annotation=None):
+    kind = record["kind"]
+    return [(label, role) for label, role, suffix in media_options(record, annotation)
+            if (kind == "costume" and DIRECTION.fullmatch(role)) or
+            (kind == "object" and suffix == ".png" and role.startswith("im") and "_zp" not in role)]
+
+
+@dataclass
+class SourceLibrary:
+    path: Path
+    library: object
+    identity: tuple
+    digest: str = field(init=False)
+    records: dict = field(init=False)
+    sequences: dict = field(default_factory=dict, init=False)
+
+    def __post_init__(self):
+        self.path = Path(self.path).resolve()
+        self.digest = self.library.catalogue_digest(*self.identity)
+        if digest_file(self.path) != self.digest:
+            raise ValueError(f"Catalogue changed after registration: {self.path}")
+        self.records = dict(self.library.query(*self.identity))
+
+    def descriptor(self):
+        return {"game": self.identity[0], "edition": self.identity[1], "sha256": self.digest,
+                "archives": self.library.archive_sources(*self.identity)}
+
+    def project_ref(self):
+        return {"path": str(self.path), **self.descriptor()}
+
+    def record(self, asset):
+        if asset not in self.records:
+            raise ValueError(f"Missing {asset.game}/{asset.edition}/{asset.key} in {self.path}")
+        return self.records[asset]
+
+    def has_role(self, asset, role):
+        return any(option == role for _, option in layer_options(self.record(asset)))
+
+    def selection(self, asset, role):
+        key = asset, role
+        if key in self.sequences:
+            return self.sequences[key]
+        if not self.has_role(asset, role):
+            raise ValueError(f"Missing supported selection {asset.game}/{asset.edition}/{asset.key} / {role}")
+        record = self.record(asset)
+        path = self.library.media_path(asset, role)
+        media = next(ref for ref in record["media"] if ref["role"] == role)
+        context = {"asset": {"game": asset.game, "edition": asset.edition, "key": asset.key},
+                   "library": self.descriptor(), "role": role, "media_sha256": media["sha256"]}
+        match = DIRECTION.fullmatch(role)
+        if match:
+            _, preview = self.library.open_scene_package(*self.identity, path)
+            if len(preview.entities) != 1 or len(preview.entities[0][2]) != 1:
+                raise ValueError(f"{asset.key} / {role} needs a standalone costume package")
+            name, _, states = preview.entities[0]
+            sequence = states[0][1]
+            provenance, = preview.track_provenance[name]
+            if not isinstance(sequence, CostumeSequence) or (f"costume:{provenance['costume_id']}",
+                        provenance["animation"], sequence.facing) != (asset.key, int(match[1]), int(match[2])):
+                raise ValueError(f"Costume provenance differs from {asset.key} / {role}")
+            if sequence.animated_palette:
+                raise ValueError("A standalone costume must supply an independent source palette")
+            context["selection"] = provenance
+            context["resource_sha256"] = provenance["sha256"]
+            context["palette"] = {"context": "source costume preview", "room": provenance.get("palette_room"),
+                                  "sha256": sha256(sequence.palette).hexdigest()}
+        else:
+            from .workbench_composition import read_image, still_sequence
+            metadata = record["metadata"]
+            sequence = still_sequence(read_image(path))
+            decoded_state = next((row for row in metadata.get("states", [])
+                                  if row.get("tag", "").casefold() == role), None)
+            context["resource"] = metadata.get("source") or decoded_state or metadata
+            context["resource_sha256"] = context["resource"].get("sha256", media["sha256"])
+            context["palette"] = {"context": "source room colours baked into decoded image",
+                                  "room": metadata.get("room")}
+        self.sequences[key] = sequence, context
+        return self.sequences[key]
+
+
+def verified_scene_sources(scene, registered):
+    """Resolve each authored playback track against the registered library it names."""
+    from .asset_library import AssetId
+
+    bindings = {}
+    for states in scene.track_provenance.values():
+        for origin in states:
+            if "library" not in origin:
+                continue
+            ref = origin["library"]
+            checksum = ref["sha256"]
+            binding = bindings.get(checksum)
+            if binding is None:
+                identity = ref["game"], ref["edition"]
+                for path, library, candidate in registered:
+                    if candidate == identity and library.catalogue_digest(*identity) == checksum:
+                        binding = SourceLibrary(path, library, identity)
+                        break
+                if binding is None or binding.descriptor() != ref:
+                    raise ValueError(f"Missing or changed compiled scene library {identity[0]}/{identity[1]} ({checksum[:12]})")
+                bindings[checksum] = binding
+            _, expected = binding.selection(AssetId(**origin["asset"]), origin["role"])
+            if expected != origin:
+                raise ValueError(f"Compiled scene media provenance differs for {origin['asset']['key']}")
+    return bindings

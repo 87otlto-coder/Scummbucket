@@ -270,6 +270,7 @@ def export_loop_png(scene, region, output, fps, repetitions, mode, include_intro
     (output / "loop.json").write_text(json.dumps({
         "mode": mode, "region_ms": [region.start, region.end], "fps": str(fps),
         "repetitions": repetitions, "authored_changes": list(modifications),
+        "source": scene.source, "tracks": scene.track_provenance,
         "findings": [vars(row) for row in report.findings], "frames": rows,
     }, indent=2), encoding="utf-8")
     return index

@@ -2,6 +2,7 @@
 
 from copy import deepcopy
 from dataclasses import dataclass
+from hashlib import sha256
 import json
 from pathlib import Path
 
@@ -25,6 +26,7 @@ class AssetId:
 class InstalledCatalogue:
     path: Path
     document: dict
+    sha256: str
 
 
 class AssetLibrary:
@@ -44,7 +46,8 @@ class AssetLibrary:
     def register(self, path, *, edition=None, replace=False, verify=False):
         """Mount a catalogue. Legacy catalogues need an explicit edition."""
         path = Path(path).resolve(strict=True)
-        document = json.loads(path.read_bytes())
+        raw = path.read_bytes()
+        document = json.loads(raw)
         validate_catalogue(document)
         declared = document.get("edition")
         if declared is not None and edition is not None and declared != edition:
@@ -69,13 +72,19 @@ class AssetLibrary:
                             checked[ref["path"]], _ = read_scene_package(document, confined_path(path.parent, ref["path"]))
                         if checked[ref["path"]] != asset["key"]:
                             raise ValueError(f"Compiled scene provenance differs from linked room {asset['key']}")
-        self._catalogues[identity] = InstalledCatalogue(path, document)
+        self._catalogues[identity] = InstalledCatalogue(path, document, sha256(raw).hexdigest())
         return identity
 
     def open_scene_package(self, game, edition, path):
         catalogue = self._catalogues[game, edition].document
         room, scene = read_scene_package(catalogue, path)
         return AssetId(game, edition, room), scene
+
+    def catalogue_digest(self, game, edition):
+        return self._catalogues[game, edition].sha256
+
+    def archive_sources(self, game, edition):
+        return deepcopy(self._catalogues[game, edition].document["sources"])
 
     def coverage(self, game, edition):
         return deepcopy(self._catalogues[game, edition].document.get("coverage", {}))

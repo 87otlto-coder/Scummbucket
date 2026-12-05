@@ -5,6 +5,8 @@ from tkinter import ttk
 
 
 HELP = {
+    "Layers": "Ctrl+D or an empty canvas click clears the selection. Ctrl+Shift+D duplicates the selected layer.",
+    "Layer properties": "Edit the selected layer. Escape cancels a gesture or clears the selection.",
     "Save": "Save the editable scene recipe and its verified asset references (Ctrl+S).",
     "Save As…": "Save the editable scene under another name (Ctrl+Shift+S).",
     "Undo": "Undo the last model edit (Ctrl+Z). View and selection changes are excluded.",
@@ -15,7 +17,7 @@ HELP = {
     "+": "Zoom in around the canvas center. Use the mouse wheel to zoom at the pointer.",
     "−": "Zoom out around the canvas center.",
     "Loop Inspector…": "Check animation, position, palette and camera continuity at the loop boundary.",
-    "Use in Create": "Open this room in its own scene tab or add the current asset to a compatible scene.",
+    "Use in Create": "Open this room in its own scene tab or add the current asset to a scene using its verified source library.",
     "Phase (ms)": "Offset sampling within the layer's animation while preserving its tick speed.",
     "Depth": "Draw smaller depth values first. Use the depth mask when scenery should obscure a layer.",
     "Viewport width": "Set the width of the authored camera frame in native pixels. Editor zoom is separate.",

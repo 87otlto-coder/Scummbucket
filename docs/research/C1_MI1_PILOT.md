@@ -170,11 +170,13 @@ The object code has not been disassembled in this session. The strings are raw e
 
 ### v4 object-state representation remains unresolved
 
-A bounded scan across all 83 room bundles found no duplicate OI object IDs within a single room. This means the v4 archive layout does not expose multiple same-ID OI chunks in the way a v5 IMxx state set does.
+A bounded scan across all 83 room bundles found no duplicate OI object IDs within a single room. The v4 archive layout therefore does not expose multiple same-ID OI chunks in a room in the way a v5 IMxx state set does.
 
-The global `0O` table has 1,000 entries; two entries (global IDs 601 and 711) have a nonzero high-nibble state value. Global object 711 also has OI/OC chunks in Room 59. This is an archive fact, not proof that object 711 is an alternate image state of another object. Global object 601 has no matching room OI/OC chunk in the current scan. The object-class/owner fields have not been interpreted sufficiently to link these entries into state families.
+The global `0O` table has 1,000 entries; two entries (global IDs 601 and 711) have a nonzero high-nibble state value. Global object 711 also has OI/OC chunks in Room 59. This is an archive fact, not proof that object 711 is an alternate image state of another object. Global object 601 has no matching room OI/OC chunk in the current scan.
 
-**Do not infer multi-state objects from the state nibble alone.** C1 follow-up must compare the v4 object table, object-code references and runtime object-state changes before assigning `alternative_to`, `room_variant_component` or animation claims. If MI1 v4 represents alternate object appearances through another mechanism, document that mechanism with source/runtime evidence.
+A pinned ScummVM source review narrows the interpretation: `resource_v4.cpp` maps the high nibble of the global-object flags byte into `_objectStateTable`, and `object.cpp`'s `getState` returns that value. In `getObjectXYPos`, state-indexed IMHD hotspot lookup is used only for game versions 6 and later; the v4 branch uses `walk_x` and `walk_y`. Thus the v4 state nibble is an object-state value, not an image-state count. This source review does not establish how MI1 scripts use the state value or whether a logical object has alternate visual resources.
+
+**Do not infer multi-state images from the global state nibble alone.** C1 follow-up must compare v4 object-code references and runtime object-state changes before assigning `alternative_to`, `room_variant_component` or animation claims. If MI1 v4 represents alternate object appearances through another mechanism, document that mechanism with source/runtime evidence.
 
 ## 7. C1 model validation
 

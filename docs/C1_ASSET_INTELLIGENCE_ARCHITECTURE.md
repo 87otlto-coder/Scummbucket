@@ -462,7 +462,7 @@ This remains a schema experiment. Do not wire it into the Workbench or migrate p
 
 - Keep `mi2-asset-catalogue/1` and existing stable asset keys unchanged.
 - Keep `scummbucket-semantic-overlay/1` readable.
-- Map v1 classification into a `semantic_class` claim; map character groups into explicit group membership.
+- Map v1 classification into a `semantic_class` claim; map v1 character groups into a separate `character_group` claim carrying the original group name, status and evidence. Do not convert this into a graph edge until group entities and membership semantics are explicitly modeled.
 - Preserve v1 evidence strings as legacy evidence text until they are normalized. Do not discard them or treat an unstructured string as stronger proof than it contains.
 - Keep Workbench personal annotations in local settings, separate from curated/source-backed claims.
 - Provide deterministic validation and migration tests before the Workbench consumes v2.

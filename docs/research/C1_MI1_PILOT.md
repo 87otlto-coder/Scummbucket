@@ -170,7 +170,29 @@ The v4 small-header object record has a 19-byte header followed by its verb-entr
 | 90 | 52 | `Var[181] = 9; stopObjectCode()` |
 | `0xFF` fallback | 66 | Guybrush says `I'd rather not touch it.`, then stops |
 
-The fallback is a default response, not the verb-9 response. Verb 9 explicitly dispatches to local script 210 and passes the invoking object ID. Verb 90 writes Var[181] but its downstream meaning remains unresolved; scripts 210 and 213 do not read Var[181].
+The fallback is a default response, not the verb-9 response. Verb 9 explicitly dispatches to local script 210 and passes the invoking object ID. Verb 90 writes Var[181]; scripts 210 and 213 do not read it. The follow-up below establishes its shared preferred-verb/UI use.
+
+### Follow-up — Var[181] and the object-preferred interaction verb (2026-12-05)
+
+A read-only inspection of the original fingerprinted ZIP rechecked the five previously recorded OC/LS hashes and walked the v4 room and script directories. It inspected 939 located OC chunks, 376 LS chunks, 83 EN chunks, 83 EX chunks and 170 located global SC chunks. Twenty-six nonempty global-script directory references did not resolve to a valid SC chunk in this bounded scan; these are not claimed examined.
+
+Using the v4 OC verb table beginning at offset 19, 184 object records in 38 rooms have a verb-90 entrypoint containing the same immediate assignment Var[181] = 9 followed by stopObjectCode. Fifteen are in Room 39: object IDs 526, 528, 529, 530, 531, 532, 534, 536, 537, 539, 541, 543, 544, 545 and 546. This is an entrypoint-anchored exact handler match, not a raw operand search or a count of all possible writes to Var[181].
+
+The following additional static instruction sequences were checked against the pinned ScummVM v4/v5 opcode implementations:
+
+| Global script | Disk offset | Size | SHA-256 |
+|---|---:|---:|---|
+| 22 | 64,043 | 824 | d9e5ef7ba87cf7ea8842a09c45c5b1f5ed976689a0d4d7d4c0b5e880d1274905 |
+| 23 | 64,867 | 351 | 34f3fd6fbd940dff13be944ef81b634c6b02027af8ce4912de48d3f514aeb0dc |
+
+Both are in DISK01.LEC. Offsets below are relative to the complete SC chunk including its six-byte header.
+
+- Script 22, offset 0x00B4: verbOps defines verb 9 with the text name Look at.
+- Script 23, offsets 0x012E–0x014C: clears Var[181], copies Local[0] into Var[7], invokes the selected object's handler 90 via startObject(Local[0],90,[]), tests whether Var[181] is nonzero, and conditionally sets the indicated verb's color to 14. The zero branch skips that color operation and both paths copy Var[181] to Var[186].
+- The exact matched object handlers therefore return a preferred verb ID through Var[181]; for object 539 that ID is 9 (Look at). Script 23 consumes the value for UI verb coloring. The name "preferred verb" is a descriptive interpretation of the demonstrated use, not an original symbol or an exhaustive account of all uses.
+- The source reference is ScummVM commit 30b11db12b7e68ee801e0a7f9ae54cd4196aae3f, engines/scumm/script_v4.cpp (inherited opcode table) and script_v5.cpp (o5_move, o5_startObject, o5_notEqualZero, o5_verbOps, jumpRelative). This is a bounded static decode, not a full descumm run or runtime observation.
+
+The evidence establishes shared interaction-interface handling rather than a maze-specific eye-direction or animation controller. No further navigation-puzzle reverse engineering is necessary for the current asset classification. Object 539's existing classification and v2 register remain unchanged. Runtime layout selection, final state, and live verb invocation remain unobserved in this chat: ScummVM and descumm are unavailable in the chat execution environment. Do not claim a runtime pass or a complete Var[181] cross-reference analysis.
 
 ### Verified Room 39 local-script inputs
 
@@ -298,7 +320,7 @@ These references explain the source algorithms; they are not claims that the ful
 ## 9. Remaining work before full MI1 classification
 
 1. Obtain a ScummVM runtime trace or native capture for Room 39. Record the selected layout, Object 539's X coordinate, which script-213 branch runs, whether the later layout-8 draw restores it, its final state/visibility, and a verb-9 interaction.
-2. Trace Var[181] reads/writes across the relevant MI1 scripts to establish the meaning of the verb-90 assignment; scripts 210 and 213 do not reference it.
+2. Var[181] preferred-verb/UI use is established by the bounded static follow-up above. Full runtime observation and exhaustive cross-references are not required for Object 539's current classification.
 3. Trace Costume 57 references in global/local/object scripts and capture its in-game use before upgrading the cannon identity or adding `script_controlled`.
 4. Investigate Costume 89's exact text and selection purpose. Keep it separate from Font 4 unless evidence shows a real relationship.
 5. Preserve sound 110's malformed-wrapper diagnostics and rerun native audio capture only when the relevant renderer is available.

@@ -293,6 +293,7 @@ Evidence is attached to individual claims and relationships, not merely to the a
 | `visual_review` | Human inspection of a preview/contact sheet; useful for suggestions, not proof of runtime role |
 | `owner_observation` | A specific observation supplied by the project owner |
 | `derived_inference` | A reproducible conclusion derived from identified parent evidence and a documented rule |
+| `legacy_text` | A v1 evidence string preserved verbatim during migration; it is not independently normalized or upgraded proof |
 
 ### 7.2 Claim status
 
@@ -432,6 +433,8 @@ Illustrative shape:
 ```
 
 This example is schema illustration only. It is not a claim about MI1 object 638.
+
+Subresources such as costume animation selections, object image states and room configurations are represented as their own scoped identities with an optional `parent` identity. The parent must also be present in `assets`. Every relationship endpoint must resolve to an asset identity in the same overlay. An evidence record may include an optional `scope` identity, which must also resolve. Evidence records require a nonempty source locator, a method and an observation.
 
 ### Experimental validator spike
 

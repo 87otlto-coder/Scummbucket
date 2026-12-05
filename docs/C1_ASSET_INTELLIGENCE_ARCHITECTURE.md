@@ -632,4 +632,15 @@ If the current chat reaches its usage or context limit, continue from this docum
 
 **Next concrete task:** run official ScummVM Tools `descumm -4` against Object 539's four v4 verb entrypoints (chunk-relative offsets 58, 65, 52 and 66) and Room 39 local scripts 200/201. The raw `1B 02` hits at script-body offsets 302, 1264 and 347 are unaligned search candidates only; verify instruction boundaries before asserting script references. Then obtain a ScummVM runtime trace/native capture to establish whether Object 539 is drawn, under which state, and whether a verb handler executes. Keep `interactive_scenery`, `interaction_triggered` and `conditional_visibility` inferred until that evidence exists; do not add `component_of` without direct composition evidence. After the Room 39 case is bounded, complete C1 review and build the exhaustive per-selection manifest before C2 classifies all 120 MI1 costumes.
 
+
+### Known local Windows disassembly handoff
+
+- Working tree: `F:\Dev\SCUMMBUCKET\SOURCE\ScummBucket-M5`.
+- Original MI1 archive: `D:\old\monkey.zip` (read-only; fingerprint above).
+- Known ScummVM Tools executable: `F:\Dev\SCUMMBUCKET\TOOLS\scummmmmm\descumm.exe`.
+- Previously used invocation: `descumm -4 -o -h -i <temporary-script.bin>`.
+- Use `V4Archive.open(r"D:\old\monkey.zip")` from `scummbucket.archive_v4`; select the `object_code` entry with `room == 39` and `id == 539`, plus `room_script` entries for Room 39 IDs 200 and 201. Slice each decrypted chunk from `archive.data[entry["source"]][entry["offset"]:entry["offset"] + entry["size"]]` into a unique temporary directory before invoking descumm.
+- Preserve stdout, stderr and exit codes for all three inputs. Record the descumm executable SHA-256 because its version/build has not yet been captured. Do not write temporary chunks or disassembly output into Git, and do not modify the original archive.
+- The object-code table has entrypoint offsets 58, 65, 52 and 66 (fallback), relative to the 94-byte OC chunk. Verify the handler bodies and instruction boundaries; do not assume the three raw `1B 02` script byte matches are valid object references.
+
 The priority is evidence quality, not the number of labels assigned.

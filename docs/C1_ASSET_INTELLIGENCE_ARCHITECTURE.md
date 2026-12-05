@@ -641,7 +641,9 @@ python -m scummbucket.costume_review_manifest "D:\old\monkey.zip" --output $out
 ```
 A nonzero exit with a written report is expected while unresolved directory references remain; inspect the diagnostics. The output parent must already exist.
 
-**Next concrete task:** establish the native manifest comparison and C1 acceptance, then use the exhaustive selection inventory to build explicitly paginated costume review previews. Classify by batches without guessing labels, retain every unavailable selection, and trace initialization only where it materially improves asset reconstruction. Room 39 runtime-only claims remain deferred; no more maze research is required for the static classification.
+**C2 visual-review checkpoint:** [C2 MI1 visual review report](research/C2_MI1_VISUAL_REVIEW.md) records a private independent preview pack covering all 1,887 drawable cold-start selections across the 120 opened costumes (214 detailed sheets, five overviews, 4,893 sampled poses). The full index retains all 4,667 slots. All five overviews were visually inspected; 18 precise selection-level visual candidates were recorded without changing production semantics. The Room 7 preview palette is not necessarily the original runtime palette. Unique frame counts, initialized variants and full detailed visual review remain incomplete. No private media committed. Windows CI #545 passed on 20bd92c; native private-fixture comparison is still pending because local Git transport was unavailable in chat.
+
+**Next concrete task:** review detailed costume sheets by batch, resolve preview palette context where necessary, and classify recognizable characters, creatures, and noncharacter assets with evidence. Compare the native manifest against the private fixture before claiming native validation. Do not infer whole-costume identities from an overview sample. Trace initialization only where it materially improves asset reconstruction. Room 39 runtime-only claims remain deferred; no more maze research required for static classification.
 
 
 ### Known local Windows disassembly handoff

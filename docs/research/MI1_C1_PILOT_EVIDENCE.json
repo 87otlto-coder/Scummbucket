@@ -1,0 +1,1053 @@
+{
+  "schema": "scummbucket-asset-intelligence/2",
+  "assets": [
+    {
+      "game": "monkey",
+      "edition": "dos-vga-floppy",
+      "key": "room:39",
+      "display_name": "MI1 physical room 39",
+      "claims": [
+        {
+          "facet": "room_role",
+          "value": "physical_room",
+          "status": "verified",
+          "evidence_ids": [
+            "ev-room39"
+          ]
+        }
+      ]
+    },
+    {
+      "game": "monkey",
+      "edition": "dos-vga-floppy",
+      "key": "object:39:539",
+      "display_name": "Cluster of eyeballs",
+      "claims": [
+        {
+          "facet": "role",
+          "value": "interactive_scenery",
+          "status": "inferred",
+          "evidence_ids": [
+            "ev-object539-strings",
+            "ev-object539-visual",
+            "ev-object539-verb-table",
+            "ev-scummvm-v4-object-verbs"
+          ],
+          "notes": "The visual and embedded response text are suggestive. The parsed v4 OBCD verb table contains three explicit verb entrypoints plus a fallback, and the pinned engine source shows that the v4 small-header interpreter resolves and runs these object handlers. The handler bytecode has not been disassembled and runtime invocation is not observed, so the role remains inferred."
+        },
+        {
+          "facet": "behavior",
+          "value": "conditional_visibility",
+          "status": "inferred",
+          "evidence_ids": [
+            "ev-object539-initial-state",
+            "ev-scummvm-v4-object-state"
+          ],
+          "notes": "The archive initial state is 0, and ScummVM's standard v4 room-object draw pass filters objects by a nonzero low-nibble state. A room script may change state before drawing or explicitly draw the object; that has not been inspected."
+        },
+        {
+          "facet": "behavior",
+          "value": "interaction_triggered",
+          "status": "inferred",
+          "evidence_ids": [
+            "ev-object539-verb-table",
+            "ev-scummvm-v4-object-verbs"
+          ],
+          "notes": "A v4 object-verb table maps verbs 9, 10 and 90 plus a fallback to code offsets. Engine source resolves these offsets when running an object script. No particular handler body or runtime invocation has been verified."
+        }
+      ]
+    },
+    {
+      "game": "monkey",
+      "edition": "dos-vga-floppy",
+      "key": "object:39:539/image:im01",
+      "parent": {
+        "game": "monkey",
+        "edition": "dos-vga-floppy",
+        "key": "object:39:539"
+      },
+      "display_name": "Object 539 image state",
+      "tags": [
+        "decoded-image-state"
+      ],
+      "claims": []
+    },
+    {
+      "game": "monkey",
+      "edition": "dos-vga-floppy",
+      "key": "object:39:539/code",
+      "parent": {
+        "game": "monkey",
+        "edition": "dos-vga-floppy",
+        "key": "object:39:539"
+      },
+      "display_name": "Object 539 code chunk",
+      "tags": [
+        "object-code"
+      ],
+      "claims": []
+    },
+    {
+      "game": "monkey",
+      "edition": "dos-vga-floppy",
+      "key": "costume:1",
+      "display_name": "Guybrush",
+      "tags": [
+        "actor"
+      ],
+      "claims": [
+        {
+          "facet": "semantic_class",
+          "value": "character",
+          "status": "verified",
+          "evidence_ids": [
+            "ev-guybrush-legacy"
+          ],
+          "notes": "Preserved from the existing verified M5 annotation; the private native comparison and disassembly were not rerun during this pilot."
+        },
+        {
+          "facet": "character_group",
+          "value": "guybrush",
+          "status": "verified",
+          "evidence_ids": [
+            "ev-guybrush-legacy"
+          ],
+          "attributes": {
+            "name": "Guybrush Threepwood"
+          },
+          "notes": "Preserved from the existing v1 group claim."
+        }
+      ]
+    },
+    {
+      "game": "monkey",
+      "edition": "dos-vga-floppy",
+      "key": "costume:1/animation:1/facing:180",
+      "parent": {
+        "game": "monkey",
+        "edition": "dos-vga-floppy",
+        "key": "costume:1"
+      },
+      "display_name": "Guybrush animation 1 facing 180",
+      "tags": [
+        "native-reference-selection"
+      ],
+      "claims": []
+    },
+    {
+      "game": "monkey",
+      "edition": "dos-vga-floppy",
+      "key": "costume:57",
+      "display_name": "Cannon (suggested)",
+      "tags": [
+        "possible-cannon"
+      ],
+      "claims": [
+        {
+          "facet": "semantic_class",
+          "value": "animated_prop",
+          "status": "suggested",
+          "evidence_ids": [
+            "ev-costume57-visual"
+          ],
+          "notes": "The decoded preview supports a cannon-like visual identity. Original room use and script/runtime association remain unverified."
+        }
+      ]
+    },
+    {
+      "game": "monkey",
+      "edition": "dos-vga-floppy",
+      "key": "costume:57/animation:3/facing:180",
+      "parent": {
+        "game": "monkey",
+        "edition": "dos-vga-floppy",
+        "key": "costume:57"
+      },
+      "display_name": "Costume 57 animation 3 facing 180",
+      "tags": [
+        "animation-selection",
+        "facing-180"
+      ],
+      "claims": [
+        {
+          "facet": "behavior",
+          "value": "frame_sequence",
+          "status": "verified",
+          "evidence_ids": [
+            "ev-costume57-sequence"
+          ],
+          "notes": "Two archive-authored limb ranges are present. The longer range has 15 cursor positions and both ranges set hold-last. No original trigger or timing is claimed."
+        }
+      ]
+    },
+    {
+      "game": "monkey",
+      "edition": "dos-vga-floppy",
+      "key": "costume:89",
+      "display_name": "Text expression (suggested)",
+      "tags": [
+        "text-like-sprite"
+      ],
+      "claims": [
+        {
+          "facet": "semantic_class",
+          "value": "special_purpose_sprite",
+          "status": "suggested",
+          "evidence_ids": [
+            "ev-costume89-visual"
+          ],
+          "notes": "A red text-like graphic is visible in the decoded costume. Exact text and original purpose remain unresolved; this is not a font resource."
+        }
+      ]
+    },
+    {
+      "game": "monkey",
+      "edition": "dos-vga-floppy",
+      "key": "costume:89/animation:6/facing:180",
+      "parent": {
+        "game": "monkey",
+        "edition": "dos-vga-floppy",
+        "key": "costume:89"
+      },
+      "display_name": "Costume 89 animation 6 facing 180",
+      "tags": [
+        "animation-selection",
+        "facing-180"
+      ],
+      "claims": [
+        {
+          "facet": "behavior",
+          "value": "frame_sequence",
+          "status": "verified",
+          "evidence_ids": [
+            "ev-costume89-sequence"
+          ],
+          "notes": "Three archive-authored limb ranges each contain six cursor positions, including timed blank-cel commands. No original timing or trigger is claimed."
+        }
+      ]
+    },
+    {
+      "game": "monkey",
+      "edition": "dos-vga-floppy",
+      "key": "font:4",
+      "display_name": "MI1 DOS VGA font 4",
+      "tags": [
+        "bitmap-font"
+      ],
+      "claims": []
+    },
+    {
+      "game": "monkey",
+      "edition": "dos-vga-floppy",
+      "key": "font:4/glyph:65",
+      "parent": {
+        "game": "monkey",
+        "edition": "dos-vga-floppy",
+        "key": "font:4"
+      },
+      "display_name": "Font 4 glyph 65",
+      "tags": [
+        "decoded-glyph"
+      ],
+      "claims": []
+    },
+    {
+      "game": "monkey",
+      "edition": "dos-vga-floppy",
+      "key": "sound:110",
+      "display_name": "Opening credits music — sound 110",
+      "tags": [
+        "opening-credits",
+        "main-theme"
+      ],
+      "claims": [
+        {
+          "facet": "sound_role",
+          "value": "music",
+          "status": "verified",
+          "evidence_ids": [
+            "ev-sound110-legacy",
+            "ev-sound110-archive"
+          ],
+          "notes": "Music identity is preserved from the prior boot/global-script disassembly. Archive structure confirms hardware children, not successful playback."
+        }
+      ]
+    },
+    {
+      "game": "monkey",
+      "edition": "dos-vga-floppy",
+      "key": "sound:110/rendition:pcspk",
+      "parent": {
+        "game": "monkey",
+        "edition": "dos-vga-floppy",
+        "key": "sound:110"
+      },
+      "display_name": "Sound 110 PC Speaker rendition",
+      "tags": [
+        "hardware-rendition",
+        "pc-speaker"
+      ],
+      "claims": []
+    },
+    {
+      "game": "monkey",
+      "edition": "dos-vga-floppy",
+      "key": "sound:110/rendition:adlib",
+      "parent": {
+        "game": "monkey",
+        "edition": "dos-vga-floppy",
+        "key": "sound:110"
+      },
+      "display_name": "Sound 110 AdLib rendition",
+      "tags": [
+        "hardware-rendition",
+        "adlib"
+      ],
+      "claims": []
+    },
+    {
+      "game": "monkey",
+      "edition": "dos-vga-floppy",
+      "key": "sound:160",
+      "display_name": "Opening credits music — sound 160",
+      "tags": [
+        "opening-credits",
+        "main-theme"
+      ],
+      "claims": [
+        {
+          "facet": "sound_role",
+          "value": "music",
+          "status": "verified",
+          "evidence_ids": [
+            "ev-sound160-legacy",
+            "ev-sound160-archive"
+          ],
+          "notes": "Music identity is preserved from the prior boot/global-script disassembly. Archive structure identifies a direct RO rendition; playback was not rerun."
+        }
+      ]
+    },
+    {
+      "game": "monkey",
+      "edition": "dos-vga-floppy",
+      "key": "sound:160/rendition:mt32",
+      "parent": {
+        "game": "monkey",
+        "edition": "dos-vga-floppy",
+        "key": "sound:160"
+      },
+      "display_name": "Sound 160 Roland MT-32 rendition",
+      "tags": [
+        "hardware-rendition",
+        "mt-32"
+      ],
+      "claims": []
+    },
+    {
+      "game": "monkey",
+      "edition": "dos-vga-floppy",
+      "key": "object:39:539/state:initial",
+      "parent": {
+        "game": "monkey",
+        "edition": "dos-vga-floppy",
+        "key": "object:39:539"
+      },
+      "display_name": "Object 539 initial global state",
+      "tags": [
+        "global-object-state",
+        "initial-state"
+      ],
+      "claims": []
+    }
+  ],
+  "relationships": [
+    {
+      "from": {
+        "game": "monkey",
+        "edition": "dos-vga-floppy",
+        "key": "object:39:539"
+      },
+      "predicate": "stored_in",
+      "to": {
+        "game": "monkey",
+        "edition": "dos-vga-floppy",
+        "key": "room:39"
+      },
+      "status": "verified",
+      "evidence_ids": [
+        "ev-object539-storage"
+      ]
+    },
+    {
+      "from": {
+        "game": "monkey",
+        "edition": "dos-vga-floppy",
+        "key": "object:39:539/image:im01"
+      },
+      "predicate": "image_state_of",
+      "to": {
+        "game": "monkey",
+        "edition": "dos-vga-floppy",
+        "key": "object:39:539"
+      },
+      "status": "verified",
+      "evidence_ids": [
+        "ev-object539-image"
+      ]
+    },
+    {
+      "from": {
+        "game": "monkey",
+        "edition": "dos-vga-floppy",
+        "key": "object:39:539/code"
+      },
+      "predicate": "code_for",
+      "to": {
+        "game": "monkey",
+        "edition": "dos-vga-floppy",
+        "key": "object:39:539"
+      },
+      "status": "verified",
+      "evidence_ids": [
+        "ev-object539-code"
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "id": "ev-room39",
+      "type": "archive_structure",
+      "source": {
+        "archive_sha256": "8eccc094ed123c0015185bde6e2ba8b3e2d5f76ce711f1b18313c0fb0ab319b7",
+        "member": "DISK03.LEC",
+        "member_sha256": "200cdd63c19fbbc967c0fffa3d5838127ae38f12fe479adc778c7ae6703b583f",
+        "tag": "RO",
+        "resource_id": 39,
+        "offset": 308937,
+        "length": 148926,
+        "chunk_sha256": "7dfbf2093ac298f3f803556bd973f9fb53be0f1aafb9200b4411124983a32c81"
+      },
+      "method": "Read-only MI1 v4 index, disk-offset and room-chunk parsing",
+      "observation": "0R directory entry 39 resolves to an RO chunk in DISK03.LEC. The room is 640x144, contains one parsed palette-cycle record (id 1, rate 4914, colors 192–207), and stores 55 OI chunks, 55 OC chunks and 14 LS chunks.",
+      "scope": {
+        "game": "monkey",
+        "edition": "dos-vga-floppy",
+        "key": "room:39"
+      }
+    },
+    {
+      "id": "ev-guybrush-legacy",
+      "type": "legacy_text",
+      "source": {
+        "legacy_schema": "scummbucket-semantic-overlay/1",
+        "asset_identity": {
+          "game": "monkey",
+          "edition": "dos-vga-floppy",
+          "key": "costume:1"
+        }
+      },
+      "method": "Preserved from bundled curated_semantics.json and M5_IDENTIFICATION.md without reinterpreting or rerunning private evidence",
+      "observation": "M5 native Room 39 actor comparison: actor 1, costume 1, animation 1 facing 180; the shared draw matched all 524 changed pixels. Owner disassembly of global boot script 1 at 0x07E3 initializes actor 1 with costume 1 and Name(\"Guybrush\").",
+      "scope": {
+        "game": "monkey",
+        "edition": "dos-vga-floppy",
+        "key": "costume:1"
+      }
+    },
+    {
+      "id": "ev-costume1-archive",
+      "type": "archive_structure",
+      "source": {
+        "archive_sha256": "8eccc094ed123c0015185bde6e2ba8b3e2d5f76ce711f1b18313c0fb0ab319b7",
+        "member": "DISK01.LEC",
+        "member_sha256": "bfa0d618af787a251dc19ef657795adc54a15dd08599082df16c9052a6711b06",
+        "tag": "CO",
+        "resource_id": 1,
+        "offset": 639219,
+        "length": 11052,
+        "chunk_sha256": "845ee38d9d396673dcbd5dc95343ced8046d3e7d12e63c85a99c6586eca9dd69"
+      },
+      "method": "MI1 v4 0C directory resolution and bounded COST header/selection-table parsing",
+      "observation": "Costume 1 is a located CO resource using the 16-colour format. Its maximum animation slot is 51: 45 populated animation-direction entries and 7 empty entries, with no selection decode failures.",
+      "scope": {
+        "game": "monkey",
+        "edition": "dos-vga-floppy",
+        "key": "costume:1"
+      }
+    },
+    {
+      "id": "ev-costume57-archive",
+      "type": "archive_structure",
+      "source": {
+        "archive_sha256": "8eccc094ed123c0015185bde6e2ba8b3e2d5f76ce711f1b18313c0fb0ab319b7",
+        "member": "DISK04.LEC",
+        "member_sha256": "05be108877a3702a7775ece78d46f4fbd8447b383f77d5599179aa2e1b9d67cb",
+        "tag": "CO",
+        "resource_id": 57,
+        "offset": 888898,
+        "length": 2993,
+        "chunk_sha256": "006aa4d75067acd2ec4e158effa62b2e6aa2ba8a3ead8c2a454f5066ea7aa6cd"
+      },
+      "method": "MI1 v4 0C directory resolution and bounded COST header parsing",
+      "observation": "Costume 57 is a located CO resource in the 16-colour format. Its maximum animation slot is 30: 9 populated animation-direction entries and 22 empty entries, with no selection decode failures.",
+      "scope": {
+        "game": "monkey",
+        "edition": "dos-vga-floppy",
+        "key": "costume:57"
+      }
+    },
+    {
+      "id": "ev-costume57-sequence",
+      "type": "decoded_output",
+      "source": {
+        "archive_sha256": "8eccc094ed123c0015185bde6e2ba8b3e2d5f76ce711f1b18313c0fb0ab319b7",
+        "member": "DISK04.LEC",
+        "resource_tag": "CO",
+        "resource_id": 57,
+        "offset": 888898,
+        "length": 2993,
+        "chunk_sha256": "006aa4d75067acd2ec4e158effa62b2e6aa2ba8a3ead8c2a454f5066ea7aa6cd",
+        "animation": 3,
+        "facing": 180
+      },
+      "method": "Read-only COST limb-table and cursor-range decoding cross-checked against scummbucket/classic_costume.py and scummbucket/costume_playback.py",
+      "observation": "Animation 3 facing 180 has two limb records. Limb 0 starts at command 1 with length 2 and hold-last set. Limb 1 starts at command 4 with length 14 and hold-last set; its command range begins with three blank-cel commands. The longer range contains 15 cursor positions. No original gameplay trigger or frame timing is established.",
+      "scope": {
+        "game": "monkey",
+        "edition": "dos-vga-floppy",
+        "key": "costume:57/animation:3/facing:180"
+      }
+    },
+    {
+      "id": "ev-costume57-visual",
+      "type": "visual_review",
+      "source": {
+        "archive_sha256": "8eccc094ed123c0015185bde6e2ba8b3e2d5f76ce711f1b18313c0fb0ab319b7",
+        "asset_key": "costume:57",
+        "animation": 3,
+        "facing": 180,
+        "palette_room": 7,
+        "preview_basis": "decoded COST cel sequence"
+      },
+      "method": "Visual review of a native-pixel preview reconstructed from the decoded COST cels",
+      "observation": "The selection depicts a cannon-shaped body with small projectile/smoke-like elements. This supports a cannon-like visual identity but does not establish original room usage or script control.",
+      "scope": {
+        "game": "monkey",
+        "edition": "dos-vga-floppy",
+        "key": "costume:57"
+      }
+    },
+    {
+      "id": "ev-costume89-archive",
+      "type": "archive_structure",
+      "source": {
+        "archive_sha256": "8eccc094ed123c0015185bde6e2ba8b3e2d5f76ce711f1b18313c0fb0ab319b7",
+        "member": "DISK02.LEC",
+        "member_sha256": "311f4c3c149a667afaaf11797f7a7eff88019690a8d1d0746043ea45ea455515",
+        "tag": "CO",
+        "resource_id": 89,
+        "offset": 579385,
+        "length": 4079,
+        "chunk_sha256": "2b878414545ff3989e119bf944aba58bc3f8ff6b17c15319efa323eca4d9ede8"
+      },
+      "method": "MI1 v4 0C directory resolution and bounded COST header parsing",
+      "observation": "Costume 89 is a located CO resource in the 16-colour format. Its maximum animation slot is 58: 13 populated animation-direction entries and 46 empty entries, with no selection decode failures.",
+      "scope": {
+        "game": "monkey",
+        "edition": "dos-vga-floppy",
+        "key": "costume:89"
+      }
+    },
+    {
+      "id": "ev-costume89-sequence",
+      "type": "decoded_output",
+      "source": {
+        "archive_sha256": "8eccc094ed123c0015185bde6e2ba8b3e2d5f76ce711f1b18313c0fb0ab319b7",
+        "member": "DISK02.LEC",
+        "resource_tag": "CO",
+        "resource_id": 89,
+        "offset": 579385,
+        "length": 4079,
+        "chunk_sha256": "2b878414545ff3989e119bf944aba58bc3f8ff6b17c15319efa323eca4d9ede8",
+        "animation": 6,
+        "facing": 180
+      },
+      "method": "Read-only COST limb-table and cursor-range decoding cross-checked against scummbucket/classic_costume.py and scummbucket/costume_playback.py",
+      "observation": "Animation 6 facing 180 has three limb records. Each range has six cursor positions and hold-last set; the commands include blank-cel markers. The selection contains no timing metadata in the fields inspected.",
+      "scope": {
+        "game": "monkey",
+        "edition": "dos-vga-floppy",
+        "key": "costume:89/animation:6/facing:180"
+      }
+    },
+    {
+      "id": "ev-costume89-visual",
+      "type": "visual_review",
+      "source": {
+        "archive_sha256": "8eccc094ed123c0015185bde6e2ba8b3e2d5f76ce711f1b18313c0fb0ab319b7",
+        "asset_key": "costume:89",
+        "animation": 6,
+        "facing": 180,
+        "palette_room": 7,
+        "preview_basis": "decoded COST cel sequence"
+      },
+      "method": "Visual review of decoded native-pixel costume cels",
+      "observation": "The preview shows a red text-like graphic. The exact text and original purpose are not established. The resource is a CO costume chunk, not one of the 90x.LFL font resources.",
+      "scope": {
+        "game": "monkey",
+        "edition": "dos-vga-floppy",
+        "key": "costume:89"
+      }
+    },
+    {
+      "id": "ev-font4-archive",
+      "type": "archive_structure",
+      "source": {
+        "archive_sha256": "8eccc094ed123c0015185bde6e2ba8b3e2d5f76ce711f1b18313c0fb0ab319b7",
+        "member": "904.LFL",
+        "member_sha256": "9c90c965b6f110a057cc7524e044984123b3940dcba81c6487abe7388b29a415",
+        "resource_kind": "font",
+        "resource_id": 4,
+        "offset": 0,
+        "length": 4368
+      },
+      "method": "MI1 v4 font-file enumeration",
+      "observation": "Font resource 4 resolves to the standalone 904.LFL file (4,368 bytes). It is structurally distinct from the CO costume resource 89.",
+      "scope": {
+        "game": "monkey",
+        "edition": "dos-vga-floppy",
+        "key": "font:4"
+      }
+    },
+    {
+      "id": "ev-font4-decoded",
+      "type": "decoded_output",
+      "source": {
+        "archive_sha256": "8eccc094ed123c0015185bde6e2ba8b3e2d5f76ce711f1b18313c0fb0ab319b7",
+        "member": "904.LFL",
+        "member_sha256": "9c90c965b6f110a057cc7524e044984123b3940dcba81c6487abe7388b29a415",
+        "resource_id": 4,
+        "decoder": "scummbucket/font_decode.py"
+      },
+      "method": "MI1 v4 bitmap glyph-table decoding",
+      "observation": "Font 4 declares 2 bits per pixel, a font height of 15 pixels and 256 character slots. 100 glyph pointers are populated and decoded.",
+      "scope": {
+        "game": "monkey",
+        "edition": "dos-vga-floppy",
+        "key": "font:4"
+      }
+    },
+    {
+      "id": "ev-font4-glyph65",
+      "type": "decoded_output",
+      "source": {
+        "archive_sha256": "8eccc094ed123c0015185bde6e2ba8b3e2d5f76ce711f1b18313c0fb0ab319b7",
+        "member": "904.LFL",
+        "resource_id": 4,
+        "glyph_code": 65,
+        "source_offset": 2015
+      },
+      "method": "MI1 v4 glyph metric and bitmap decoding",
+      "observation": "Glyph code 65 decodes to 15x13 pixels, offsets (0,0), and an advance of 15 pixels.",
+      "scope": {
+        "game": "monkey",
+        "edition": "dos-vga-floppy",
+        "key": "font:4/glyph:65"
+      }
+    },
+    {
+      "id": "ev-sound110-archive",
+      "type": "archive_structure",
+      "source": {
+        "archive_sha256": "8eccc094ed123c0015185bde6e2ba8b3e2d5f76ce711f1b18313c0fb0ab319b7",
+        "member": "DISK01.LEC",
+        "member_sha256": "bfa0d618af787a251dc19ef657795adc54a15dd08599082df16c9052a6711b06",
+        "tag": "SO",
+        "resource_id": 110,
+        "offset": 69070,
+        "length": 33301,
+        "chunk_sha256": "dccb958dc3f573908ae9c5f2dd52f43d67ec23af06b353d8c359208a6158fdd2"
+      },
+      "method": "Bounded MI1 v4 sound-wrapper and hardware-child parsing",
+      "observation": "Sound 110 is an SO wrapper. Direct children are WA at +6 (11,565 bytes; SHA-256 98aa93935edc287810d55e23b4ec9265c68f4920f3691e2b827a061e0b014fed) and AD at +11,571 (21,474 bytes; SHA-256 316b299361ce9ff84e80234fdcab11d369bc57de9748360ca18820ac4ff1393a). A complete nested SO at +33,045 contains WA (162 bytes) and AD (35 bytes). The following child begins at +33,248, declares 256 bytes, but only 53 bytes remain. The bounded-prefix recovery policy retains only the complete direct leading WA and AD renditions and preserves the malformed-tail diagnostic.",
+      "scope": {
+        "game": "monkey",
+        "edition": "dos-vga-floppy",
+        "key": "sound:110"
+      }
+    },
+    {
+      "id": "ev-sound110-legacy",
+      "type": "legacy_text",
+      "source": {
+        "legacy_schema": "scummbucket-semantic-overlay/1",
+        "asset_identity": {
+          "game": "monkey",
+          "edition": "dos-vga-floppy",
+          "key": "sound:110"
+        }
+      },
+      "method": "Preserved from bundled curated semantics and the M5 opening-credits disassembly report",
+      "observation": "Boot script 1 assigns Var[87] = 110 in the non-card-4 branch. Global script 149 starts Var[87] at 0x001D or 0x01A3 and waits for completion at 0x0A2E. This is the prior verified opening-credits music identity; it was not re-disassembled during this pilot.",
+      "scope": {
+        "game": "monkey",
+        "edition": "dos-vga-floppy",
+        "key": "sound:110"
+      }
+    },
+    {
+      "id": "ev-sound160-archive",
+      "type": "archive_structure",
+      "source": {
+        "archive_sha256": "8eccc094ed123c0015185bde6e2ba8b3e2d5f76ce711f1b18313c0fb0ab319b7",
+        "member": "DISK04.LEC",
+        "member_sha256": "05be108877a3702a7775ece78d46f4fbd8447b383f77d5599179aa2e1b9d67cb",
+        "tag": "RO",
+        "resource_id": 160,
+        "offset": 927421,
+        "length": 23354,
+        "chunk_sha256": "b573cd2cc54ffa95da34b80775bd2f10f008f8d18079eb17a0372032ea86abd1"
+      },
+      "method": "MI1 v4 sound directory resolution and hardware-tag inspection",
+      "observation": "Sound 160 resolves directly to one RO chunk of 23,354 bytes. The v4 archive adapter maps RO to the Roland MT-32 hardware rendition.",
+      "scope": {
+        "game": "monkey",
+        "edition": "dos-vga-floppy",
+        "key": "sound:160"
+      }
+    },
+    {
+      "id": "ev-sound160-legacy",
+      "type": "legacy_text",
+      "source": {
+        "legacy_schema": "scummbucket-semantic-overlay/1",
+        "asset_identity": {
+          "game": "monkey",
+          "edition": "dos-vga-floppy",
+          "key": "sound:160"
+        }
+      },
+      "method": "Preserved from bundled curated semantics and the M5 opening-credits disassembly report",
+      "observation": "Boot script 1 assigns Var[87] = 160 in the card-4 branch. Global script 149 starts Var[87] at 0x001D or 0x01A3 and waits for completion at 0x0A2E. This is the prior verified opening-credits music identity; it was not re-disassembled during this pilot.",
+      "scope": {
+        "game": "monkey",
+        "edition": "dos-vga-floppy",
+        "key": "sound:160"
+      }
+    },
+    {
+      "id": "ev-object539-storage",
+      "type": "archive_structure",
+      "source": {
+        "archive_sha256": "8eccc094ed123c0015185bde6e2ba8b3e2d5f76ce711f1b18313c0fb0ab319b7",
+        "member": "DISK03.LEC",
+        "member_sha256": "200cdd63c19fbbc967c0fffa3d5838127ae38f12fe479adc778c7ae6703b583f",
+        "room_id": 39,
+        "object_id": 539,
+        "oi_offset": 413886,
+        "oi_length": 760,
+        "oc_offset": 451029,
+        "oc_length": 94
+      },
+      "method": "MI1 v4 room-bundle child enumeration and matching OI/OC object IDs",
+      "observation": "Room 39 contains one OI chunk and one OC chunk with matching object ID 539. This verifies archive storage in the Room 39 bundle, not runtime visibility or active composition.",
+      "scope": {
+        "game": "monkey",
+        "edition": "dos-vga-floppy",
+        "key": "object:39:539"
+      }
+    },
+    {
+      "id": "ev-object539-image",
+      "type": "archive_structure",
+      "source": {
+        "archive_sha256": "8eccc094ed123c0015185bde6e2ba8b3e2d5f76ce711f1b18313c0fb0ab319b7",
+        "member": "DISK03.LEC",
+        "member_sha256": "200cdd63c19fbbc967c0fffa3d5838127ae38f12fe479adc778c7ae6703b583f",
+        "tag": "OI",
+        "resource_id": 539,
+        "room_id": 39,
+        "offset": 413886,
+        "length": 760,
+        "chunk_sha256": "980d47bd0ed502ad1de213dca02dbeda017a5cff6b2034e22cb7c1e43d0214f8"
+      },
+      "method": "MI1 v4 room object-image chunk parsing",
+      "observation": "The OI chunk header identifies object 539 in Room 39. The image payload decodes to a single 40x24 bitmap with one ZP01 mask plane.",
+      "scope": {
+        "game": "monkey",
+        "edition": "dos-vga-floppy",
+        "key": "object:39:539/image:im01"
+      }
+    },
+    {
+      "id": "ev-object539-code",
+      "type": "archive_structure",
+      "source": {
+        "archive_sha256": "8eccc094ed123c0015185bde6e2ba8b3e2d5f76ce711f1b18313c0fb0ab319b7",
+        "member": "DISK03.LEC",
+        "member_sha256": "200cdd63c19fbbc967c0fffa3d5838127ae38f12fe479adc778c7ae6703b583f",
+        "tag": "OC",
+        "resource_id": 539,
+        "room_id": 39,
+        "offset": 451029,
+        "length": 94,
+        "chunk_sha256": "22d9403c763080a3e0a8ac26c26fd342f1c3e8fb97aa9d6607a11dc8d57131d0"
+      },
+      "method": "MI1 v4 object-code chunk parsing",
+      "observation": "The OC chunk header identifies object 539 in Room 39. Embedded strings occur at decoded source offsets 451061 ('cluster of eyeballs') and 451097 ('I\\u0027d rather not touch it.'). These are raw embedded strings, not a disassembled verb handler.",
+      "scope": {
+        "game": "monkey",
+        "edition": "dos-vga-floppy",
+        "key": "object:39:539/code"
+      }
+    },
+    {
+      "id": "ev-object539-decoded",
+      "type": "decoded_output",
+      "source": {
+        "archive_sha256": "8eccc094ed123c0015185bde6e2ba8b3e2d5f76ce711f1b18313c0fb0ab319b7",
+        "member": "DISK03.LEC",
+        "resource_id": 539,
+        "room_id": 39,
+        "oi_offset": 413886,
+        "decoder": "MI1 v4 bitmap strip and Z-plane decoder"
+      },
+      "method": "Bounded v4 object bitmap, transparency and mask decoding",
+      "observation": "Decoded object image is 40x24. Indexed-pixel SHA-256: 4e78944aa99daf146b173c4e9936f6453d8017d020a793eb858d18d5a3d68af8. Alpha SHA-256: fe99ba02de67e97487f2de9e9246ed16044530f86f9de99756ef5a29e529ed84. ZP01 mask SHA-256: cf88ba85b8277900337b88c01c38c2aeab10b006ce4e3d6d4d12786ca97190ca.",
+      "scope": {
+        "game": "monkey",
+        "edition": "dos-vga-floppy",
+        "key": "object:39:539/image:im01"
+      }
+    },
+    {
+      "id": "ev-object539-strings",
+      "type": "archive_structure",
+      "source": {
+        "archive_sha256": "8eccc094ed123c0015185bde6e2ba8b3e2d5f76ce711f1b18313c0fb0ab319b7",
+        "member": "DISK03.LEC",
+        "resource_id": 539,
+        "room_id": 39,
+        "oc_offset": 451029,
+        "oc_length": 94,
+        "string_offsets": [
+          451061,
+          451097
+        ]
+      },
+      "method": "Bounded string extraction from the decoded OC chunk",
+      "observation": "The object-code chunk contains the strings 'cluster of eyeballs' and 'I\\u0027d rather not touch it.'. Their exact verb/branch context has not been established.",
+      "scope": {
+        "game": "monkey",
+        "edition": "dos-vga-floppy",
+        "key": "object:39:539"
+      }
+    },
+    {
+      "id": "ev-object539-visual",
+      "type": "visual_review",
+      "source": {
+        "archive_sha256": "8eccc094ed123c0015185bde6e2ba8b3e2d5f76ce711f1b18313c0fb0ab319b7",
+        "asset_key": "object:39:539",
+        "image_state": "OI",
+        "dimensions": [
+          40,
+          24
+        ]
+      },
+      "method": "Visual inspection of the decoded object bitmap",
+      "observation": "The 40x24 bitmap visually resembles a cluster of eyeballs. This supports the display label but does not establish the object's active room composition or interaction semantics.",
+      "scope": {
+        "game": "monkey",
+        "edition": "dos-vga-floppy",
+        "key": "object:39:539"
+      }
+    },
+    {
+      "id": "ev-scummvm-v4-object-state",
+      "type": "source_code_reference",
+      "source": {
+        "repository": "scummvm/scummvm",
+        "commit": "30b11db12b7e68ee801e0a7f9ae54cd4196aae3f",
+        "files": [
+          {
+            "path": "engines/scumm/resource_v4.cpp",
+            "lines": "241-268"
+          },
+          {
+            "path": "engines/scumm/object.cpp",
+            "lines": "316-333"
+          },
+          {
+            "path": "engines/scumm/object.cpp",
+            "lines": "708-730"
+          },
+          {
+            "path": "engines/scumm/object.cpp",
+            "lines": "1249-1265"
+          },
+          {
+            "path": "engines/scumm/object.cpp",
+            "lines": "1490-1510"
+          },
+          {
+            "path": "engines/scumm/script_v4.cpp",
+            "lines": "85-113"
+          },
+          {
+            "path": "engines/scumm/scumm_v4.h",
+            "lines": "20-27"
+          }
+        ]
+      },
+      "method": "Review of the pinned ScummVM v4 global-object table parser and object-state access paths",
+      "observation": "ScummEngine_v4 always sets GF_SMALL_HEADER. resource_v4.cpp maps the high nibble of each global-object flags byte into _objectStateTable; getState returns that value. updateObjectStates copies getState into each room object's state, and drawRoomObjects draws only when the object's low-nibble state mask is nonzero. getObjectImage's GF_SMALL_HEADER path advances past the 8-byte OI header and returns the single bitmap payload without selecting IMxx by state. The v4 script code uses getState for ifState/ifNotState and pickupObject sets state 1. Thus the state nibble is a logical object-state value, not an image-state count. This source review does not establish how MI1 scripts change object 539's state in Room 39.",
+      "scope": {
+        "game": "monkey",
+        "edition": "dos-vga-floppy",
+        "key": "room:39"
+      }
+    },
+    {
+      "id": "ev-object539-initial-state",
+      "type": "archive_structure",
+      "source": {
+        "archive_sha256": "8eccc094ed123c0015185bde6e2ba8b3e2d5f76ce711f1b18313c0fb0ab319b7",
+        "member": "000.LFL",
+        "member_sha256": "a31b3955c1c8be2ee36efffd97d7641441cd8717db58539ee88566c5b50e442c",
+        "tag": "0O",
+        "global_object_id": 539,
+        "offset": 6513,
+        "length": 4,
+        "entry_hex": "0000000f",
+        "entry_sha256": "9246be1e9ba9f5de5baf766a256eb725e9a7551fb93d7faa793c938e0f41de35"
+      },
+      "method": "MI1 v4 global object table parsing",
+      "observation": "Global object 539 has object_class=0, owner=15 and initial state nibble=0 in the 0O table. This is the archive's initial global state value, not a runtime trace.",
+      "scope": {
+        "game": "monkey",
+        "edition": "dos-vga-floppy",
+        "key": "object:39:539/state:initial"
+      }
+    },
+    {
+      "id": "ev-object539-verb-table",
+      "type": "archive_structure",
+      "source": {
+        "archive_sha256": "8eccc094ed123c0015185bde6e2ba8b3e2d5f76ce711f1b18313c0fb0ab319b7",
+        "member": "DISK03.LEC",
+        "member_sha256": "200cdd63c19fbbc967c0fffa3d5838127ae38f12fe479adc778c7ae6703b583f",
+        "tag": "OC",
+        "resource_id": 539,
+        "room_id": 39,
+        "offset": 451029,
+        "length": 94,
+        "verb_table_offset": 19,
+        "verb_entries": [
+          {
+            "verb_id": 9,
+            "entrypoint_offset": 58
+          },
+          {
+            "verb_id": 10,
+            "entrypoint_offset": 65
+          },
+          {
+            "verb_id": 90,
+            "entrypoint_offset": 52
+          },
+          {
+            "verb_id": 255,
+            "entrypoint_offset": 66,
+            "fallback": true
+          }
+        ],
+        "terminator_offset": 31
+      },
+      "method": "Read-only v4 OBCD small-header verb-table parse, cross-checked against the pinned ScummVM v4 small-header tag mapping and getVerbEntrypoint implementation",
+      "observation": "The 94-byte OC chunk for object 539 contains a verb table at chunk-relative offset 19: verb 9 -> offset 58, verb 10 -> offset 65, verb 90 -> offset 52, and 0xFF fallback -> offset 66; a zero terminator follows at offset 31. This establishes the table structure, not instruction boundaries, handler semantics, or runtime invocation.",
+      "scope": {
+        "game": "monkey",
+        "edition": "dos-vga-floppy",
+        "key": "object:39:539"
+      }
+    },
+    {
+      "id": "ev-scummvm-v4-object-verbs",
+      "type": "source_code_reference",
+      "source": {
+        "repository": "scummvm/scummvm",
+        "commit": "30b11db12b7e68ee801e0a7f9ae54cd4196aae3",
+        "files": [
+          {
+            "path": "engines/scumm/script.cpp",
+            "lines": "129-155"
+          },
+          {
+            "path": "engines/scumm/script.cpp",
+            "lines": "169-260"
+          },
+          {
+            "path": "engines/scumm/resource.cpp",
+            "lines": "1548-1576"
+          },
+          {
+            "path": "engines/scumm/resource.cpp",
+            "lines": "1672-1688"
+          },
+          {
+            "path": "engines/scumm/scumm_v4.h",
+            "lines": "20-27"
+          }
+        ]
+      },
+      "method": "Pinned ScummVM v4 source inspection",
+      "observation": "For GF_SMALL_HEADER, ScummVM maps the OBCD tag to the two-byte OC tag. getVerbEntrypoint starts at object-code offset 19, reads three-byte verb/offset records, recognizes 0xFF as the fallback, and runObjectScript schedules the resolved code offset. This identifies the OC table as object-verb entrypoints; it does not establish the decoded instructions or whether a particular entry runs in Room 39.",
+      "scope": {
+        "game": "monkey",
+        "edition": "dos-vga-floppy",
+        "key": "object:39:539"
+      }
+    },
+    {
+      "id": "ev-room39-script-byte-candidates",
+      "type": "derived_inference",
+      "source": {
+        "archive_sha256": "8eccc094ed123c0015185bde6e2ba8b3e2d5f76ce711f1b18313c0fb0ab319b7",
+        "member": "DISK03.LEC",
+        "member_sha256": "200cdd63c19fbbc967c0fffa3d5838127ae38f12fe479adc778c7ae6703b583f",
+        "pattern_hex": "1b02",
+        "candidates": [
+          {
+            "script_id": 200,
+            "chunk_offset": 452480,
+            "chunk_length": 1566,
+            "body_offset": 302,
+            "source_offset": 452789
+          },
+          {
+            "script_id": 200,
+            "chunk_offset": 452480,
+            "chunk_length": 1566,
+            "body_offset": 1264,
+            "source_offset": 453751
+          },
+          {
+            "script_id": 201,
+            "chunk_offset": 454046,
+            "chunk_length": 1504,
+            "body_offset": 347,
+            "source_offset": 454400
+          }
+        ]
+      },
+      "method": "Unaligned byte-pattern scan of Room 39 local-script bodies for little-endian object ID 539; no opcode decoder or instruction-boundary verification",
+      "observation": "Three raw 1B 02 byte-pattern candidates occur in local scripts 200 and 201. These are investigation leads only: they may occur in operands, text or unreachable data and do not establish object references, script control or runtime execution.",
+      "scope": {
+        "game": "monkey",
+        "edition": "dos-vga-floppy",
+        "key": "room:39"
+      }
+    }
+  ]
+}

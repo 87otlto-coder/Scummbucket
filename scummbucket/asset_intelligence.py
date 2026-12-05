@@ -63,6 +63,15 @@ FACET_VALUES = {
         "unknown",
     }),
     "playback_mode": frozenset({"static", "one_shot", "looping", "conditional", "unknown"}),
+    "room_role": frozenset({
+        "physical_room", "logical_location", "room_configuration", "room_transition",
+    }),
+    "sound_role": frozenset({
+        "music", "sound_effect", "ambience", "speech", "interface_feedback", "unknown",
+    }),
+    "font_role": frozenset({
+        "dialogue", "user_interface", "credits", "subtitles", "labels", "save_load", "inventory", "unknown",
+    }),
 }
 FREE_VALUE_FACETS = frozenset({"character_group"})
 RELATIONSHIPS = frozenset({

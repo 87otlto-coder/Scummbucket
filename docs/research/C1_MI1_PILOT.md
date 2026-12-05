@@ -176,6 +176,11 @@ The global `0O` table has 1,000 entries; two entries (global IDs 601 and 711) ha
 
 A pinned ScummVM source review narrows the interpretation: `resource_v4.cpp` maps the high nibble of the global-object flags byte into `_objectStateTable`, and `object.cpp`'s `getState` returns that value. In `getObjectXYPos`, state-indexed IMHD hotspot lookup is used only for game versions 6 and later; the v4 branch uses `walk_x` and `walk_y`. Thus the v4 state nibble is an object-state value, not an image-state count. This source review does not establish how MI1 scripts use the state value or whether a logical object has alternate visual resources.
 
+Pinned references:
+- [`resource_v4.cpp`, lines 241–268](https://github.com/scummvm/scummvm/blob/30b11db12b7e68ee801e0a7f9ae54cd4196aae3f/engines/scumm/resource_v4.cpp#L241-L268)
+- [`object.cpp`, lines 316–333](https://github.com/scummvm/scummvm/blob/30b11db12b7e68ee801e0a7f9ae54cd4196aae3f/engines/scumm/object.cpp#L316-L333)
+- [`object.cpp`, lines 454–520](https://github.com/scummvm/scummvm/blob/30b11db12b7e68ee801e0a7f9ae54cd4196aae3f/engines/scumm/object.cpp#L454-L520)
+
 **Do not infer multi-state images from the global state nibble alone.** C1 follow-up must compare v4 object-code references and runtime object-state changes before assigning `alternative_to`, `room_variant_component` or animation claims. If MI1 v4 represents alternate object appearances through another mechanism, document that mechanism with source/runtime evidence.
 
 ## 7. C1 model validation

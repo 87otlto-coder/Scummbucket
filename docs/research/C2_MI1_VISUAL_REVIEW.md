@@ -93,3 +93,22 @@ Cumulative progress: 42 of 120 costumes have all their sampled detailed pages re
 The remaining candidate register includes descriptive visual observations and exact indexed selection locators for each of the 58 new costumes. Unknown category remains null; no whole-costume verified identity is inferred. Costume 51 is ambiguous and should not be forced into a character class. Costumes 40 and 80 merit consideration as additional Guybrush-like candidates, not automatic group members. Costume 89 includes several comic-style sound-effect lettering graphics beyond WUMP. Static shape alternatives in ropes, clouds and panels are not evidence of actual playback; fireworks-like bursts, fire, birds, flags and fish are promising C3 candidates.
 
 Next consolidate the three candidate registers, preserve scope and provenance, flag inconsistent/compound proposals, and obtain review of labels. Native private-fixture comparison, original color context, timing and initialization remain outstanding. No game media or production overlay changed.
+
+## Consolidated C2 review dataset (2026-12-06)
+
+[MI1_C2_CONSOLIDATED_REVIEW.json](MI1_C2_CONSOLIDATED_REVIEW.json) is the unified metadata-only research dataset, created in commit d04b8bba868b8a25bf61f8f88ce59390ca543f6a. It is deliberately separate from both the production v1 overlay and the experimental C1 v2 evidence graph. Each of the 120 opened costumes has one record, per-source observation provenance, a specific selection/page/tile example, sampled review counts, provisional browse hints, and explicit owner-review status. The six existing MI1 costume annotations are preserved verbatim in separate fields; no status is promoted.
+
+The private review ZIP and source audit were reopened. SHA-256 fingerprints match, ZIP CRC passes, the 4,667 unique selection slot/status triples agree between the two indexes, and the 1,887 drawable page/tile pairs are unique and present. All 120 source candidate example locators (including supplied sample ticks and storage-room values) were compared to the private index with zero mismatches. Per-costume counts and locator tuples were cross-checked with canonical FNV32 values (3812553114 and 3560059587; not cryptographic hashes). The consolidated JSON was fetched back from GitHub and checked for unique IDs, count totals, preserved legacy annotations, group-index consistency, nonpromotion of visual claims and scope restrictions; all 13 checks passed. These are metadata integrity checks, not a new decoder or runtime validation.
+
+| Provisional browse hint | Count |
+|---|---:|
+| Character / character-related | 62 |
+| Creature | 11 |
+| Environmental effect | 12 |
+| Animated prop | 4 |
+| Special-purpose sprite | 1 |
+| Unclassified | 30 |
+
+These are research browse hints, not verified whole-costume classifications. Twenty-three resources are flagged for compound/component review. Eight named group buckets are proposed: Guybrush, Meathook, Carla, Elaine, LeChuck, the Scumm Bar cook, Voodoo Lady and Stan. The sole existing verified group member is Costume 1; 26 candidate members and 14 related-asset candidates are suggested. Costumes 40 and 80 remain possible additional Guybrush variants, not assigned group members. Costume 99 is a related compound asset rather than a standalone LeChuck member; Costume 51 remains unclassified. The choice to distinguish member candidates from related assets is a conservative review decision, not an observed runtime relationship. All 119 non-anchor costumes still await owner review of the new research labels.
+
+The 27 flagged ambient/effect/prop review priorities are a C3 queue, not a count of verified ambient animations. Begin with fire, birds, fish, flag and cannon; compare encoded cursor sequences and distinct rendered poses, preserve initialization gaps, and keep authored playback timing separate from original timing. Six unresolved directory entries, 317 non-drawable cold starts, contextual palettes, initialized variants and the native private-fixture comparison remain unresolved. C2 sampled review and consolidation are complete; formal C1/C2 acceptance and production integration are not claimed.

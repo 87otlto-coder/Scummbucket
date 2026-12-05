@@ -22,7 +22,10 @@ def palette_scene(library, asset, catalogue_path, source, cache):
     cache.mkdir(parents=True, exist_ok=True)
     target = cache / f"palette-v1-{digest}-{room_id}.zip"
     if target.is_file():
-        return library.open_scene_package(*identity, target)[1], target
+        room, scene = library.open_scene_package(*identity, target)
+        if room != asset or len(set(scene.palette_frames)) < 2:
+            raise ValueError("Cached palette preview does not match the selected room")
+        return scene, target
     timing = {"tick_ms": 90, "counter_delta": 1} if asset.game == "monkey" else {"tick_ms": 25, "counter_delta": 6}
     with TemporaryDirectory(prefix="palette-", dir=cache) as folder:
         folder = Path(folder)

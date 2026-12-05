@@ -651,7 +651,11 @@ class Workbench:
                 self.options.append((f"Local animation · {Path(link['path']).stem}", role, ".zip"))
         if room and self.records[asset_id]["metadata"].get("palette_cycles"):
             self.options.append(("Palette cycle · archive-only preview", "archive_palette_preview", ".zip"))
-        animated = self.animated_room_index() if room else None
+        animated = None
+        if room:
+            can_compile = (self.records[asset_id]["metadata"].get("palette_cycles") and
+                           self.palette_archive(asset_id, self.library, prompt=False))
+            animated = self.animated_room_index(allow_archive=bool(can_compile))
         self.room_mode.configure(state="readonly" if room else "disabled")
         self.room_mode.set("Animated" if animated is not None else "Static" if room else "")
         self.link_button.configure(state="normal" if room else "disabled")
@@ -841,20 +845,22 @@ class Workbench:
         self.rendered_ms = None
         self.seek(self.position)
 
-    def palette_archive(self, asset, library):
+    def palette_archive(self, asset, library, *, prompt=True):
         label = self.game.get()
         digest = library.catalogue_digest(asset.game, asset.edition)
         paths = self.preferences.data.get("palette_archives", {})
-        if digest in paths and Path(paths[digest]).is_dir():
+        if digest in paths and Path(paths[digest]).exists():
             return paths[digest]
         receipt = self.import_info.get(label)
-        if receipt:
+        if receipt and Path(receipt["source"]).exists():
             return receipt["source"]
         rows = library.archive_sources(asset.game, asset.edition)
         files = [Path(row["label"]) for row in rows]
         if files and all(path.is_absolute() and path.is_file() and path.parent == files[0].parent for path in files):
             return str(files[0].parent)
-        return filedialog.askdirectory(parent=self.root, title="Locate the matching original DOS game folder")
+        if prompt:
+            return filedialog.askdirectory(parent=self.root, title="Locate the matching original DOS game folder")
+        return None
 
     def change_play_mode(self, event=None):
         self.stop()

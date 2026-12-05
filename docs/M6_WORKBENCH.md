@@ -197,3 +197,85 @@ self-contained compiled scene ZIP. A compiled ZIP plays through the shared
 renderer. Opening it in Workbench verifies its declared source libraries
 and exposes the package as a playback base for additional authored layers.
 GIF encoding quantizes colours.
+
+## Animation fidelity and layer controls
+
+Create commits numeric fields on Enter or focus loss. Visibility, locking and
+room-mask occlusion update when toggled. Scale is a percentage of the layer's
+native size. Depth sets the primary draw order. Use the layer ordering controls
+to resolve ties between authored layers. A room depth mask can cover part of the
+layer behind scenery. Camera framing and canvas zoom have separate controls.
+
+| Shortcut | Selected layer action |
+| --- | --- |
+| Plus / Minus | Adjust native scale by five percentage points |
+| H / L | Toggle visibility / canvas locking |
+| Ctrl+] / Ctrl+[ | Move forward / backward in layer order |
+| Alt+Up / Alt+Down | Adjust depth by one |
+| Alt+Left / Alt+Right | Adjust initial animation phase by 100 ms |
+| R | Cycle supported facing angles at the playhead |
+| F2 | Rename |
+| M | Toggle room-mask occlusion when the room supplies a mask |
+| Ctrl+D / Ctrl+Shift+D | Deselect / duplicate |
+
+The Walking and Idle buttons use the current direction and appear enabled when
+a matching label exists. Labels from the actor defaults are suggestions tied to
+specific costume hashes. A user classification takes precedence. A script
+observation can verify a selection in one direction while its preview cadence
+remains authored.
+
+Create carries sampled limb state into the next action. A change of facing can
+reselect each limb's recorded action for the new direction. Holding the same
+action through multiple path points preserves the animation clock. An authored
+phase is applied at the start of the layer. A standalone initialized Explore
+selection replays from its seed when repeating the whole action. Largo's
+initialized 180-degree selections 4 and 5 use the accepted Woodtick schedule
+and the retained-limb behavior established by the native trace. The original
+cold-start selections remain available.
+
+When a packaged environmental scene exists, Explore prefers it. For rooms
+with indexed palette cycles, choose **Palette cycle · archive-only preview**
+or use **Animated** when no package is available. If the archive location is
+known, Explore opens the palette preview automatically. The Workbench verifies the
+original DOS files against the catalogue and keeps the resulting package in
+the local settings directory. **Use in Create** carries over that palette
+timeline, room dimensions, panorama and any supplied depth mask. Archive-only
+palette previews use authored cadence and cover the palette mechanism.
+Linked packages remain the way to supply observed or authored object states,
+environmental actors and layered effects.
+
+### Windows animation audit
+
+| Library | Costume records | Packaged standalone roles | Render-audited selections | Poses | Repeats | One-shots |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| MI1 consolidated M5 | 120 | 1,887 | 60 | 33 | 21 | 6 |
+| MI2 portable M4 | 162 | 3,205 | 64 | 30 | 24 | 10 |
+
+The audit compares cursor state and RGBA output, counts visible poses and
+transparent samples, and records the intro, structural repeat period,
+terminal hold, omitted limbs and applied initialization. The 384-tick cap
+uses deterministic early and distributed samples for longer sequences, with
+a visible bounded-audit label. A structural period may be longer than a
+visible movement cycle. Large periods retain the packaged playback window.
+
+For each game's sampled costume 1 at 90 degrees, selection 2 rendered
+six walking frames, selection 3 rendered one standing pose, and selection 4
+rendered six frames in the suggested talking action. The sampled package
+cadence was 100 ms. Largo 4 rendered eight poses both ways, with limb 1
+missing under cold start and retained by the seeded selection. Largo 5
+remained one pose with the same restoration. Prior M4 native observations
+registered 322 cold-start cursor mismatches versus zero on 320 persistent
+samples with turn events. In the prior 90-degree draw probe, cold selection
+differed by 368 pixels and persistent replay matched all 46,080 indexed
+pixels. See [M4 native trace findings](M4_ASSET_COVERAGE.md#largos-woodtick-costume).
+
+Private Windows checks exercised Woodtick, Scumm Bar, MI1 room 48 and MI2
+room 23. They covered mixed-game colour isolation, layer edits, undo/redo,
+project reopen, compiled ZIP reimport, PNG/GIF output and the populated
+Woodtick loop. The private audit, screenshots and smoke scripts live under
+FIXTURE/REPORTS/M6. No game media or private fixture files are needed by CI.
+
+Coverage is sample-based. Broader initialization for MI1, Stan and other
+costumes still needs per-selection evidence. Native time comparisons here
+reuse earlier captures. Archive-derived scenery and alternate object states
+beyond existing compiled packages still need the context that triggers them.

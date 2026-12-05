@@ -80,8 +80,9 @@ def animation_labels(record, annotation=None):
 
 def media_options(record, annotation=None):
     from .workbench_costume_state import recovery_options
+    recovered = recovery_options(record)
     options = [(f"Animation {animation} · Facing {facing}° · evidence-based initialization", role, ".zip")
-               for role, (_, animation, facing) in recovery_options(record).items()]
+               for role, (_, animation, facing) in recovered.items()]
     labels = animation_labels(record, annotation)
     for ref in record.get("media", []):
         role = ref["role"]
@@ -90,6 +91,8 @@ def media_options(record, annotation=None):
         if match and suffix == ".zip":
             animation, facing = match.groups()
             label = f"Animation {animation} · Facing {facing}°"
+            if f"{role}_initialized" in recovered:
+                label += " · cold start (inherited limb absent)"
             classified = labels.get(animation)
             if classified and classified.get("facing", facing) == facing:
                 label += f" · {classified['name'] or classified['type']} ({classified.get('status', 'user-confirmed')})"

@@ -32,6 +32,16 @@
             "ev-object539-visual"
           ],
           "notes": "The embedded response string suggests an interaction handler, but the object code has not been disassembled and runtime use has not been observed."
+        },
+        {
+          "facet": "behavior",
+          "value": "conditional_visibility",
+          "status": "inferred",
+          "evidence_ids": [
+            "ev-object539-initial-state",
+            "ev-scummvm-v4-object-state"
+          ],
+          "notes": "The archive initial state is 0, and ScummVM's standard v4 room-object draw pass filters objects by a nonzero low-nibble state. A room script may change state before drawing or explicitly draw the object; that has not been inspected."
         }
       ]
     },
@@ -318,6 +328,22 @@
       "tags": [
         "hardware-rendition",
         "mt-32"
+      ],
+      "claims": []
+    },
+    {
+      "game": "monkey",
+      "edition": "dos-vga-floppy",
+      "key": "object:39:539/state:initial",
+      "parent": {
+        "game": "monkey",
+        "edition": "dos-vga-floppy",
+        "key": "object:39:539"
+      },
+      "display_name": "Object 539 initial global state",
+      "tags": [
+        "global-object-state",
+        "initial-state"
       ],
       "claims": []
     }
@@ -842,16 +868,54 @@
           },
           {
             "path": "engines/scumm/object.cpp",
-            "lines": "454-520"
+            "lines": "708-730"
+          },
+          {
+            "path": "engines/scumm/object.cpp",
+            "lines": "1249-1265"
+          },
+          {
+            "path": "engines/scumm/object.cpp",
+            "lines": "1490-1510"
+          },
+          {
+            "path": "engines/scumm/script_v4.cpp",
+            "lines": "85-113"
+          },
+          {
+            "path": "engines/scumm/scumm_v4.h",
+            "lines": "20-27"
           }
         ]
       },
       "method": "Review of the pinned ScummVM v4 global-object table parser and object-state access paths",
-      "observation": "ScummVM v4 readGlobalObjects maps the high nibble of each global-object flags byte into _objectStateTable; getState returns that table value. In getObjectXYPos, state-indexed IMHD hotspot lookup is used only for game versions 6 and later; the v4 branch uses walk_x and walk_y. Therefore the v4 0O state nibble is an object-state value, not evidence of an image-state count. This source review does not establish how MI1 scripts use that state value or whether a logical object has alternate visual resources.",
+      "observation": "ScummEngine_v4 always sets GF_SMALL_HEADER. resource_v4.cpp maps the high nibble of each global-object flags byte into _objectStateTable; getState returns that value. updateObjectStates copies getState into each room object's state, and drawRoomObjects draws only when the object's low-nibble state mask is nonzero. getObjectImage's GF_SMALL_HEADER path advances past the 8-byte OI header and returns the single bitmap payload without selecting IMxx by state. The v4 script code uses getState for ifState/ifNotState and pickupObject sets state 1. Thus the state nibble is a logical object-state value, not an image-state count. This source review does not establish how MI1 scripts change object 539's state in Room 39.",
       "scope": {
         "game": "monkey",
         "edition": "dos-vga-floppy",
         "key": "room:39"
+      }
+    },
+    {
+      "id": "ev-object539-initial-state",
+      "type": "archive_structure",
+      "source": {
+        "archive_sha256": "8eccc094ed123c0015185bde6e2ba8b3e2d5f76ce711f1b18313c0fb0ab319b7",
+        "member": "000.LFL",
+        "member_sha256": "a31b3955c1c8be2ee36efffd97d7641441cd8717db58539ee88566c5b50e442c",
+        "tag": "0O",
+        "global_object_id": 539,
+        "offset": 6513,
+        "length": 4,
+        "entry_hex": "0000000f",
+        "entry_sha256": "9246be1e9ba9f5de5baf766a256eb725e9a7551fb93d7faa793c938e0f41de35"
+      },
+      "method": "MI1 v4 global object table parsing",
+      "observation": "Global object 539 has object_class=0, owner=15 and initial state nibble=0 in the 0O table. This is the archive's initial global state value, not a runtime trace.",
+      "scope": {
+        "game": "monkey",
+        "edition": "dos-vga-floppy",
+        "key": "object:39:539/state:initial"
       }
     }
   ]

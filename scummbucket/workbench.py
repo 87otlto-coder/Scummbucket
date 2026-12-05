@@ -13,6 +13,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 import wave
 import winsound
+from zipfile import BadZipFile
 
 from PIL import Image, ImageTk
 
@@ -72,26 +73,17 @@ class Workbench:
         root.report_callback_exception = self.report_callback_exception
         self.build()
         tooltips(self.root)
-        for row in preferences.data["libraries"].values():
-            path = Path(row["path"]).resolve()
-            try:
-                receipt = None
-                if row.get("origin") == "game-files":
-                    if not path.is_relative_to(self.import_cache.resolve()):
-                        raise ValueError("Imported catalogue is outside the local game-library cache")
-                    receipt = import_receipt(path)
-                self.mount(path, row["edition"], receipt=receipt, verify=receipt is None)
-            except (ValueError, OSError, TypeError, KeyError) as exc:
-                self.report_error(f"Restore local library {path}", exc)
         for path in catalogues:
             try:
                 self.mount(path)
             except (ValueError, OSError, TypeError, KeyError) as exc:
                 self.report_error(f"Open explicitly supplied catalogue {path}", exc)
-        active = preferences.data.get("active_library")
-        label = next((label for label, path in self.paths.items() if str(path) == active), None)
-        self.game.set(label or next(iter(self.editions), ""))
+        self.game.set(next(iter(self.editions), ""))
         self.change_library()
+        self.restore_future = None
+        if preferences.data["libraries"]:
+            self.restore_libraries(tuple(preferences.data["libraries"].values()),
+                                   preferences.data.get("active_library"))
         crash_path = preferences.path.with_suffix(".crash.log")
         try:
             if crash_path.exists() and crash_path.stat().st_size:
@@ -315,6 +307,46 @@ class Workbench:
         self.status = tk.StringVar()
         ttk.Label(root, textvariable=self.status, foreground=MUTED, padding=(18, 8)).pack(before=self.tabs, side="bottom", fill="x")
         self.refresh_after = None
+
+    def restore_libraries(self, rows, active):
+        cache = self.import_cache.resolve()
+
+        def prepare():
+            verified, errors = [], []
+            for row in rows:
+                try:
+                    path = Path(row["path"]).resolve()
+                    receipt = None
+                    if row.get("origin") == "game-files":
+                        if not path.is_relative_to(cache):
+                            raise ValueError("Imported catalogue is outside the local game-library cache")
+                        receipt = import_receipt(path)
+                    prepared = self.prepare_library(path, row["edition"], verify=receipt is None)
+                    verified.append((path, receipt, prepared))
+                except (ValueError, OSError, TypeError, KeyError, BadZipFile) as exc:
+                    errors.append((row.get("path", "settings entry") if isinstance(row, dict) else "settings entry", exc))
+            return verified, errors
+
+        def complete(result):
+            self.restore_future = None
+            verified, errors = result
+            prior = self.paths.get(self.game.get())
+            for path, receipt, prepared in verified:
+                if path not in self.paths.values():
+                    self.mount(path, receipt=receipt, prepared=prepared)
+            preferred = prior or (Path(active).resolve() if active else None)
+            label = next((label for label, path in self.paths.items() if path == preferred),
+                         next(iter(self.editions), ""))
+            if self.game.get() != label:
+                self.game.set(label)
+                self.change_library()
+            for path, error in errors:
+                self.report_error(f"Restore local library {path}", error)
+
+        self.status.set("Checking saved local libraries in the background…")
+        def failed(error):
+            self.restore_future = None
+        self.restore_future = self.submit("Restore saved libraries", prepare, complete, failed=failed)
 
     def prepare_library(self, path, edition=None, *, verify=False):
         document = json.loads(Path(path).read_bytes())
@@ -975,6 +1007,9 @@ class Workbench:
             menu.grab_release()
 
     def open_project(self, path=None, recovering=False):
+        if self.restore_future is not None:
+            self.status.set("Wait for saved libraries to finish checking before opening a project.")
+            return
         path = path or filedialog.askopenfilename(parent=self.root, title="Open an editable scene",
                                                    filetypes=[("ScummBucket project", "*.scummscene")])
         if not path:

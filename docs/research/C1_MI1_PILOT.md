@@ -163,10 +163,11 @@ The OI payload decodes to one 40×24 image with one ZP01 mask plane. The OC chun
 - Object 539's storage in the Room 39 bundle is verified.
 - Its OI image-state and OC code associations are verified by matching object IDs.
 - `interactive_scenery` remains **suggested**, based on the image and embedded response text.
+- The global `0O` table records object 539's initial state value as 0.
+- A separate `conditional_visibility` behavior claim is **inferred** from that state value and the pinned ScummVM v4 room-object draw filter.
 - No `component_of` relationship is asserted.
-- No claim is made that the object is visible, positioned, or active in the original Room 39 runtime composition.
 
-The object code has not been disassembled in this session. The strings are raw embedded text, not verified verb-handler boundaries. The object may prove interactive, decorative, conditional, or unused in a particular runtime state; that remains open.
+The object code has not been disassembled in this session. The strings are raw embedded text, not verified verb-handler boundaries. The engine's standard room-object draw pass filters out an object while its low-nibble state is zero, but a room script may change that state before drawing or explicitly draw the object. Whether Room 39 does so for object 539 remains unverified.
 
 ### v4 object-state representation remains unresolved
 
@@ -174,12 +175,24 @@ A bounded scan across all 83 room bundles found no duplicate OI object IDs withi
 
 The global `0O` table has 1,000 entries; two entries (global IDs 601 and 711) have a nonzero high-nibble state value. Global object 711 also has OI/OC chunks in Room 59. This is an archive fact, not proof that object 711 is an alternate image state of another object. Global object 601 has no matching room OI/OC chunk in the current scan.
 
-A pinned ScummVM source review narrows the interpretation: `resource_v4.cpp` maps the high nibble of the global-object flags byte into `_objectStateTable`, and `object.cpp`'s `getState` returns that value. In `getObjectXYPos`, state-indexed IMHD hotspot lookup is used only for game versions 6 and later; the v4 branch uses `walk_x` and `walk_y`. Thus the v4 state nibble is an object-state value, not an image-state count. This source review does not establish how MI1 scripts use the state value or whether a logical object has alternate visual resources.
+A pinned ScummVM source review narrows the interpretation:
+
+- `scumm_v4.h` states that `GF_SMALL_HEADER` is always set for version 4 games.
+- `resource_v4.cpp` maps the high nibble of the global-object flags byte into `_objectStateTable`; `object.cpp`'s `getState` returns that value.
+- `object.cpp`'s `getObjectImage` takes the `GF_SMALL_HEADER` path, skips the 8-byte OI header and returns the single bitmap payload. It does not select an `IMxx` image based on the object state.
+- `object.cpp`'s `updateObjectStates` copies the global state to the room-local object, and `drawRoomObjects` draws only when the low-nibble state mask is nonzero.
+- `script_v4.cpp` implements `ifState` / `ifNotState`; the v4 pickup handler sets an object's state to 1.
+
+Therefore, the global state nibble is a logical object-state value, not an image-state count. MI1 v4's OI resource path is a single bitmap per object resource. A state change can affect whether a room object is drawn, but this source review does not establish which MI1 scripts change object 539's state or whether another resource is substituted.
 
 Pinned references:
+- [`scumm_v4.h`, GF_SMALL_HEADER statement](https://github.com/scummvm/scummvm/blob/30b11db12b7e68ee801e0a7f9ae54cd4196aae3f/engines/scumm/scumm_v4.h)
 - [`resource_v4.cpp`, lines 241–268](https://github.com/scummvm/scummvm/blob/30b11db12b7e68ee801e0a7f9ae54cd4196aae3f/engines/scumm/resource_v4.cpp#L241-L268)
 - [`object.cpp`, lines 316–333](https://github.com/scummvm/scummvm/blob/30b11db12b7e68ee801e0a7f9ae54cd4196aae3f/engines/scumm/object.cpp#L316-L333)
-- [`object.cpp`, lines 454–520](https://github.com/scummvm/scummvm/blob/30b11db12b7e68ee801e0a7f9ae54cd4196aae3f/engines/scumm/object.cpp#L454-L520)
+- [`object.cpp`, lines 708–730](https://github.com/scummvm/scummvm/blob/30b11db12b7e68ee801e0a7f9ae54cd4196aae3f/engines/scumm/object.cpp#L708-L730)
+- [`object.cpp`, lines 1249–1265](https://github.com/scummvm/scummvm/blob/30b11db12b7e68ee801e0a7f9ae54cd4196aae3f/engines/scumm/object.cpp#L1249-L1265)
+- [`object.cpp`, lines 1490–1510](https://github.com/scummvm/scummvm/blob/30b11db12b7e68ee801e0a7f9ae54cd4196aae3f/engines/scumm/object.cpp#L1490-L1510)
+- [`script_v4.cpp`, lines 85–113](https://github.com/scummvm/scummvm/blob/30b11db12b7e68ee801e0a7f9ae54cd4196aae3f/engines/scumm/script_v4.cpp#L85-L113)
 
 **Do not infer multi-state images from the global state nibble alone.** C1 follow-up must compare v4 object-code references and runtime object-state changes before assigning `alternative_to`, `room_variant_component` or animation claims. If MI1 v4 represents alternate object appearances through another mechanism, document that mechanism with source/runtime evidence.
 

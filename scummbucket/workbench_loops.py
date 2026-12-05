@@ -1,5 +1,6 @@
 """Boundary inspection and half-open loop sampling for compiled scenes."""
 
+from bisect import bisect_right
 from dataclasses import dataclass, replace
 from fractions import Fraction
 import json
@@ -80,10 +81,20 @@ def animation_state(state, time):
     return sequence.ends[-1]
 
 
-def palette_period(scene):
-    """Return a period only when all successive recorded transitions repeat."""
+def palette_period(scene, start=0):
+    """Check the complete recorded timeline, then a tail after a palette introduction."""
     times, palettes = scene.palette_times, scene.palette_frames
     horizon = scene.palette_horizon_ms or scene.duration_ms
+    period = recorded_palette_period(times, palettes, horizon)
+    anchor = bisect_right(times, start) - 1
+    if period is not None or anchor <= 0:
+        return period
+    origin = times[anchor]
+    return recorded_palette_period(tuple(time - origin for time in times[anchor:]),
+                                   palettes[anchor:], horizon - origin)
+
+
+def recorded_palette_period(times, palettes, horizon):
     for i, (period, palette) in enumerate(zip(times[1:], palettes[1:]), 1):
         if period * 2 > horizon:
             break
@@ -182,7 +193,7 @@ def inspect_loop(scene, region, fps=30):
             palette = Finding("Palette", "Authored" if not region.length % length else "Unverified",
                               f"Repeated source excerpt runs every {length} ms")
         else:
-            period = palette_period(scene)
+            period = palette_period(scene, start)
             valid = end <= (scene.palette_horizon_ms or scene.duration_ms) and period and not region.length % period
             palette = Finding("Palette", "Compatible" if valid else "Unverified",
                               f"Recorded palette period is {period} ms" if valid
@@ -224,7 +235,7 @@ def suggest_lengths(scene, region, fps=30, count=4):
             elif region.start - begin + offset < sequence.ends[-1]:
                 return (), "An active clip has no repeat period. Start later or use a repeating clip."
     if scene.palette_frames and len(scene.palette_frames) > 1:
-        period = (scene.palette_excerpt[1] - scene.palette_excerpt[0]) if scene.palette_excerpt else palette_period(scene)
+        period = (scene.palette_excerpt[1] - scene.palette_excerpt[0]) if scene.palette_excerpt else palette_period(scene, region.start)
         if not period:
             return (), "The packaged palette has no established repeat period."
         periods.append(period)

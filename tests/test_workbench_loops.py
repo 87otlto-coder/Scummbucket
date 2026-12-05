@@ -58,6 +58,13 @@ class LoopTests(unittest.TestCase):
         moving = self.scene(camera_track=PositionTrack((0, 80), ((0, 0), (1, 0))))
         self.assertFalse(inspect_loop(moving, LoopRegion(0, 80)).allowed(MODES[0]))
 
+    def test_recorded_palette_intro_can_be_excluded_from_strict_loop(self):
+        palettes = tuple(bytes([n]) * 768 for n in (9, 1, 2, 1, 2, 1, 2))
+        scene = self.scene(palette_times=(0, 10, 30, 50, 70, 90, 110),
+                           palette_frames=palettes, palette_horizon_ms=120)
+        self.assertTrue(inspect_loop(scene, LoopRegion(10, 50)).allowed(MODES[0]))
+        self.assertFalse(inspect_loop(scene, LoopRegion(0, 40)).allowed(MODES[0]))
+
     def test_intro_and_repetition_are_half_open_and_deterministic(self):
         scene = self.scene()
         region = LoopRegion(40, 120)

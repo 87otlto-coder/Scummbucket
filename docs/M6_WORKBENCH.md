@@ -315,3 +315,53 @@ The DOS VGA catalogue audit covered all 110 room records. Rooms 20, 32, 36,
 previous compiler. All ten now compile with alpha and match their static
 catalogue images byte for byte at frame zero. Of those ten, room 36 alone
 has archive palette cycle records.
+
+### Verified MI1 maze configurations
+
+For the DOS VGA floppy catalogue, select Room 39 or Room 58 and choose an
+**Assembled** preview. The preview selector lists the available layouts.
+**Static** displays the archive bitmap. The original game files are required
+to build the local variant package. **Room layers** lets you inspect groups
+or individual objects. **Use in Create** preserves the selected layout,
+palette timeline and combined Z-plane. **Scene components** makes individual
+object visibility editable and undoable in Create. Save, reopen and compiled
+ZIP export preserve those edits. A visibility edit keeps the depth mask of
+the verified layout.
+
+Room 39 is a 640 × 144 panorama with 55 object image records, 52 image
+payloads, 14 local scripts and walkboxes. Entry selects a group in
+variable 263. Scripts 200 and 201 select the left and right layouts,
+manage conflicting placements and enable walkboxes. Script 204 positions
+the player using available entrances. The Workbench provides the observed
+layout pair 9 and 18 with 20 active object image placements. The two halves
+match the 320 × 144 ScummVM captures in indexed pixels, initial RGBA and
+depth mask. The raw background uses none of the cycling colours 192–207.
+The assembled scene puts those colours on scenery objects and produces 17
+distinct visible frames over the authored preview, including the initial
+palette. The Loop Inspector verifies the 90–1530 ms repeating excerpt for
+the assembled scene. Frame zero is a separate initial palette.
+Path rerolls, puzzle progression and runtime actor behavior remain in the
+original game.
+
+Room 58 is a 320 × 144 physical room with 34 object image records, 33 image
+payloads, six local scripts and walkboxes. Its base bitmap is a flat fill.
+Global script 1 maps logical rooms 201–220 to physical room 58. The room entry
+script chooses component placements and enabled walkboxes by logical room,
+with additional branches for game state. Locations 201, 202 and 220 match
+the ScummVM entry pixels and masks. The stored palette range has a zero
+delay. The verified entry scenery is static. Local scripts 201 and 202
+also drive delayed, randomized costume 114 effects. Those effects and
+navigation behavior have yet to be reconstructed in the Workbench.
+
+The room coverage inventory includes 81 MI1 and 110 MI2 portable room
+records. Three MI1 and 21 MI2 rooms contain indexed palette-cycle records.
+One MI1 and two MI2 rooms already have catalogue-linked compiled scene ZIPs.
+Twenty MI1 and thirteen MI2 rooms contain at least ten packaged object
+images. That inventory is a research lead. A high object count does not
+establish composition or animation. The two maze rooms have additional
+engine-observed variants built locally from the archives.
+
+Room 36 marks the pump separately under **Scripted interaction**. Its
+palette preview remains available as an environmental effect. A failed
+preview makes **Retry preview** available next to the media selector.
+An obsolete load releases its result when a newer selection takes over.

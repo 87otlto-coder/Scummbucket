@@ -170,6 +170,17 @@ The OC small-header object record has a 19-byte header followed by a verb-entry 
 
 A zero terminator follows at relative offset 31. The pinned ScummVM source maps the four-byte OBCD tag to the archive's two-byte OC tag, reads the v4 verb table at object-code offset 19, and resolves the selected entrypoint before running an object script. This confirms the table's structural purpose; it does not decode the handler instructions or prove that any handler ran in the observed Room 39 scene.
 
+I also decoded the first opcode byte at each resolved entrypoint using ScummVM's opcode table inherited by v4:
+
+| Verb entry | Entry point | First opcode | Engine handler |
+|---|---:|---|---|
+| 9 | 58 | `0x0A` | `o5_startScript` |
+| 10 | 65 | `0x00` | `o5_stopObjectCode` |
+| 90 | 52 | `0x1A` | `o5_move` |
+| `0xFF` fallback | 66 | `0xD8` | `o5_printEgo` |
+
+The fallback `printEgo` opcode is followed by the embedded response text beginning at source offset 451,097. This is a one-opcode static decode only. No operands, subsequent instructions, branch structure or runtime execution are claimed.
+
 A raw scan for little-endian object ID `1B 02` found three unaligned candidates in Room 39 local scripts: script 200 at body offsets 302 and 1,264, and script 201 at body offset 347. These are investigation leads only. No instruction boundary, operand meaning, branch reachability or runtime execution is asserted.
 
 **Classification decision:**
@@ -202,6 +213,9 @@ A pinned ScummVM source review narrows the interpretation:
 Therefore, the global state nibble is a logical object-state value, not an image-state count. MI1 v4's OI resource path is a single bitmap per object resource. A state change can affect whether a room object is drawn, but this source review does not establish which MI1 scripts change object 539's state or whether another resource is substituted.
 
 Pinned references:
+- [`scumm_v4.h`, line 32](https://github.com/scummvm/scummvm/blob/30b11db12b7e68ee801e0a7f9ae54cd4196aae3/engines/scumm/scumm_v4.h#L32) — v4 inherits the v5 engine opcode implementation
+- [`script_v5.cpp`, lines 40–74 and 311–313](https://github.com/scummvm/scummvm/blob/30b11db12b7e68ee801e0a7f9ae54cd4196aae3/engines/scumm/script_v5.cpp#L40-L74) — opcode mappings for 0x00, 0x0A, 0x1A and 0xD8
+- [`script_v5.cpp`, lines 2078–2083](https://github.com/scummvm/scummvm/blob/30b11db12b7e68ee801e0a7f9ae54cd4196aae3/engines/scumm/script_v5.cpp#L2078-L2083) — `o5_printEgo` calls the string decoder
 - [`script.cpp`, lines 129–155 and 169–260](https://github.com/scummvm/scummvm/blob/30b11db12b7e68ee801e0a7f9ae54cd4196aae3/engines/scumm/script.cpp#L129-L260) — object-script dispatch and v4 small-header verb entrypoint lookup
 - [`resource.cpp`, lines 1548–1576 and 1672–1688](https://github.com/scummvm/scummvm/blob/30b11db12b7e68ee801e0a7f9ae54cd4196aae3/engines/scumm/resource.cpp#L1548-L1688) — small-header resource iteration and OBCD-to-OC tag mapping
 - [`scumm_v4.h`, GF_SMALL_HEADER statement](https://github.com/scummvm/scummvm/blob/30b11db12b7e68ee801e0a7f9ae54cd4196aae3f/engines/scumm/scumm_v4.h)
@@ -216,7 +230,7 @@ Pinned references:
 
 ## 7. C1 model validation
 
-The metadata-only v2 evidence register contains 18 scoped assets, 27 evidence records and three verified relationships:
+The metadata-only v2 evidence register contains 18 scoped assets, 28 evidence records and three verified relationships:
 
 - object 539 `stored_in` Room 39;
 - object 539 bitmap `image_of` object 539;
@@ -240,7 +254,7 @@ These references explain the source algorithms; they are not claims that the ful
 
 ## 9. Remaining work before full MI1 classification
 
-1. Run `descumm -4` against Room 39 object 539's four verb entrypoints and local scripts 200/201. Verify handler instruction boundaries and the three raw object-ID candidates; do not treat the unaligned byte hits as script references.
+1. Run `descumm -4` against Room 39 object 539's four verb entrypoints and local scripts 200/201. The first opcode at each object entrypoint is mapped, but operands and handler bodies remain undecoded. Verify full instruction boundaries and the three raw object-ID candidates; do not treat the unaligned byte hits as script references.
 2. Obtain a ScummVM runtime trace or native capture for Room 39 to establish whether object 539 is actually drawn, whether a verb handler runs, and under which state/position.
 3. Trace Costume 57 references in global/local/object scripts and capture its in-game use before upgrading the cannon identity or adding `script_controlled`.
 4. Investigate Costume 89's exact text and selection purpose. Keep it separate from Font 4 unless evidence shows a real relationship.

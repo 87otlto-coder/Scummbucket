@@ -67,6 +67,16 @@ The bundled semantic overlay currently has 17 records: 5 marked verified and 12 
 
 That distinction is essential. Do not weaken it.
 
+### MI1 semantic seed coverage
+
+A direct count of the bundled `curated_semantics.json` shows only six MI1 costume annotations against the 120-costume MI1 inventory: costumes 1, 2, 57, 75, 89 and 101. Costume 1 is verified; the other five are suggested. The other 114 MI1 costumes have no bundled semantic entry yet. The overlay also contains nine MI2 costume entries and two MI1 sound entries.
+
+The two MI1 sound entries identify sounds 110 and 160 as the opening-credits theme, with verified boot-script evidence, but their semantic classification remains `unclassified`. This demonstrates that the v1 classification vocabulary is too costume-centric to describe the full catalogue. An asset can have a verified descriptive identity while lacking a suitable kind-specific role.
+
+The current Costume 57 annotation is especially important: its evidence refers to animation 3 facing 180 only. It is a suggested cannon identity, not proof that every selection in costume 57 depicts a cannon or that the original game uses it as a cannon in a particular room. The v2 model must be able to scope this claim to the reviewed selection.
+
+Costume 89 is described as a suggested text expression based on visual review. Do not equate a text-like costume sprite with a decoded font resource. The eventual Font Studio must distinguish bitmap fonts and glyph mappings from decorative or special-purpose sprites.
+
 ### MI1 inventory baseline
 
 The M5 identification report records 83 room records, 170 global scripts, 376 local scripts, 83 entry scripts, 83 exit scripts, 120 costumes, four font resources and 939 object-code plus 939 object-image records. The first sound scan found 90 SO resources; recognition of direct Roland RO chunks raised the located sound count to 109.
@@ -437,7 +447,7 @@ The current spike validates:
 
 The v1 migration helper preserves display names, descriptions, tags, character-group metadata and the original classification status. Existing evidence strings are copied verbatim into `legacy_text` evidence records. No status is upgraded, and legacy text is explicitly marked as not independently normalized. The migration does not invent relationships that v1 did not record.
 
-Synthetic tests cover the schema and migration. The first Windows CI attempt exposed a test-fixture issue: a deliberately dangling relationship endpoint was also referenced by an evidence scope, so the earlier evidence-scope check correctly failed first. The fixture was corrected to isolate the intended relationship check. The corrected checkpoint passed **329 tests with 10 skips**. A further test now exercises migration of the complete bundled v1 semantics file; its latest CI run is pending at the time of this document update.
+Synthetic tests cover the schema and migration. The first Windows CI attempt exposed a test-fixture issue: a deliberately dangling relationship endpoint was also referenced by an evidence scope, so the earlier evidence-scope check correctly failed first. The fixture was corrected to isolate the intended relationship check. The corrected checkpoint passed **329 tests with 10 skips**. A further test exercises migration of the complete bundled v1 semantics file; GitHub Actions run [#498](https://github.com/87otlto-coder/Scummbucket/actions/runs/47530293496) passed **330 tests with 10 skips**. A documentation-only follow-up has its own CI run in progress.
 
 This remains a schema experiment. Do not wire it into the Workbench or migrate production overlays until the pilot and owner review establish that the facets and relationship vocabulary are useful.
 
@@ -454,6 +464,23 @@ This remains a schema experiment. Do not wire it into the Workbench or migrate p
 The v2 proposal should be tested against a small mixed pilot before being finalized. If it makes simple browsing or editing cumbersome, simplify it before implementation.
 
 ---
+
+## 10.1 MI1 pilot observations
+
+The existing curated entries provide a small real-data pilot for the proposed facets. These are existing annotations, not new confirmations:
+
+| MI1 asset | Existing annotation | Status | C1 interpretation |
+|---|---|---|---|
+| `costume:1` | Guybrush / character | Verified | Strong identity evidence from boot script 1 at offset `0x07E3`, where actor 1 receives costume 1 and the name Guybrush; a native Room 39 actor comparison also matched 524 changed pixels |
+| `costume:57` | Possible cannon / animated prop | Suggested | Evidence is limited to animation 3 facing 180. Revisit at selection level; do not propagate the label to all costume selections |
+| `costume:2` | Muscular man / character | Suggested | Contact-sheet visual review only; original identity and use remain unverified |
+| `costume:75` | Pirate / character | Suggested | Contact-sheet visual review only; original identity and use remain unverified |
+| `costume:89` | Text expression / special-purpose sprite | Suggested | Keep distinct from actual font and glyph resources |
+| `costume:101` | Possible Guybrush variant / character | Suggested | Character-group membership is also suggested, not established |
+
+Sounds 110 and 160 have verified opening-credits identity evidence in the same overlay, but need a sound-specific role facet rather than a costume semantic class.
+
+This pilot demonstrates why identity, role, behavior, selection scope and evidence status must be independent. It does not classify the remaining MI1 inventory.
 
 ## 10. Classification workflow
 

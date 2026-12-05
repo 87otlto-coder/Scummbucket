@@ -297,7 +297,7 @@ class AssetIntelligenceTests(unittest.TestCase):
         pilot_source = json.loads(pilot_path.read_text(encoding="utf-8"))
         pilot = parse_intelligence_overlay(pilot_source)
         self.assertEqual(len(pilot["assets"]), 18)
-        self.assertEqual(len(pilot["evidence"]), 27)
+        self.assertEqual(len(pilot["evidence"]), 28)
         self.assertIn(
             "source_code_reference",
             {row["type"] for row in pilot["evidence"].values()},
@@ -344,6 +344,12 @@ class AssetIntelligenceTests(unittest.TestCase):
             next(c["status"] for c in object_claims
                  if c["facet"] == "behavior" and c["value"] == "interaction_triggered"),
             "inferred",
+        )
+        opcodes = pilot["evidence"]["ev-object539-entrypoint-opcodes"]["source"]["entrypoint_opcodes"]
+        self.assertEqual(
+            [(row["verb_id"], row["opcode_hex"], row["mnemonic"]) for row in opcodes],
+            [(9, "0x0A", "o5_startScript"), (10, "0x00", "o5_stopObjectCode"),
+             (90, "0x1A", "o5_move"), (255, "0xD8", "o5_printEgo")],
         )
         verb_table = pilot["evidence"]["ev-object539-verb-table"]["source"]
         self.assertEqual(

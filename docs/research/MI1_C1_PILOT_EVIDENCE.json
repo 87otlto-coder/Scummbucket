@@ -31,7 +31,8 @@
             "ev-object539-strings",
             "ev-object539-visual",
             "ev-object539-verb-table",
-            "ev-scummvm-v4-object-verbs"
+            "ev-scummvm-v4-object-verbs",
+            "ev-object539-entrypoint-opcodes"
           ],
           "notes": "The visual and embedded response text are suggestive. The parsed v4 OBCD verb table contains three explicit verb entrypoints plus a fallback, and the pinned engine source shows that the v4 small-header interpreter resolves and runs these object handlers. The handler bytecode has not been disassembled and runtime invocation is not observed, so the role remains inferred."
         },
@@ -51,7 +52,8 @@
           "status": "inferred",
           "evidence_ids": [
             "ev-object539-verb-table",
-            "ev-scummvm-v4-object-verbs"
+            "ev-scummvm-v4-object-verbs",
+            "ev-object539-entrypoint-opcodes"
           ],
           "notes": "A v4 object-verb table maps verbs 9, 10 and 90 plus a fallback to code offsets. Engine source resolves these offsets when running an object script. No particular handler body or runtime invocation has been verified."
         }
@@ -1047,6 +1049,63 @@
         "game": "monkey",
         "edition": "dos-vga-floppy",
         "key": "room:39"
+      }
+    },
+    {
+      "id": "ev-object539-entrypoint-opcodes",
+      "type": "static_disassembly",
+      "source": {
+        "archive_sha256": "8eccc094ed123c0015185bde6e2ba8b3e2d5f76ce711f1b18313c0fb0ab319b7",
+        "member": "DISK03.LEC",
+        "member_sha256": "200cdd63c19fbbc967c0fffa3d5838127ae38f12fe479adc778c7ae6703b583f",
+        "tag": "OC",
+        "resource_id": 539,
+        "room_id": 39,
+        "chunk_offset": 451029,
+        "chunk_length": 94,
+        "entrypoint_opcodes": [
+          {
+            "verb_id": 9,
+            "entrypoint_offset": 58,
+            "source_offset": 451087,
+            "opcode": 10,
+            "opcode_hex": "0x0A",
+            "mnemonic": "o5_startScript"
+          },
+          {
+            "verb_id": 10,
+            "entrypoint_offset": 65,
+            "source_offset": 451094,
+            "opcode": 0,
+            "opcode_hex": "0x00",
+            "mnemonic": "o5_stopObjectCode"
+          },
+          {
+            "verb_id": 90,
+            "entrypoint_offset": 52,
+            "source_offset": 451081,
+            "opcode": 26,
+            "opcode_hex": "0x1A",
+            "mnemonic": "o5_move"
+          },
+          {
+            "verb_id": 255,
+            "entrypoint_offset": 66,
+            "source_offset": 451095,
+            "opcode": 216,
+            "opcode_hex": "0xD8",
+            "mnemonic": "o5_printEgo",
+            "fallback": true
+          }
+        ],
+        "fallback_text_offset": 451097
+      },
+      "method": "Decode the first byte at each verb-table-resolved entrypoint and map it through the pinned ScummVM v4-inherited v5 opcode table; no operands or full handler bodies decoded",
+      "observation": "The four entrypoint first bytes map to startScript (0x0A), stopObjectCode (0x00), move (0x1A) and printEgo (0xD8) respectively. The fallback printEgo entry is followed by the embedded response string beginning at source offset 451097. This is a one-opcode static decode only; operands, subsequent instructions, branch structure and runtime execution remain unverified.",
+      "scope": {
+        "game": "monkey",
+        "edition": "dos-vga-floppy",
+        "key": "object:39:539"
       }
     }
   ]

@@ -168,6 +168,14 @@ The OI payload decodes to one 40×24 image with one ZP01 mask plane. The OC chun
 
 The object code has not been disassembled in this session. The strings are raw embedded text, not verified verb-handler boundaries. The object may prove interactive, decorative, conditional, or unused in a particular runtime state; that remains open.
 
+### v4 object-state representation remains unresolved
+
+A bounded scan across all 83 room bundles found no duplicate OI object IDs within a single room. This means the v4 archive layout does not expose multiple same-ID OI chunks in the way a v5 IMxx state set does.
+
+The global `0O` table has 1,000 entries; two entries (global IDs 601 and 711) have a nonzero high-nibble state value. Global object 711 also has OI/OC chunks in Room 59. This is an archive fact, not proof that object 711 is an alternate image state of another object. Global object 601 has no matching room OI/OC chunk in the current scan. The object-class/owner fields have not been interpreted sufficiently to link these entries into state families.
+
+**Do not infer multi-state objects from the state nibble alone.** C1 follow-up must compare the v4 object table, object-code references and runtime object-state changes before assigning `alternative_to`, `room_variant_component` or animation claims. If MI1 v4 represents alternate object appearances through another mechanism, document that mechanism with source/runtime evidence.
+
 ## 7. C1 model validation
 
 The metadata-only v2 evidence register contains 17 scoped assets, 22 evidence records and three verified relationships:

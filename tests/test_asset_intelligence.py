@@ -338,7 +338,8 @@ class AssetIntelligenceTests(unittest.TestCase):
             (claim("object:39:539", "behavior")["value"],
              claim("object:39:539", "behavior")["status"]),
             ("conditional_visibility", "inferred"),
-        )        object_claims = pilot["assets"][("monkey", "dos-vga-floppy", "object:39:539")]["claims"]
+        )
+        object_claims = pilot["assets"][("monkey", "dos-vga-floppy", "object:39:539")]["claims"]
         self.assertEqual(
             next(c["status"] for c in object_claims
                  if c["facet"] == "behavior" and c["value"] == "interaction_triggered"),

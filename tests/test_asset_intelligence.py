@@ -107,6 +107,7 @@ class AssetIntelligenceTests(unittest.TestCase):
     def test_rejects_dangling_relationship_endpoint(self):
         document = copy.deepcopy(self.document)
         document["relationships"][0]["to"]["key"] = "room:39/config:404"
+        document["evidence"][1]["scope"] = self.object
         with self.assertRaisesRegex(ValueError, "Relationship endpoint is missing"):
             parse_intelligence_overlay(document)
 

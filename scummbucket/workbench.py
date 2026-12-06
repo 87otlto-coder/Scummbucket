@@ -177,9 +177,14 @@ class Workbench:
         ttk.Label(row, text="Frames per second").pack(side="left", padx=(0, 6))
         self.scene_fps = tk.StringVar(value="12")
         ttk.Entry(row, textvariable=self.scene_fps, width=8).pack(side="left")
-        for label, kind in (("PNG sequence…", "png"), ("Animated GIF…", "gif"),
-                            ("Compiled scene ZIP…", "zip")):
-            ttk.Button(output, text=label, command=lambda mode=kind: self.export_scene(mode)).pack(anchor="w", pady=3)
+        ttk.Button(output, text="PNG sequence…", command=lambda: self.export_scene("png")).pack(anchor="w", pady=3)
+        gif_row = ttk.Frame(output)
+        gif_row.pack(anchor="w", pady=3)
+        ttk.Button(gif_row, text="Animated GIF…", command=lambda: self.export_scene("gif")).pack(side="left")
+        self.gif_loop = tk.BooleanVar(value=False)
+        ttk.Checkbutton(gif_row, text="Loop forever", variable=self.gif_loop).pack(side="left", padx=(10, 0))
+        ttk.Button(output, text="Compiled scene ZIP…",
+                   command=lambda: self.export_scene("zip")).pack(anchor="w", pady=3)
         tabs.bind("<<NotebookTabChanged>>", self.change_workspace)
 
         filters = ttk.Frame(explore)
@@ -1584,12 +1589,13 @@ class Workbench:
         if not target:
             return
         output = Path(target)
+        loop = mode == "gif" and self.gif_loop.get()
 
         def publish():
             if mode == "zip":
                 return export_compiled_scene(scene, output)
             if mode == "gif":
-                return export_scene_gif(scene, output, fps)
+                return export_scene_gif(scene, output, fps, loop=loop)
             from math import ceil
             count = ceil(scene.duration_ms * fps / 1000)
             if count > 12000 or count * scene.size[0] * scene.size[1] > 600_000_000:

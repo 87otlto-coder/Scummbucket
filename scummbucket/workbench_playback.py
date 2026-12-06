@@ -114,7 +114,9 @@ def costume_playback(scene):
         poses = audit["unique_visible_poses"]
         note = (f"Bounded preview · sampled {sampled:,}/{count:,} ticks · "
                 f"{poses:,} visible poses · structural period {period * tick:,} ms")
-        return scene, Playback(note + suffix, scene.duration_ms, tick)
+        duration = count * tick
+        return replace(scene, duration_ms=duration), Playback(
+            note + suffix, duration, tick, intro * tick, period * tick)
     scene = replace(scene, duration_ms=count * tick)
     if kind in {"pose", "invisible"}:
         return scene, Playback(("Static pose" if kind == "pose" else "No visible pose") + suffix,

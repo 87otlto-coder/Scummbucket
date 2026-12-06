@@ -9,13 +9,14 @@ from tempfile import NamedTemporaryFile
 from PIL import Image
 
 from .compiled_scene import load_scene
+from .workbench_costume_state import recovery_options
 
 GAMES = {"monkey": "The Secret of Monkey Island", "monkey2": "Monkey Island 2"}
 EDITIONS = {"dos-vga": "DOS VGA", "dos-vga-floppy": "DOS VGA floppy"}
 DIRECTION = re.compile(r"scene_costume_(\d+)_(\d+)(?:_initialized)?")
 CATEGORIES = {
     "Unclassified": "unclassified", "Rooms": "room", "Objects": "object", "Fonts": "font", "Audio": "sound",
-    "Music": "music", "Sound effects": "sound_effect", "Sampled audio": "sampled_audio",
+    "Music": "music", "Synthesized audio candidates": "synthesized_audio", "Sound effects": "sound_effect", "Sampled audio": "sampled_audio",
     "Props": "prop", "Character components": "character_component",
     "Props or components": "prop_or_component", "Interactive scenery": "interactive_scenery",
     "Room variant components": "room_variant_component",
@@ -42,6 +43,11 @@ def classification_status(record, annotation):
 
 def native_audio_tags(record):
     return {row["tag"] for row in record["metadata"].get("renditions", ())}
+
+
+def asset_name(asset_id, record, annotation):
+    fallback = f"Audio cue {record['metadata']['id']}" if record["kind"] == "sound" else asset_id.key
+    return annotation.get("name") or record["semantics"].get("display_name") or fallback
 
 
 def identity_key(asset_id):
@@ -94,16 +100,19 @@ def animation_labels(record, annotation=None):
     # ScummVM Actor::initActor defaults are evidence for suggestions only.
     labels = {}
     digest = record.get("metadata", {}).get("sha256")
-    if digest in ACTOR_DEFAULT_COSTUMES:
-        labels = {number: {"type": kind, "name": "", "status": "suggested"}
-                  for number, kind in (("2", "Walking"), ("3", "Idle"), ("4", "Talking"))}
+    semantics = record.get("semantics", {})
+    role = (annotation or {}).get("classification") or semantics.get("classification")
+    tags = " ".join(semantics.get("tags", ()))
+    if digest in ACTOR_DEFAULT_COSTUMES or (role == "character" and "compound" not in tags and "component" not in tags):
+        labels = {number: {"type": kind, "name": "", "status": "suggested" if digest in ACTOR_DEFAULT_COSTUMES else "engine-default candidate"}
+                  for number, kind in (("1", "Initialization"), ("2", "Walking"), ("3", "Standing / Idle"),
+                                       ("4", "Talking / Talk start"), ("5", "Talk stop"))}
     if digest == "168a044f89ad02ff00f5d536d0648a6326b493efaebd2b03771c2565f2bc2683":
         labels["6"] = {"type": "Interaction", "name": "Piano", "status": "verified", "facing": "0"}
     return {**labels, **(annotation or {}).get("animations", {})}
 
 
 def media_options(record, annotation=None):
-    from .workbench_costume_state import recovery_options
     recovered = recovery_options(record)
     options = [(f"Animation {recipe.animation} · Facing {recipe.facing}° · evidence-based initialization", role, ".zip")
                for role, recipe in recovered.items()]
@@ -146,6 +155,8 @@ def matches(record, annotation, category, search, exported=False):
     categories = {record["kind"], classification}
     if record["kind"] == "sound":
         categories.update(tag.replace(" ", "_") for tag in tags & {"music", "sound effect"})
+        if native_audio_tags(record) & {"ADL ", "ROL ", "SPK "}:
+            categories.add("synthesized_audio")
         if "SBL " in native_audio_tags(record):
             categories.add("sampled_audio")
     if any(ref["role"] == "inventory_art" for ref in media):
@@ -180,6 +191,8 @@ def matches(record, annotation, category, search, exported=False):
 
         tags = native_audio_tags(record)
         haystack += " " + " ".join(name for name, tag in HARDWARE_NAMES.values() if tag in tags)
+    if record["kind"] == "sound":
+        haystack += " audio cue"
     # Media labels carry direction, hardware and the available preview roles.
     haystack += " " + " ".join(f"{label} {role}" for label, role, _ in media_options(record))
     return all(term in haystack.casefold() for term in search.casefold().split())
@@ -215,6 +228,33 @@ def coverage_summary(records):
         statuses[kind][status] += 1
     return {kind: {**row, "statuses": dict(statuses[kind])}
             for kind, row in sorted(counts.items())}
+
+
+def functional_coverage(records):
+    """Count distinct evidence and potential Workbench actions."""
+    report = Counter()
+    for record in records:
+        semantic = record["semantics"]
+        if semantic["classification"] != "unclassified":
+            report["Classified records"] += 1
+            report[f"  {semantic['verification'].capitalize()} roles"] += 1
+        if record["kind"] == "costume":
+            options = media_options(record)
+            roles = [role for _, role, _ in options if DIRECTION.fullmatch(role)]
+            if roles:
+                report["Costumes with a Workbench selection"] += 1
+                report["Costumes with a provisional packaged CLUT"] += 1
+                report["Costume selections available"] += len(roles)
+                report["  Verified initialization variants"] += len(recovery_options(record))
+        if record["kind"] == "sound":
+            tags = native_audio_tags(record)
+            if any(Path(ref["path"]).suffix.casefold() == ".wav" for ref in record.get("media", ())):
+                report["Audio resources with a packaged WAV reference"] += 1
+            elif tags & {"ADL ", "ROL ", "SPK ", "SBL "}:
+                report["Audio resources with a renderable format and no packaged WAV"] += 1
+            else:
+                report["Audio resources without a recognized playable rendition"] += 1
+    return report
 
 
 def inspector_sections(asset_id, record, annotation):

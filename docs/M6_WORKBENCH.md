@@ -73,6 +73,14 @@ installation has moved.
   repeating sections and holds genuine one-shots. **Repeat complete action**
   restarts the selected action with authored repetition. Explore shows the
   measured visible period alongside the cursor period when both are known.
+  Search for **Walking**, **Standing** or **Talking** to find available
+  directional selections with supporting labels. Engine-default candidates
+  use the DOS actor defaults. Scripts can assign other actions.
+- In the costume Inspector, **Costume palette** chooses a physical room's
+  CLUT from the matching archive for Explore. The packaged palette is
+  provisional. **Preview initialization** seeds the selected action with
+  another selection in the same direction as an authored experiment.
+  These two controls affect Explore only.
 - Choose object states, depth-mask images, a font atlas, or individual glyph
   PNGs from the media menu. Select a WAV rendition and use Play and Stop.
 - Edit a display name, description, classification, tags, group, or
@@ -83,7 +91,10 @@ installation has moved.
   category. Use **Audio** to browse all sound resources.
 - Use **Validate library** to verify packaged media hashes in the background,
   **Coverage** for the installed catalogue's diagnostics, and **Export media**
-  to copy the selected portable file with hash verification.
+  to copy the selected portable file with hash verification. Coverage also
+  counts classifications by evidence level and shows available preview and
+  WAV references. **Audit native costume selections** runs the cold-start
+  decoder audit against the matching original archive.
 
 ## Review unknowns
 
@@ -110,8 +121,8 @@ and supported standalone costume selections. Room scripts are outside
 the importer's playback scope. Costume packages use their decoded cursor
 tracks and a preview palette. The importer also indexes audio resources
 and exports playable WAVs for supported embedded MI2 Sound Blaster
-samples. Audio Studio uses the optional authentic DOS hardware renderer
-for MI2 AdLib, Roland MT-32, and PC Speaker auditions.
+samples. Audio Studio uses an optional game-compatible DOS renderer for
+AdLib, Roland MT-32, and PC Speaker auditions in either edition.
 
 ## Audio and Font Studio
 
@@ -128,7 +139,9 @@ for MI2 AdLib, Roland MT-32, and PC Speaker auditions.
   one sound resource. Woodtick's gameplay transitions and suite remain
   separate from the single cue. **Open existing audition** accepts earlier
   C7 manifests for the selected sound.
-- Choose **Audio** for all sound records. For a packaged WAV, choose its
+- Choose **Audio** for all sound records, or **Synthesized audio candidates**
+  to find resources with a supported synthesizer rendition. Search by its
+  displayed name or generic **Audio cue** number. For a packaged WAV, choose its
   rendition in the Explore media selector and use **Play** or **Export
   media**. An archive rendition may be present even when there is no playable
   local WAV. Audio Studio exposes absent and failed hardware variants.
@@ -438,3 +451,5 @@ Room 36 marks the pump separately under **Scripted interaction**. Its
 palette preview remains available as an environmental effect. A failed
 preview makes **Retry preview** available next to the media selector.
 An obsolete load releases its result when a newer selection takes over.
+
+See the [generalization report](research/C9_GENERALIZATION.md) for native and Workbench coverage.

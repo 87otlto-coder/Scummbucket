@@ -9,6 +9,7 @@ import winsound
 
 from PIL import Image, ImageTk
 
+from .archive_v4 import read_members
 from .asset_library import source_fingerprints
 from .asset_media import confined_path
 from .font_decode import preview_colors, render_glyph_run
@@ -192,8 +193,6 @@ def font_dialog(app, asset, metadata, archive, native):
 
 def render_auditions(source, asset, library, record, renderer, output, seconds, runtime=None, roms=None):
     source = Path(source)
-    if asset.game != "monkey2":
-        raise ValueError("Hardware audition export supports MI2 DOS VGA")
     archive = matching_archive(source, asset, library)
     manifest = Path(output) / "hardware.json"
 
@@ -206,14 +205,19 @@ def render_auditions(source, asset, library, record, renderer, output, seconds, 
                 raise
             # A partial render records each outcome and may have usable audio.
 
-    if source.is_dir() and all((source / name).is_file() for name in ("MONKEY2.000", "MONKEY2.001")):
+    index_file = "000.LFL" if asset.game == "monkey" else "MONKEY2.000"
+    if source.is_dir() and (source / index_file).is_file():
         capture(source)
     else:
-        index, data, _, _ = _read_pair(source)
+        if asset.game == "monkey":
+            members = {name: data for name, (_, data) in read_members(source).items()}
+        else:
+            index, data, _, _ = _read_pair(source)
+            members = {"MONKEY2.000": index, "MONKEY2.001": data}
         with TemporaryDirectory(prefix="scummbucket-audio-") as folder:
             game = Path(folder)
-            (game / "MONKEY2.000").write_bytes(index)
-            (game / "MONKEY2.001").write_bytes(data)
+            for name, payload in members.items():
+                (game / name).write_bytes(payload)
             matching_archive(game, asset, library)
             capture(game)
         evidence = json.loads(manifest.read_bytes())
@@ -228,7 +232,8 @@ def audio_studio(app, asset, library, record):
     dialog.transient(app.root)
     panel = ttk.Frame(dialog, padding=12)
     panel.pack(fill="both", expand=True)
-    options = app.preferences.data.get("audio_renderer", {})
+    options = app.preferences.data.get("audio_renderers", {}).get(asset.game,
+                  app.preferences.data.get("audio_renderer", {}) if asset.game == "monkey2" else {})
     fields = (
         ("Original game source", app.palette_archive(asset, library, prompt=False) or "", filedialog.askdirectory),
         ("Renderer executable", options.get("renderer", ""), filedialog.askopenfilename),
@@ -261,8 +266,7 @@ def audio_studio(app, asset, library, record):
     tags = [row["tag"].strip() for row in record["metadata"].get("renditions", ())]
     ttk.Label(panel, text="Native renditions: " + (", ".join(tags) or "none reported")).grid(
         row=5, column=0, columnspan=3, sticky="w", pady=4)
-    guidance = ("Choose the supported ScummVM audio renderer and matching DOS game folder or ZIP."
-                if asset.game == "monkey2" else "Use packaged WAVs in Explore for this game.")
+    guidance = "Choose a ScummVM audio renderer built for this DOS game and the matching game folder or ZIP."
     message = tk.StringVar(master=dialog, value=guidance)
 
     def show(rows):
@@ -290,8 +294,9 @@ def audio_studio(app, asset, library, record):
                                               initialfile=asset.key.replace(":", "-"))
         if not output:
             return
-        app.preferences.save(dict(app.preferences.data, audio_renderer={
-            "renderer": renderer, "runtime": runtime, "roms": roms}))
+        renderers = dict(app.preferences.data.get("audio_renderers", {}))
+        renderers[asset.game] = {"renderer": renderer, "runtime": runtime, "roms": roms}
+        app.preferences.save(dict(app.preferences.data, audio_renderers=renderers))
         button.configure(state="disabled")
         message.set("Rendering native hardware auditions…")
 
@@ -310,7 +315,7 @@ def audio_studio(app, asset, library, record):
                    done, dialog.winfo_exists, failed)
 
     button = ttk.Button(panel, text="Render and export…", command=start_render,
-                        state="normal" if asset.game == "monkey2" and tags else "disabled")
+                        state="normal" if tags else "disabled")
     button.grid(row=6, column=0, columnspan=2, sticky="w", pady=6)
     ttk.Button(panel, text="Open existing audition…", command=open_existing).grid(
         row=6, column=1, columnspan=2, sticky="e")

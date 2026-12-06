@@ -107,11 +107,23 @@ class SourceLibrary:
         return self.sequences[key]
 
 
-    def preview_selection(self, asset, role):
+    def preview_selection(self, asset, role, *, palette_context=None, initialize_with=None):
         from PIL import Image
         from .costume_batch import preview_canvas
 
         sequence, origin = self.selection(asset, role)
+        if initialize_with is not None:
+            animation, ticks = initialize_with
+            cue = {**origin["selection"], "initialization": [
+                {"animation": animation, "facing": sequence.facing, "ticks": ticks}],
+                "evidence": "Owner-authored preview initialization"}
+            sequence, _ = with_tracks(sequence, initial_player(sequence, cue), sequence.facing)
+            origin = {**origin, "selection": cue}
+        if palette_context is not None:
+            room, palette = palette_context
+            sequence = replace(sequence, palette=palette)
+            origin = {**origin, "palette": {"context": "owner-selected archive CLUT",
+                                           "room": room, "sha256": sha256(palette).hexdigest()}}
         size, anchor = preview_canvas(sequence.costume, sequence.facing,
                                      [([], cursors, loop) for cursors, loop in sequence.tracks])
         state = (0,sequence,tuple(anchor),0,100,0,False,True,None,0)

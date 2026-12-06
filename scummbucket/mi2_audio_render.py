@@ -236,8 +236,16 @@ def render_hardware(game, renderer, output, *, sound, seconds, runtime_bin=None,
         raise ValueError("Sound ID must be 1-255 and duration must be 1-600 seconds")
     output = Path(output).resolve()
     output.mkdir(parents=True, exist_ok=False)
-    extracted = inventory(game, output / "resources", {sound})
-    cue = next((row for row in extracted["sounds"] if row["id"] == sound), None)
+    v4 = V4Archive.open(Path(game))
+    if v4 is None:
+        extracted = inventory(game, output / "resources", {sound})
+        cue = next((row for row in extracted["sounds"] if row["id"] == sound), None)
+    else:
+        entry = next((row for row in v4.entries if row["kind"] == "sound"
+                      and row["id"] == sound and row["status"] == "located"), None)
+        cue = ({"room": entry.get("location"),
+                "renditions": v4.sound_renditions(entry, allow_bounded_prefix=True)}
+               if entry else None)
     if not cue or not cue.get("renditions"):
         raise ValueError(f"Sound {sound} has no extractable renditions")
     tags = {row["tag"]: row for row in cue["renditions"]}
@@ -248,7 +256,8 @@ def render_hardware(game, renderer, output, *, sound, seconds, runtime_bin=None,
             continue
         try:
             report = render(game, renderer, output / driver, sound=sound, seconds=seconds,
-                            runtime_bin=runtime_bin, hardware=driver, rom_dir=rom_dir)
+                            runtime_bin=runtime_bin, hardware=driver, rom_dir=rom_dir,
+                            allow_bounded_prefix=bool(tags[tag].get("recovery")))
         except (ValueError, OSError, wave.Error) as exc:
             results[driver] = {"status": "failed", "tag": tag, "error": str(exc)}
         else:

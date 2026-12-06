@@ -12,7 +12,7 @@ from pathlib import Path
 from queue import Empty, SimpleQueue
 import time
 import tkinter as tk
-from tkinter import filedialog, messagebox, ttk
+from tkinter import simpledialog, filedialog, messagebox, ttk
 import wave
 import winsound
 from zipfile import BadZipFile
@@ -27,7 +27,7 @@ from .workbench_palette import NoVisiblePaletteChange, palette_scene
 from .workbench_room_config import (ASSEMBLED_TRACKS, available_configurations,
                                     room_configuration_scene)
 from .workbench_sources import SourceLibrary, resolve_project_source, verified_scene_sources
-from .workbench_studio import audio_studio, checked_font, font_dialog, room_evidence
+from .workbench_studio import audio_studio, checked_font, font_dialog, matching_archive, room_evidence
 from .workbench_scene_package import export_compiled_scene, scene_metadata
 from .scene_gif import export_scene_gif
 from .workbench_project import MULTI_SCHEMA, project_document, read_project, reference, resolve_project_package, restore_recipe, restore_view, write_project
@@ -37,7 +37,7 @@ from .workbench_playback import MODES, ROOM_TRACKS, filter_room, room_component_
 from .workbench_import import build_import, checked_archive, import_receipt
 from .workbench_editor import SceneEditor, load_room, load_room_mask
 from .workbench_assets import (
-    CATEGORIES, DIRECTION, GAMES, UNKNOWN_KINDS, Preferences, coverage_summary, inspector_sections, matches, media_options, natural_key, open_preview,
+    CATEGORIES, DIRECTION, GAMES, UNKNOWN_KINDS, Preferences, asset_name, coverage_summary, functional_coverage, inspector_sections, matches, media_options, natural_key, open_preview,
 )
 
 BG = "#191a1e"
@@ -69,6 +69,8 @@ class Workbench:
         self.generation = 0
         self.preview_future = None
         self.asset_id = None
+        self.costume_palettes = {}
+        self.costume_initializers = {}
         self.scene = self.image = self.photo = self.audio = None
         self.timing = self.unfiltered_scene = None
         self.position = 0.0
@@ -318,6 +320,12 @@ class Workbench:
         self.technical.pack(side="bottom", anchor="w", padx=8, pady=(8, 0))
         self.studio = ttk.Button(right, text="Studio…", command=self.open_studio, state="disabled")
         self.studio.pack(anchor="w", padx=8, pady=(0, 4))
+        self.costume_palette_button = ttk.Button(right, text="Costume palette...", command=self.choose_costume_palette,
+                                                 state="disabled")
+        self.costume_palette_button.pack(anchor="w", padx=8, pady=(0, 4))
+        self.costume_init_button = ttk.Button(right, text="Preview initialization...",
+                                               command=self.choose_costume_initializer, state="disabled")
+        self.costume_init_button.pack(anchor="w", padx=8, pady=(0, 4))
         self.details = tk.Text(right, width=32, wrap="word", bg=PANEL, fg=INK,
                                font=("Segoe UI", 10), bd=0, padx=13, pady=12, state="disabled")
         self.details.tag_configure("heading", font=("Segoe UI Semibold", 11),
@@ -577,6 +585,12 @@ class Workbench:
             details = ", ".join(f"{status}: {total:,}" for status, total in sorted(row["statuses"].items()))
             content.insert("end", f"{kind.title()} · {row['with_media']:,} of {row['records']:,} with media"
                            f" · {row['media_references']:,} references\n  {details}\n")
+        content.insert("end", "\nWorkbench capabilities and evidence\n")
+        for description, count in functional_coverage(self.records.values()).items():
+            content.insert("end", f"{description}: {count:,}\n")
+        content.insert("end", "\nWAV references, renderable formats and packaged selections "
+                       "describe available inputs. Actual playback and runtime behavior "
+                       "require separate verification.\n")
         content.insert("end", "\nCatalogue details\n")
         receipt = self.import_info.get(label)
         if receipt:
@@ -587,6 +601,45 @@ class Workbench:
             content.insert("end", str(path) + "\n\n")
             content.insert("end", json.dumps(self.library.coverage(*identity), indent=2))
         content.configure(state="disabled")
+
+        library = self.libraries[label]
+        asset = AssetId(*identity, "native-costume-audit")
+
+        def run_native_audit():
+            source = self.palette_archive(asset, library)
+            if not source:
+                return
+            audit_button.configure(state="disabled", text="Auditing native costume selections...")
+
+            def measure():
+                from .costume_pose_audit import audit_archive, v5_costume_archive
+                from .game_archive import V5Archive
+
+                original = matching_archive(source, asset, library)
+                if isinstance(original, V5Archive):
+                    original = v5_costume_archive(original.report, original.data)
+                result = audit_archive(original)
+                return result["counts"], result["resource_counts"]
+
+            def finished(result):
+                counts, resources = result
+                content.configure(state="normal")
+                content.insert("end", "\n\nNative cold-start audit\n")
+                for name, total in sorted(counts.items()):
+                    content.insert("end", f"{name.replace('_', ' ').capitalize()}: {total:,} selections\n")
+                for name, total in sorted(resources.items()):
+                    content.insert("end", f"{name.replace('_', ' ').capitalize()}: {total:,} resources\n")
+                content.insert("end", "Runtime timing, required initialization, and original RGB palettes need separate evidence.\n")
+                content.configure(state="disabled")
+                content.see("end")
+                audit_button.configure(state="normal", text="Audit native costume selections")
+
+            self.submit("Audit native costume selections", measure, finished, dialog.winfo_exists,
+                        lambda exc: audit_button.configure(state="normal", text="Audit native costume selections"))
+
+        audit_button = ttk.Button(dialog, text="Audit native costume selections", command=run_native_audit)
+        audit_button.pack(side="bottom", before=content, pady=5)
+
 
     def validate(self):
         label = self.game.get()
@@ -634,7 +687,7 @@ class Workbench:
             annotation = self.preferences.annotation(asset_id)
             if not matches(record, annotation, self.category.get(), self.search.get(), self.media_only.get()):
                 continue
-            name = annotation.get("name") or record["semantics"].get("display_name") or asset_id.key
+            name = asset_name(asset_id, record, annotation)
             group = record["semantics"].get("character_group", {})
             group_name = annotation.get("group") or group.get("name")
             parent = ""
@@ -719,6 +772,8 @@ class Workbench:
         for button in (self.edit, self.star, self.technical):
             button.configure(state="normal" if asset_id else "disabled")
         kind = self.records[asset_id]["kind"] if asset_id else None
+        self.costume_palette_button.configure(state="normal" if kind == "costume" else "disabled")
+        self.costume_init_button.configure(state="normal" if kind == "costume" and self.options else "disabled")
         studio = {"font": "Font Studio…", "sound": "Audio Studio…"}
         if asset_id and asset_id.game == "monkey2":
             studio.update(room="Environmental evidence…", object="Environmental evidence…")
@@ -727,8 +782,7 @@ class Workbench:
         if asset_id:
             record = self.records[asset_id]
             annotation = self.preferences.annotation(asset_id)
-            self.title.configure(text=annotation.get("name") or
-                                 record["semantics"].get("display_name") or asset_id.key)
+            self.title.configure(text=asset_name(asset_id, record, annotation))
             self.star.configure(text="Unfavourite" if annotation.get("favourite") else "Favourite")
             for heading, rows in inspector_sections(asset_id, record, annotation):
                 self.details.insert("end", heading + "\n", "heading")
@@ -738,6 +792,52 @@ class Workbench:
         else:
             self.details.insert("end", "Select an asset to see its details.", "muted")
         self.details.configure(state="disabled")
+
+    def choose_costume_initializer(self):
+        index = self.role.current()
+        if index < 0 or not (target := DIRECTION.fullmatch(self.options[index][1])):
+            return
+        asset, role = self.asset_id, self.options[index][1]
+        directions = {int(match[1]) for _, option, _ in self.options
+                      if (match := DIRECTION.fullmatch(option)) and match[2] == target[2]}
+        animation = simpledialog.askinteger(
+            "Authored preview initialization",
+            f"Initialization animation for facing {target[2]} degrees: "
+            f"{', '.join(map(str, sorted(directions)))}. Enter -1 to reset. This is an authored preview.",
+            initialvalue=1 if 1 in directions else min(directions), minvalue=-1, maxvalue=255, parent=self.root)
+        if animation is None:
+            return
+        if animation == -1:
+            self.costume_initializers.pop((asset, role), None)
+        elif animation in directions:
+            ticks = simpledialog.askinteger("Initialization ticks", "Advance the initialization by this many ticks:",
+                                            initialvalue=0, minvalue=0, maxvalue=10000, parent=self.root)
+            if ticks is None:
+                return
+            self.costume_initializers[asset, role] = (animation, ticks)
+        else:
+            self.status.set(f"Animation {animation} has no packaged selection in this direction.")
+            return
+        self.choose_media()
+
+    def choose_costume_palette(self):
+        asset = self.asset_id
+        room = simpledialog.askinteger(
+            "Costume preview palette",
+            "Physical room ID for the original archive CLUT. Enter 0 to restore the packaged palette. "
+            "This changes Explore only.",
+            initialvalue=self.costume_palettes.get(asset, (0, None))[0], minvalue=0, maxvalue=255,
+            parent=self.root)
+        if room is None:
+            return
+        if room == 0:
+            self.costume_palettes.pop(asset, None)
+        else:
+            source = self.palette_archive(asset, self.library)
+            if not source:
+                return
+            self.costume_palettes[asset] = (room, source)
+        self.choose_media()
 
     def open_studio(self):
         asset, library = self.asset_id, self.library
@@ -1045,6 +1145,8 @@ class Workbench:
         catalogue = self.paths[self.game.get()]
         configuration = self.room_variants.get(role)
         archive = None
+        override = self.costume_palettes.get(asset_id)
+        initializer = self.costume_initializers.get((asset_id, role))
 
         def prepare():
             if archive:
@@ -1062,10 +1164,20 @@ class Workbench:
                 if digest_file(Path(link["path"])) != link["sha256"]:
                     raise ValueError("Linked scene package changed. Link it again to verify the replacement.")
                 return "scene", library.open_scene_package(asset_id.game, asset_id.edition, link["path"])[1]
-            if role.endswith("_initialized"):
+            if DIRECTION.fullmatch(role) and (override or initializer is not None or role.endswith("_initialized")):
                 from .workbench_playback import costume_playback
+
                 source = SourceLibrary(catalogue, library, (asset_id.game, asset_id.edition))
-                return "costume", costume_playback(source.preview_selection(asset_id, role))
+                palette_context = None
+                if override:
+                    room, original = override
+                    game = matching_archive(original, asset_id, library)
+                    if room not in game.rooms:
+                        raise ValueError(f"Physical room {room} is unavailable in the original archive")
+                    palette_context = room, game.background(room)["initial_palette"]
+                return "costume", costume_playback(source.preview_selection(asset_id, role,
+                                                                           palette_context=palette_context,
+                                                                           initialize_with=initializer))
             return open_preview(library, asset_id, role)
         def current():
             return generation == self.generation
@@ -1122,6 +1234,18 @@ class Workbench:
         record = self.records[self.asset_id]
         if kind == "costume":
             self.scene, self.timing = payload
+            name = self.scene.entities[0][0]
+            origin = next(iter(self.scene.track_provenance.get(name, ())), {})
+            palette = origin.get("palette", {})
+            room = palette.get("room", origin.get("palette_room"))
+            context = "Selected archive CLUT" if self.asset_id in self.costume_palettes else "Packaged provisional CLUT"
+            if room is not None:
+                context += f", room {room}"
+            index = self.role.current()
+            role = self.options[index][1] if index >= 0 else ""
+            if (self.asset_id, role) in self.costume_initializers:
+                context += " | Authored initialization"
+            self.timing = replace(self.timing, label=f"{self.timing.label} | {context}")
             self.play_mode.set(MODES[0])
             self.timing_note.set(self.timing.label)
             self.seek(0)

@@ -71,6 +71,10 @@ class WorkbenchPlaybackTests(unittest.TestCase):
         audit = costume_audit(scene)
         self.assertEqual((audit["kind"], audit["total_ticks"], audit["sampled_ticks"],
                           audit["unique_visible_poses"]), ("bounded", 667, 384, 2))
+        result, timing = costume_playback(scene)
+        self.assertEqual(result.duration_ms, 66700)
+        self.assertEqual(timing.advance(6000, MODES[0]), (6000, True))
+        self.assertEqual(timing.advance(66800, MODES[0]), (100, True))
 
     def test_mi1_initialization_requires_the_verified_resource_and_donor(self):
         from scummbucket.workbench_assets import media_options
@@ -88,6 +92,19 @@ class WorkbenchPlaybackTests(unittest.TestCase):
         self.assertIn(role, [item[1] for item in media_options(record)])
         self.assertEqual(recovery_options(dict(record, metadata={"sha256": "other"})), {})
         self.assertEqual(recovery_options(dict(record, media=record["media"][1:])), {})
+
+    def test_character_defaults_are_candidates_only_for_existing_directions(self):
+        from scummbucket.workbench_assets import media_options
+
+        record = {"kind": "costume", "key": "costume:143", "metadata": {"sha256": "unseen"},
+                  "semantics": {"classification": "character", "tags": []},
+                  "media": [{"role": "scene_costume_4_90", "path": "talk.zip"}]}
+        labels = [label for label, _, _ in media_options(record)]
+        self.assertEqual(len(labels), 1)
+        self.assertIn("Talking", labels[0])
+        self.assertIn("engine-default candidate", labels[0])
+        record["semantics"]["tags"] = ["compound or partial review"]
+        self.assertNotIn("Talking", media_options(record)[0][0])
 
     def test_evidence_is_scoped_and_user_labels_take_precedence(self):
         from scummbucket.workbench_assets import ACTOR_DEFAULT_COSTUMES, animation_labels

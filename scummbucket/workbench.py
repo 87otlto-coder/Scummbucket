@@ -119,6 +119,8 @@ class Workbench:
                   foreground=[("disabled", "#858389")])
         style.configure("TScrollbar", background=PANEL)
         style.configure("TCheckbutton", indicatorbackground=PANEL)
+        style.map("TCheckbutton", background=[("disabled", BG), ("active", PANEL)],
+                  foreground=[("disabled", "#858389")])
         style.configure("TButton", padding=(8, 5), background=PANEL)
         style.configure("Accent.TButton", foreground="#1d1713", background=ACCENT)
         style.configure("TCombobox", fieldbackground=PANEL, selectbackground=PANEL,

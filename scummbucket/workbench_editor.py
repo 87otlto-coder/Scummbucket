@@ -254,13 +254,15 @@ class SceneEditor(ttk.Frame):
             return
         dialog = tk.Toplevel(self)
         dialog.title("Scene components")
-        ttk.Label(dialog, text="Component visibility keeps the scene depth mask.",
-                  padding=8).pack(anchor="w")
+        dialog.transient(self.winfo_toplevel())
+        panel = ttk.Frame(dialog, padding=12)
+        panel.pack(fill="both", expand=True)
+        ttk.Label(panel, text="Component visibility keeps the scene depth mask.").pack(anchor="w", pady=(0, 6))
         for key, label in rows:
             visible = tk.BooleanVar(value=key not in self.model.hidden_room_components)
-            ttk.Checkbutton(dialog, text=label, variable=visible,
+            ttk.Checkbutton(panel, text=label, variable=visible,
                             command=lambda key=key, visible=visible:
-                            self.set_room_component(key, visible.get())).pack(anchor="w", padx=8)
+                            self.set_room_component(key, visible.get())).pack(anchor="w", fill="x")
 
     def set_room_component(self, key, visible):
         hidden = self.model.hidden_room_components

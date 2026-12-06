@@ -96,14 +96,30 @@ def audit_selection(costume, slot, *, tick_cap=DEFAULT_TICK_CAP):
             if str(exc) != NO_DRAWABLE:
                 raise
             return dict(row, behavior="no_drawable_cold_start", reason=str(exc))
-        cache = {}
+        cache, cel_cache, pose_cache = {}, {}, {}
+
+        def cel_value(limb, cursor):
+            key = limb, cursor
+            if key not in cel_cache:
+                decoded = costume.limb(limb, cursor)
+                cel_cache[key] = None if decoded is None else decoded[1]
+            return cel_cache[key]
+
         signatures, blank_ticks = [], []
         for tick in range(span + period):
             cursors = tuple(sample_cursor(draw, repeat, tick)
                             for _, draw, repeat in tracks)
             if cursors not in cache:
-                cache[cursors] = anchored_pose_signature(
-                    costume, facing, cursors, size, origin)
+                # Cel is immutable and includes geometry, relative placement,
+                # cumulative movement and local palette slots. Within a single
+                # costume/facing, an equal ordered cel tuple yields identical
+                # anchored indexed/alpha output, even at different cursors.
+                cells = tuple(cel_value(limb, cursor)
+                              for limb, cursor in enumerate(cursors))
+                if cells not in pose_cache:
+                    pose_cache[cells] = anchored_pose_signature(
+                        costume, facing, cursors, size, origin)
+                cache[cursors] = pose_cache[cells]
             signature, drawable = cache[cursors]
             signatures.append(signature)
             if tick < span and not drawable:

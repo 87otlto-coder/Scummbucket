@@ -67,8 +67,9 @@ Room 24 capture, and Windows symlink availability.
 Phase 1 is on GitHub as `integration/research-into-workbench`. The five
 original pinned capture folders are missing; fresh recaptures from the same
 save, archives and ScummVM build reproduce the Z-plane and Room 24 results
-(below). The four Room 7 scale-phase frames remain unverified. Phases 2
-(audio) and 3 (Workbench wiring) are at their gates awaiting owner approval.
+(below). The four Room 7 scale-phase frames remain unverified. Phase 2
+(audio) has since been merged with owner approval; see below. Phase 3
+(Workbench wiring) remains at its gate.
 The existing Workbench still uses its current mask, actor playback and
 authored palette paths; the research modules are available independently.
 
@@ -122,3 +123,35 @@ self-built 64-selection window: 64 frames, zero mismatches. Starting state 3
 is rejected by the continuity check, and a deliberately altered pixel and
 mask bit were each detected exactly once. Room 35 and Room 7 were not
 independently rerun.
+
+## Phase 2: audio branches (7 December 2026)
+
+Merged with owner approval, in this order, keeping the original parents:
+
+| Order | Branch | Result |
+| --- | --- | --- |
+| 1 | `feature/mi2-dos-woodtick-renderer` (includes `feature/p1-mi2-dos-music`) | Conflicts in `scummbucket/cli.py` and `scummbucket/music.py`, resolved below |
+| 2 | `feature/p1-mi2-dos-woodtick-tour-analysis-20261129` | Clean |
+| 3 | `research/mi2-dos-imuse` (includes `feature/m2-mi2se-music-export-20261127`) | Clean |
+| 4 | `main` | Clean; its 5 December add-and-revert pair changes no files here |
+
+Every remote branch is now an ancestor of this branch.
+
+| File | Resolution |
+| --- | --- |
+| `scummbucket/cli.py` | Kept both sides. `render-music` (Woodtick AdLib renderer) is registered and dispatched alongside Font Studio, batch, scene, panorama and capture commands. |
+| `scummbucket/music.py` | Kept this branch's `sound_rendition_chunks` helper. It implements the same zero-length `SOU` recovery as the renderer branch's inline version. |
+
+### Phase 2 validation (Linux, original MI2 DOS VGA archives)
+
+| Check | Result |
+| --- | --- |
+| `tests/` suite | 712 run, 0 failed; 4 errors are Tkinter-unavailable imports only; 23 skipped (private fixtures). |
+| `tools/test_mi2_dos_music.py` | 3 run, 0 failed. |
+| `scummbucket music` and `tools/mi2_dos_music.py` on the original archives | Both report 254 DSOU slots (55 empty), 199 SOUN, 195 sounds with MIDI, 336 MIDI renditions (194 ADL, 142 ROL), 65 SPK, 8 SBL and 2 recovered zero-length SOU wrappers, matching `MI2_DOS_IMUSE_INVENTORY.md`. |
+| iMUSE control map | 3,523 jump hooks, 858 markers, 476 part-on, 26 global transpose, 20 volume, 15 program, 10 loop and 6 part-transpose hooks, plus one unrecognised event, matching the inventory document exactly. The CLI inventory reports higher totals because it also counts the 65 SPK renditions; restricted to ADL and ROL it gives the same 3,523 / 858 / 10. That scope difference already exists on `feature/p1-mi2-dos-music` and is unchanged by the merge. |
+
+Not run here: Windows Tkinter tests, the Woodtick AdLib render (needs the
+instrumented ScummVM build and save), and the MI2SE PowerShell exports
+(need vgmstream and the Special Edition files). These remain owner-side
+checks on Windows.

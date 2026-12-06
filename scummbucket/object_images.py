@@ -221,16 +221,20 @@ def _decode_zplane(data: bytes, plane, *, width: int, height: int) -> bytes:
           "Z plane strip-offset table too short", offset=plane.offset)
     offsets = [struct.unpack_from("<H", data, plane.offset + 8 + i * 2)[0]
                for i in range(strips)]
-    _need(all(min_offset <= x < plane.length for x in offsets),
+    _need(all(x == 0 or min_offset <= x < plane.length for x in offsets),
           "ZPLANE_OFFSET_INVALID", "Z plane strip offset is out of bounds",
           offset=plane.offset)
-    _need(all(a < b for a, b in zip(offsets, offsets[1:])),
+    occupied = [offset for offset in offsets if offset]
+    _need(all(a < b for a, b in zip(occupied, occupied[1:])),
           "ZPLANE_OFFSET_ORDER_INVALID", "Z plane strip offsets out of order",
           offset=plane.offset)
     mask = bytearray(width * height)
+    ends = dict(zip(occupied, occupied[1:] + [plane.length]))
     for strip, relative in enumerate(offsets):
+        if not relative:
+            continue
         start = plane.offset + relative
-        end = plane.offset + (offsets[strip + 1] if strip + 1 < strips else plane.length)
+        end = plane.offset + ends[relative]
         scanlines, consumed = decode_mask_strip(data[start:end], height)
         _need(not any(data[start + consumed:end]), "MASK_TRAILING_NONZERO",
               "Depth-mask strip contains nonzero trailing bytes",
@@ -279,6 +283,22 @@ def decode_object_state_indexed(data: bytes, *, obim_offset: int, state_tag: str
                 "source_length": found[0].length,
                 "strip_codecs": records, "zplane_tags": sorted(p.tag for p in planes)}
     return metadata, indexed, alpha, planes
+
+
+def decode_indexed_object_state(data: bytes, *, obim_offset: int, state_tag: str,
+                                transparent_color: int, include_masks: bool = True):
+    """Return native indices, opacity and individual decoded depth planes."""
+    metadata, indices, opacity, planes = decode_object_state_indexed(
+        data, obim_offset=obim_offset, state_tag=state_tag, transparent_color=transparent_color)
+    masks = {}
+    seen = set()
+    for plane in planes:
+        if plane.tag[2:].isdigit():
+            _need(plane.tag not in seen, "ZPLANE_DUPLICATE", "Repeated Z plane tag", offset=plane.offset)
+            seen.add(plane.tag)
+            if include_masks:
+                masks[plane.tag] = _decode_zplane(data, plane, width=metadata["width"], height=metadata["height"])
+    return metadata, indices, opacity, masks
 
 
 def decode_object_state(data: bytes, *, obim_offset: int, state_tag: str,
@@ -341,9 +361,12 @@ def export_object_images(input_path: str | Path, output_dir: str | Path, *,
         problem("MANIFEST_EXISTS", "Existing manifest; refusing overwrite")
         return report
     try:
-        _, raw, _, label = _read_pair(src)
+        index_bytes, raw, index_label, label = _read_pair(src)
     except (InspectionError, OSError, ValueError) as exc:
         problem("IMAGE_EXPORT_INPUT_READ_FAILED", str(exc))
+        return report
+    if sha256(index_bytes).hexdigest() != inventory["sources"][0]["sha256"]:
+        problem("IMAGE_EXPORT_INDEX_CHANGED", "Index file SHA-256 changed after inventory")
         return report
     if sha256(raw).hexdigest() != inventory["sources"][1]["sha256"]:
         problem("IMAGE_EXPORT_SOURCE_CHANGED", "Resource file SHA-256 changed after inventory")

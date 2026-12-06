@@ -17,7 +17,7 @@ import struct
 
 from .extraction import _write_new_verified
 from .inspector import chunks, inspect, _read_pair, XOR_KEY, InspectionError
-from .object_images import ImageDecodeError, decode_strip, encode_png, MAX_PIXELS
+from .object_images import ImageDecodeError, _decode_zplane, decode_strip, encode_png, MAX_PIXELS
 
 MAX_SIMULATED_TICKS = 4096
 MAX_SNAPSHOTS = 16
@@ -43,7 +43,8 @@ def _one(children, tag: str):
 
 
 def decode_room_background_indexed(data: bytes, *, room_offset: int,
-                                   room_length: int, allow_transparency: bool = False) -> dict:
+                                   room_length: int, allow_transparency: bool = False,
+                                   include_masks: bool = False) -> dict:
     """Decode RMIM > IM00 > SMAP to palette indices, not pre-colored pixels."""
     _require(0 <= room_offset <= len(data) - 8 and
              8 <= room_length <= len(data) - room_offset,
@@ -132,7 +133,7 @@ def decode_room_background_indexed(data: bytes, *, room_offset: int,
         strips.append({"index": strip, "source_offset": start, "codec": codec,
                        "compressed_length": end - start - 1,
                        "consumed_length": consumed})
-    return {
+    result = {
         **({"alpha": bytes(alpha), "transparent_index": transparent_index,
             "transparent_strips": transparent_strips,
             "alpha_sha256": sha256(alpha).hexdigest()} if allow_transparency else {}),
@@ -148,6 +149,25 @@ def decode_room_background_indexed(data: bytes, *, room_offset: int,
                    "clut_offset": clut.offset, "rmim_offset": rmim.offset,
                    "im00_offset": im00.offset, "smap_offset": smap.offset},
     }
+    if include_masks:
+        rmih = _one(rmim_children, "RMIH")
+        _require(rmih.length >= 10, "BACKGROUND_RMIH_TRUNCATED", "Missing depth plane count")
+        plane_count = struct.unpack_from("<H", data, rmih.offset + 8)[0] + 1
+        _require(1 <= plane_count <= 8, "BACKGROUND_ZPLANE_COUNT", "Unsupported depth plane count")
+        result["zplane_count"] = plane_count
+        result["source"]["rmih_offset"] = rmih.offset
+        planes = [node for node in im00_children if node.tag.startswith("ZP")]
+        _require(all(node.tag in {f"ZP{n:02d}" for n in range(1, 9)} for node in planes),
+                 "BACKGROUND_ZPLANE_UNSUPPORTED", "Unexpected Z-plane identifier")
+        _require(len({node.tag for node in planes}) == len(planes),
+                 "BACKGROUND_ZPLANE_DUPLICATE", "Duplicate background mask plane")
+        result["zplane_masks"] = {
+            node.tag: dict(pixels=_decode_zplane(data, node, width=width, height=height),
+                           offset=node.offset, byte_length=node.length,
+                           strip_offsets=list(struct.unpack_from(f"<{width // 8}H", data, node.offset + 8)))
+            for node in planes
+        }
+    return result
 
 
 def prepare_cycles(records: list[dict]) -> tuple[list[dict], list[dict]]:
@@ -316,9 +336,11 @@ def palette_probe(input_path: str | Path, output_dir: str | Path, *,
         problem("OUTPUT_COLLISION", "Output directory is a symlink or manifest exists")
         return report
     try:
-        _, raw, _, label = _read_pair(src)
+        index_raw, raw, _, label = _read_pair(src)
+        _require(sha256(index_raw).hexdigest() == inv["sources"][0]["sha256"],
+                 "SOURCE_CHANGED", "Index hash changed after inspection")
         _require(sha256(raw).hexdigest() == inv["sources"][1]["sha256"],
-                 "SOURCE_CHANGED", "Source hash changed after inspection")
+                 "SOURCE_CHANGED", "Resource hash changed after inspection")
         decoded = bytes(x ^ XOR_KEY for x in raw)
         room = scenes[0]
         bg = decode_room_background_indexed(

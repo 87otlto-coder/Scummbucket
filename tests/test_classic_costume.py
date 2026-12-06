@@ -1,3 +1,5 @@
+import os
+from pathlib import Path
 import unittest
 
 from scummbucket.classic_costume import ClassicCostume, TruncatedCelError, apply_depth, compose
@@ -181,3 +183,11 @@ class CostumeTests(unittest.TestCase):
     def test_mask_preserves_background_indices(self):
         self.assertEqual(apply_depth(bytes(range(8)), bytes([30])*8, b"\x81"),
                          bytes([30, 1, 2, 3, 4, 5, 6, 30]))
+    @unittest.skipUnless(os.getenv("SCUMMBUCKET_COSTUME_FIXTURE"), "private Room 23 evidence")
+    def test_all_original_frame_pairs(self):
+        from tools.verify_room23_costume import verify
+        result = verify(Path(os.environ["SCUMMBUCKET_COSTUME_FIXTURE"]))
+        self.assertEqual([r["id"] for r in result["frames"]], list(range(1, 88)))
+        self.assertEqual(result["totals"], {"control": 0, "normal": 0})
+        self.assertEqual(sum(r["suppressed_indices"] for r in result["frames"]), 2036)
+        self.assertEqual(result["frames"][29]["suppressed_indices"], 546)

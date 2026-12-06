@@ -16,6 +16,9 @@ from .palette_sequence import export_palette_sequence
 from .palette_gif import export_palette_gif
 from .palette_events import export_palette_events
 from .palette_bundle_render import render_palette_event_bundle
+from .palette_event_gif import export_palette_event_gif
+from .engine_trace_import import import_scummvm_palette_log
+from .room23_capture_research import analyze_room23_capture
 
 
 def main(argv=None) -> int:
@@ -77,6 +80,10 @@ def main(argv=None) -> int:
     gif_scene.add_argument("--fps", default="12")
     gif_scene.add_argument("--loop", action="store_true")
 
+    pano = sub.add_parser("panorama", help="Export native indexed room background and separate layers")
+    pano.add_argument("input")
+    pano.add_argument("--room", type=int, required=True)
+    pano.add_argument("--output", required=True)
     command = sub.add_parser("inspect", help="Inspect a ZIP, game folder or MONKEY2.000 file")
     command.add_argument("input")
     command.add_argument("--json", action="store_true", help="Print complete JSON report")
@@ -196,6 +203,39 @@ def main(argv=None) -> int:
                               help="New folder for indexed PNG frames and render manifest")
     event_render.add_argument("--json", action="store_true",
                               help="Print complete result as JSON")
+    event_gif = sub.add_parser(
+        "render-event-gif",
+        help="Export play-once GIF from saved palette event boundaries, no archive")
+    event_gif.add_argument("bundle", help="Folder containing timeline.json and indexed source")
+    event_gif.add_argument("--output", required=True,
+                           help="New .gif path; .manifest.json is written beside it")
+    event_gif.add_argument("--json", action="store_true",
+                           help="Print complete result as JSON")
+    engine_log = sub.add_parser(
+        "import-scummvm-palette-log",
+        help="Import a privately instrumented real-engine palette log to trace schema")
+    engine_log.add_argument("raw_log", help="Completed SBP4 raw log from patched ScummVM")
+    engine_log.add_argument("--resource-file", required=True,
+                            help="The exact original MONKEY2.001 file used during capture")
+    engine_log.add_argument("--engine-commit", required=True,
+                            help="Full 40-character lowercase git rev-parse HEAD from ScummVM")
+    engine_log.add_argument("--expected-source-sha256",
+                            help="Optional expected fingerprint to prevent edition mixing")
+    engine_log.add_argument("--output", required=True,
+                            help="New trace JSON file; existing output is never overwritten")
+    engine_log.add_argument("--json", action="store_true",
+                            help="Print detailed import report")
+    forensic = sub.add_parser(
+        "analyze-room23-palette-log",
+        help="Forensic phase-aware analysis of a Room 23 raw SBP4 log, including incomplete captures")
+    forensic.add_argument("input", help="Authorized original DOS VGA MI2 ZIP, game folder or index file")
+    forensic.add_argument("--raw-log", required=True, help="Actual unmodified SBP4 log from patched ScummVM")
+    forensic.add_argument("--output", required=True, help="New JSON forensic report; no overwrites")
+    forensic.add_argument("--json", action="store_true", help="Print entire forensic report")
+    native = sub.add_parser("export-room23-capture", help="Export native background PNGs at SBP4 sample times")
+    native.add_argument("input")
+    native.add_argument("--raw-log", required=True)
+    native.add_argument("--output-dir", required=True, help="New directory for frames, player and manifest")
     args = parser.parse_args(argv)
     if args.command == "font-studio":
         from .font_studio import export_font
@@ -299,6 +339,90 @@ def main(argv=None) -> int:
         print(f"Wrote {len(report['sounds'])} sound slots to {args.output_dir}")
         return 0
 
+    if args.command == "panorama":
+        from .panorama import export_panorama
+        report = export_panorama(args.input, args.output, args.room)
+        print(f"{report['width']} x {report['height']}, {len(report['files'])} files in {args.output}")
+        for diagnostic in report["diagnostics"]:
+            print(diagnostic, file=sys.stderr)
+        return 2 if report["diagnostics"] else 0
+
+    if args.command == "export-room23-capture":
+        from .room23_export import export_room23
+        try:
+            manifest = export_room23(args.input, args.raw_log, args.output_dir)
+        except Exception as exc:
+            print(f"Room 23 export failed: {exc}", file=sys.stderr)
+            return 2
+        print(f"Exported {len(manifest['frames'])} samples into {args.output_dir}")
+        return 0
+
+    if args.command == "analyze-room23-palette-log":
+        report = analyze_room23_capture(args.input, args.raw_log)
+        try:
+            with open(args.output, "x", encoding="utf-8") as output_file:
+                json.dump(report, output_file, indent=2)
+                output_file.write("\n")
+        except OSError as exc:
+            print(f"ERROR OUTPUT_WRITE_FAILED: {type(exc).__name__}: {exc}",
+                  file=sys.stderr)
+            return 2
+        if args.json:
+            print(json.dumps(report, indent=2))
+        else:
+            evidence = report.get("evidence") or {}
+            print(f"Room 23 raw palette research: {report['status']}")
+            print(f"Clock-segment cycle samples matching: {evidence.get('samples_matching_cycling', 0)} "
+                  f"/ {evidence.get('sample_count', 0)}; "
+                  f"held-out full-palette matches: {evidence.get('heldout_samples_matching', 0)}")
+            replay = evidence.get("continuous_scheduler")
+            if replay:
+                print(f"Continuous scheduler: {replay['status']}, "
+                      f"{replay.get('heldout_matches', 0)} / {replay['heldout_samples']} "
+                      "held-out full palettes match")
+            print("Capture completion is reported separately. An incomplete trace "
+                  "never becomes a complete capture through phase alignment.")
+            for issue in report["diagnostics"]:
+                print(f"{issue['severity'].upper()} {issue['code']}: "
+                      f"{issue['message']}", file=sys.stderr)
+        return 0 if report["status"] == "success" else 2
+
+    if args.command == "import-scummvm-palette-log":
+        report = import_scummvm_palette_log(
+            args.raw_log, args.resource_file, args.output,
+            engine_commit=args.engine_commit,
+            expected_source_sha256=args.expected_source_sha256)
+        if args.json:
+            print(json.dumps(report, indent=2))
+        else:
+            print(f"ScummVM palette log import: {report['status']}")
+            print(f"Samples: {report['samples']}; output: {report['output']}")
+            print("Captured palette/timer values are external evidence, not "
+                  "an authenticated engine execution or completed fidelity test.")
+            for issue in report["diagnostics"]:
+                print(f"{issue['severity'].upper()} {issue['code']}: "
+                      f"{issue['message']}", file=sys.stderr)
+        return 0 if report["status"] == "success" else 2
+
+    if args.command == "render-event-gif":
+        report = export_palette_event_gif(args.bundle, args.output)
+        if args.json:
+            print(json.dumps(report, indent=2))
+        else:
+            summary = report.get("summary", {})
+            print(f"Palette event GIF: {report['status']} ({args.bundle})")
+            print(f"GIF frames: {summary.get('gif_frames_written', 0)} "
+                  f"from {summary.get('original_event_ticks', 'unknown')} saved event ticks; "
+                  f"visible boundaries: {summary.get('visible_event_boundaries', 'unknown')}")
+            print(f"Output: {report['output']}")
+            print(f"Manifest: {report['manifest']}")
+            print("Source data: saved event bundle only; no game archive reopened.")
+            print("Timing: synthetic palette events, not an observed engine clock; "
+                  "GIF plays once.")
+            for issue in report["diagnostics"]:
+                print(f"{issue['severity'].upper()} {issue['code']}: "
+                      f"{issue['message']}", file=sys.stderr)
+        return 0 if report["status"] == "success" else 2
 
     if args.command == "render-events":
         report = render_palette_event_bundle(

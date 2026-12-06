@@ -1,0 +1,1569 @@
+{
+  "schema": "scummbucket-mi2-c5-candidate-review/1",
+  "archive_sha256": "fa23ba097c30a66df9fbaf436d0381cd4747220ce7a2b315290dea167535d0cf",
+  "audit_sha256": "cbc8129cf6ceba96b6e2f8a09bb009be36763b8a45e78a54b8192adf5477e69b",
+  "overview_sha256": "b4bfb59b1fba08093590b137cd5626840ae4801e1f5bf774058a3337d163416b",
+  "overview_index_sha256": "8dbe64365657a9bed56e35151a413ba71a47e072956ac42e8dc1c11b43e7fbee",
+  "private_review": {
+    "filename": "MI2_C5_candidate_review.json",
+    "sha256": "a3d8215a776007fabbd37ec47f6a5ae9b4bf2f28f10dc4c7f4b7996a659f6ce9",
+    "bytes": 166713,
+    "category_group_flag_fingerprint_fnv32": 246682958
+  },
+  "coverage": {
+    "costumes": 162,
+    "sheets_inspected": 7,
+    "visible_pose_locators_matched": 161,
+    "failed_locator": 129,
+    "unique_page_tile_locators": 162,
+    "category_counts": {
+      "character": 121,
+      "creature": 15,
+      "environmental_effect": 6,
+      "prop_or_component": 11,
+      "unclassified": 8,
+      "failed": 1
+    },
+    "group_counts": {
+      "guybrush_like": 58,
+      "lechuck_like": 10,
+      "largo_like": 5,
+      "elaine_like": 2,
+      "chef_like": 2,
+      "large_blue_coat_character": 3,
+      "grey_creature_pair": 2
+    },
+    "compound_review_flags": 55
+  },
+  "existing_overlay": {
+    "blob": "88333280cc753a4dd4a5de836c1ce87063c42a09",
+    "annotations_preserved": 9,
+    "verified_existing": [
+      16,
+      76
+    ],
+    "production_changed": false
+  },
+  "historical_anchors": [
+    {
+      "costume": 76,
+      "room": 9,
+      "actor": 10,
+      "animation": 6,
+      "facing": 0,
+      "slot": 27,
+      "cursor_period_ticks": 22,
+      "distinct_anchored_poses": 20,
+      "source": "docs/M3_ROOM9_PIANO_EVIDENCE.md",
+      "prior_observed_samples": 76,
+      "prior_limb_mismatches": 0,
+      "scope": "Forced entry/script 217; 22 cursor poses, 100 ms median advancement. Current 20 distinct anchored visuals not same metric."
+    },
+    {
+      "costume": 41,
+      "room": 12,
+      "actor": 8,
+      "animation": 6,
+      "facing": 180,
+      "slot": 26,
+      "cursor_period_ticks": 4,
+      "distinct_anchored_poses": 3,
+      "source": "docs/M3_ROOM9_PIANO_EVIDENCE.md",
+      "prior_observed_samples": 67,
+      "prior_limb_mismatches": 0,
+      "scope": "Forced entry/script 203; four cursor poses, 100 ms median. No new identity claim."
+    },
+    {
+      "costume": 16,
+      "room": 7,
+      "actor": 6,
+      "source": "docs/M4_ASSET_COVERAGE.md",
+      "prior_observed_samples": 320,
+      "prior_persistent_with_direction_mismatches": 0,
+      "prior_cold_mismatches": 322,
+      "scope": "Persistent replay including three facing changes; one post-turn indexed draw matches all 46080 pixels, cold control differs by 368. Do not claim arbitrary cold actions complete."
+    }
+  ],
+  "environmental_review_priority": [
+    27,
+    28,
+    39,
+    42,
+    43,
+    73,
+    76,
+    82,
+    84,
+    110,
+    111,
+    112,
+    113,
+    114,
+    115,
+    136
+  ],
+  "records": [
+    {
+      "costume": 1,
+      "category_candidate": "character",
+      "group_candidate": "guybrush_like",
+      "verification": "suggested",
+      "compound_or_partial_review": true,
+      "overview_page": "overview-01.png",
+      "overview_tile": 1
+    },
+    {
+      "costume": 2,
+      "category_candidate": "unclassified",
+      "group_candidate": null,
+      "verification": "unclassified",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-01.png",
+      "overview_tile": 2
+    },
+    {
+      "costume": 3,
+      "category_candidate": "character",
+      "group_candidate": null,
+      "verification": "suggested",
+      "compound_or_partial_review": true,
+      "overview_page": "overview-01.png",
+      "overview_tile": 3
+    },
+    {
+      "costume": 4,
+      "category_candidate": "character",
+      "group_candidate": "chef_like",
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-01.png",
+      "overview_tile": 4
+    },
+    {
+      "costume": 5,
+      "category_candidate": "creature",
+      "group_candidate": null,
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-01.png",
+      "overview_tile": 5
+    },
+    {
+      "costume": 6,
+      "category_candidate": "character",
+      "group_candidate": null,
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-01.png",
+      "overview_tile": 6
+    },
+    {
+      "costume": 7,
+      "category_candidate": "unclassified",
+      "group_candidate": null,
+      "verification": "unclassified",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-01.png",
+      "overview_tile": 7
+    },
+    {
+      "costume": 8,
+      "category_candidate": "character",
+      "group_candidate": null,
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-01.png",
+      "overview_tile": 8
+    },
+    {
+      "costume": 9,
+      "category_candidate": "character",
+      "group_candidate": "large_blue_coat_character",
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-01.png",
+      "overview_tile": 9
+    },
+    {
+      "costume": 10,
+      "category_candidate": "character",
+      "group_candidate": null,
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-01.png",
+      "overview_tile": 10
+    },
+    {
+      "costume": 11,
+      "category_candidate": "prop_or_component",
+      "group_candidate": null,
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-01.png",
+      "overview_tile": 11
+    },
+    {
+      "costume": 12,
+      "category_candidate": "prop_or_component",
+      "group_candidate": null,
+      "verification": "suggested",
+      "compound_or_partial_review": true,
+      "overview_page": "overview-01.png",
+      "overview_tile": 12
+    },
+    {
+      "costume": 13,
+      "category_candidate": "character",
+      "group_candidate": null,
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-01.png",
+      "overview_tile": 13
+    },
+    {
+      "costume": 14,
+      "category_candidate": "character",
+      "group_candidate": null,
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-01.png",
+      "overview_tile": 14
+    },
+    {
+      "costume": 15,
+      "category_candidate": "creature",
+      "group_candidate": null,
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-01.png",
+      "overview_tile": 15
+    },
+    {
+      "costume": 16,
+      "category_candidate": "character",
+      "group_candidate": "largo_like",
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-01.png",
+      "overview_tile": 16
+    },
+    {
+      "costume": 17,
+      "category_candidate": "character",
+      "group_candidate": null,
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-01.png",
+      "overview_tile": 17
+    },
+    {
+      "costume": 18,
+      "category_candidate": "character",
+      "group_candidate": null,
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-01.png",
+      "overview_tile": 18
+    },
+    {
+      "costume": 19,
+      "category_candidate": "character",
+      "group_candidate": null,
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-01.png",
+      "overview_tile": 19
+    },
+    {
+      "costume": 20,
+      "category_candidate": "character",
+      "group_candidate": null,
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-01.png",
+      "overview_tile": 20
+    },
+    {
+      "costume": 21,
+      "category_candidate": "unclassified",
+      "group_candidate": null,
+      "verification": "unclassified",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-01.png",
+      "overview_tile": 21
+    },
+    {
+      "costume": 22,
+      "category_candidate": "character",
+      "group_candidate": null,
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-01.png",
+      "overview_tile": 22
+    },
+    {
+      "costume": 23,
+      "category_candidate": "character",
+      "group_candidate": null,
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-01.png",
+      "overview_tile": 23
+    },
+    {
+      "costume": 24,
+      "category_candidate": "character",
+      "group_candidate": null,
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-01.png",
+      "overview_tile": 24
+    },
+    {
+      "costume": 25,
+      "category_candidate": "character",
+      "group_candidate": null,
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-02.png",
+      "overview_tile": 1
+    },
+    {
+      "costume": 26,
+      "category_candidate": "character",
+      "group_candidate": "guybrush_like",
+      "verification": "suggested",
+      "compound_or_partial_review": true,
+      "overview_page": "overview-02.png",
+      "overview_tile": 2
+    },
+    {
+      "costume": 27,
+      "category_candidate": "environmental_effect",
+      "group_candidate": null,
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-02.png",
+      "overview_tile": 3
+    },
+    {
+      "costume": 28,
+      "category_candidate": "environmental_effect",
+      "group_candidate": null,
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-02.png",
+      "overview_tile": 4
+    },
+    {
+      "costume": 29,
+      "category_candidate": "character",
+      "group_candidate": null,
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-02.png",
+      "overview_tile": 5
+    },
+    {
+      "costume": 30,
+      "category_candidate": "character",
+      "group_candidate": null,
+      "verification": "suggested",
+      "compound_or_partial_review": true,
+      "overview_page": "overview-02.png",
+      "overview_tile": 6
+    },
+    {
+      "costume": 31,
+      "category_candidate": "character",
+      "group_candidate": null,
+      "verification": "suggested",
+      "compound_or_partial_review": true,
+      "overview_page": "overview-02.png",
+      "overview_tile": 7
+    },
+    {
+      "costume": 32,
+      "category_candidate": "character",
+      "group_candidate": null,
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-02.png",
+      "overview_tile": 8
+    },
+    {
+      "costume": 33,
+      "category_candidate": "character",
+      "group_candidate": null,
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-02.png",
+      "overview_tile": 9
+    },
+    {
+      "costume": 34,
+      "category_candidate": "prop_or_component",
+      "group_candidate": null,
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-02.png",
+      "overview_tile": 10
+    },
+    {
+      "costume": 35,
+      "category_candidate": "character",
+      "group_candidate": "guybrush_like",
+      "verification": "suggested",
+      "compound_or_partial_review": true,
+      "overview_page": "overview-02.png",
+      "overview_tile": 11
+    },
+    {
+      "costume": 36,
+      "category_candidate": "prop_or_component",
+      "group_candidate": null,
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-02.png",
+      "overview_tile": 12
+    },
+    {
+      "costume": 37,
+      "category_candidate": "character",
+      "group_candidate": "guybrush_like",
+      "verification": "suggested",
+      "compound_or_partial_review": true,
+      "overview_page": "overview-02.png",
+      "overview_tile": 13
+    },
+    {
+      "costume": 38,
+      "category_candidate": "character",
+      "group_candidate": "guybrush_like",
+      "verification": "suggested",
+      "compound_or_partial_review": true,
+      "overview_page": "overview-02.png",
+      "overview_tile": 14
+    },
+    {
+      "costume": 39,
+      "category_candidate": "creature",
+      "group_candidate": null,
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-02.png",
+      "overview_tile": 15
+    },
+    {
+      "costume": 40,
+      "category_candidate": "character",
+      "group_candidate": null,
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-02.png",
+      "overview_tile": 16
+    },
+    {
+      "costume": 41,
+      "category_candidate": "creature",
+      "group_candidate": null,
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-02.png",
+      "overview_tile": 17
+    },
+    {
+      "costume": 42,
+      "category_candidate": "creature",
+      "group_candidate": null,
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-02.png",
+      "overview_tile": 18
+    },
+    {
+      "costume": 43,
+      "category_candidate": "environmental_effect",
+      "group_candidate": null,
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-02.png",
+      "overview_tile": 19
+    },
+    {
+      "costume": 44,
+      "category_candidate": "character",
+      "group_candidate": null,
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-02.png",
+      "overview_tile": 20
+    },
+    {
+      "costume": 45,
+      "category_candidate": "character",
+      "group_candidate": "chef_like",
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-02.png",
+      "overview_tile": 21
+    },
+    {
+      "costume": 46,
+      "category_candidate": "character",
+      "group_candidate": null,
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-02.png",
+      "overview_tile": 22
+    },
+    {
+      "costume": 47,
+      "category_candidate": "character",
+      "group_candidate": "guybrush_like",
+      "verification": "suggested",
+      "compound_or_partial_review": true,
+      "overview_page": "overview-02.png",
+      "overview_tile": 23
+    },
+    {
+      "costume": 48,
+      "category_candidate": "character",
+      "group_candidate": "guybrush_like",
+      "verification": "suggested",
+      "compound_or_partial_review": true,
+      "overview_page": "overview-02.png",
+      "overview_tile": 24
+    },
+    {
+      "costume": 49,
+      "category_candidate": "prop_or_component",
+      "group_candidate": null,
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-03.png",
+      "overview_tile": 1
+    },
+    {
+      "costume": 50,
+      "category_candidate": "character",
+      "group_candidate": "guybrush_like",
+      "verification": "suggested",
+      "compound_or_partial_review": true,
+      "overview_page": "overview-03.png",
+      "overview_tile": 2
+    },
+    {
+      "costume": 51,
+      "category_candidate": "character",
+      "group_candidate": "guybrush_like",
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-03.png",
+      "overview_tile": 3
+    },
+    {
+      "costume": 52,
+      "category_candidate": "character",
+      "group_candidate": null,
+      "verification": "suggested",
+      "compound_or_partial_review": true,
+      "overview_page": "overview-03.png",
+      "overview_tile": 4
+    },
+    {
+      "costume": 53,
+      "category_candidate": "character",
+      "group_candidate": null,
+      "verification": "suggested",
+      "compound_or_partial_review": true,
+      "overview_page": "overview-03.png",
+      "overview_tile": 5
+    },
+    {
+      "costume": 54,
+      "category_candidate": "character",
+      "group_candidate": "guybrush_like",
+      "verification": "suggested",
+      "compound_or_partial_review": true,
+      "overview_page": "overview-03.png",
+      "overview_tile": 6
+    },
+    {
+      "costume": 55,
+      "category_candidate": "character",
+      "group_candidate": "guybrush_like",
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-03.png",
+      "overview_tile": 7
+    },
+    {
+      "costume": 56,
+      "category_candidate": "character",
+      "group_candidate": null,
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-03.png",
+      "overview_tile": 8
+    },
+    {
+      "costume": 57,
+      "category_candidate": "unclassified",
+      "group_candidate": null,
+      "verification": "unclassified",
+      "compound_or_partial_review": true,
+      "overview_page": "overview-03.png",
+      "overview_tile": 9
+    },
+    {
+      "costume": 58,
+      "category_candidate": "character",
+      "group_candidate": "guybrush_like",
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-03.png",
+      "overview_tile": 10
+    },
+    {
+      "costume": 59,
+      "category_candidate": "character",
+      "group_candidate": "guybrush_like",
+      "verification": "suggested",
+      "compound_or_partial_review": true,
+      "overview_page": "overview-03.png",
+      "overview_tile": 11
+    },
+    {
+      "costume": 60,
+      "category_candidate": "character",
+      "group_candidate": "guybrush_like",
+      "verification": "suggested",
+      "compound_or_partial_review": true,
+      "overview_page": "overview-03.png",
+      "overview_tile": 12
+    },
+    {
+      "costume": 61,
+      "category_candidate": "character",
+      "group_candidate": "guybrush_like",
+      "verification": "suggested",
+      "compound_or_partial_review": true,
+      "overview_page": "overview-03.png",
+      "overview_tile": 13
+    },
+    {
+      "costume": 62,
+      "category_candidate": "character",
+      "group_candidate": "guybrush_like",
+      "verification": "suggested",
+      "compound_or_partial_review": true,
+      "overview_page": "overview-03.png",
+      "overview_tile": 14
+    },
+    {
+      "costume": 63,
+      "category_candidate": "character",
+      "group_candidate": "guybrush_like",
+      "verification": "suggested",
+      "compound_or_partial_review": true,
+      "overview_page": "overview-03.png",
+      "overview_tile": 15
+    },
+    {
+      "costume": 64,
+      "category_candidate": "prop_or_component",
+      "group_candidate": null,
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-03.png",
+      "overview_tile": 16
+    },
+    {
+      "costume": 65,
+      "category_candidate": "character",
+      "group_candidate": "guybrush_like",
+      "verification": "suggested",
+      "compound_or_partial_review": true,
+      "overview_page": "overview-03.png",
+      "overview_tile": 17
+    },
+    {
+      "costume": 66,
+      "category_candidate": "character",
+      "group_candidate": "guybrush_like",
+      "verification": "suggested",
+      "compound_or_partial_review": true,
+      "overview_page": "overview-03.png",
+      "overview_tile": 18
+    },
+    {
+      "costume": 67,
+      "category_candidate": "character",
+      "group_candidate": null,
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-03.png",
+      "overview_tile": 19
+    },
+    {
+      "costume": 68,
+      "category_candidate": "character",
+      "group_candidate": null,
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-03.png",
+      "overview_tile": 20
+    },
+    {
+      "costume": 69,
+      "category_candidate": "character",
+      "group_candidate": "guybrush_like",
+      "verification": "suggested",
+      "compound_or_partial_review": true,
+      "overview_page": "overview-03.png",
+      "overview_tile": 21
+    },
+    {
+      "costume": 70,
+      "category_candidate": "character",
+      "group_candidate": null,
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-03.png",
+      "overview_tile": 22
+    },
+    {
+      "costume": 71,
+      "category_candidate": "character",
+      "group_candidate": null,
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-03.png",
+      "overview_tile": 23
+    },
+    {
+      "costume": 72,
+      "category_candidate": "character",
+      "group_candidate": null,
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-03.png",
+      "overview_tile": 24
+    },
+    {
+      "costume": 73,
+      "category_candidate": "creature",
+      "group_candidate": null,
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-04.png",
+      "overview_tile": 1
+    },
+    {
+      "costume": 74,
+      "category_candidate": "character",
+      "group_candidate": "guybrush_like",
+      "verification": "suggested",
+      "compound_or_partial_review": true,
+      "overview_page": "overview-04.png",
+      "overview_tile": 2
+    },
+    {
+      "costume": 75,
+      "category_candidate": "character",
+      "group_candidate": "guybrush_like",
+      "verification": "suggested",
+      "compound_or_partial_review": true,
+      "overview_page": "overview-04.png",
+      "overview_tile": 3
+    },
+    {
+      "costume": 76,
+      "category_candidate": "creature",
+      "group_candidate": null,
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-04.png",
+      "overview_tile": 4
+    },
+    {
+      "costume": 77,
+      "category_candidate": "character",
+      "group_candidate": "lechuck_like",
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-04.png",
+      "overview_tile": 5
+    },
+    {
+      "costume": 78,
+      "category_candidate": "character",
+      "group_candidate": "elaine_like",
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-04.png",
+      "overview_tile": 6
+    },
+    {
+      "costume": 79,
+      "category_candidate": "character",
+      "group_candidate": "elaine_like",
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-04.png",
+      "overview_tile": 7
+    },
+    {
+      "costume": 80,
+      "category_candidate": "character",
+      "group_candidate": "guybrush_like",
+      "verification": "suggested",
+      "compound_or_partial_review": true,
+      "overview_page": "overview-04.png",
+      "overview_tile": 8
+    },
+    {
+      "costume": 81,
+      "category_candidate": "character",
+      "group_candidate": "guybrush_like",
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-04.png",
+      "overview_tile": 9
+    },
+    {
+      "costume": 82,
+      "category_candidate": "environmental_effect",
+      "group_candidate": null,
+      "verification": "suggested",
+      "compound_or_partial_review": true,
+      "overview_page": "overview-04.png",
+      "overview_tile": 10
+    },
+    {
+      "costume": 83,
+      "category_candidate": "character",
+      "group_candidate": "guybrush_like",
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-04.png",
+      "overview_tile": 11
+    },
+    {
+      "costume": 84,
+      "category_candidate": "environmental_effect",
+      "group_candidate": null,
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-04.png",
+      "overview_tile": 12
+    },
+    {
+      "costume": 85,
+      "category_candidate": "character",
+      "group_candidate": "guybrush_like",
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-04.png",
+      "overview_tile": 13
+    },
+    {
+      "costume": 86,
+      "category_candidate": "character",
+      "group_candidate": null,
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-04.png",
+      "overview_tile": 14
+    },
+    {
+      "costume": 87,
+      "category_candidate": "character",
+      "group_candidate": "guybrush_like",
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-04.png",
+      "overview_tile": 15
+    },
+    {
+      "costume": 88,
+      "category_candidate": "character",
+      "group_candidate": null,
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-04.png",
+      "overview_tile": 16
+    },
+    {
+      "costume": 89,
+      "category_candidate": "character",
+      "group_candidate": null,
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-04.png",
+      "overview_tile": 17
+    },
+    {
+      "costume": 90,
+      "category_candidate": "character",
+      "group_candidate": null,
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-04.png",
+      "overview_tile": 18
+    },
+    {
+      "costume": 91,
+      "category_candidate": "character",
+      "group_candidate": null,
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-04.png",
+      "overview_tile": 19
+    },
+    {
+      "costume": 92,
+      "category_candidate": "character",
+      "group_candidate": "guybrush_like",
+      "verification": "suggested",
+      "compound_or_partial_review": true,
+      "overview_page": "overview-04.png",
+      "overview_tile": 20
+    },
+    {
+      "costume": 93,
+      "category_candidate": "prop_or_component",
+      "group_candidate": null,
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-04.png",
+      "overview_tile": 21
+    },
+    {
+      "costume": 94,
+      "category_candidate": "character",
+      "group_candidate": "guybrush_like",
+      "verification": "suggested",
+      "compound_or_partial_review": true,
+      "overview_page": "overview-04.png",
+      "overview_tile": 22
+    },
+    {
+      "costume": 95,
+      "category_candidate": "character",
+      "group_candidate": "largo_like",
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-04.png",
+      "overview_tile": 23
+    },
+    {
+      "costume": 96,
+      "category_candidate": "character",
+      "group_candidate": "lechuck_like",
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-04.png",
+      "overview_tile": 24
+    },
+    {
+      "costume": 97,
+      "category_candidate": "character",
+      "group_candidate": "guybrush_like",
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-05.png",
+      "overview_tile": 1
+    },
+    {
+      "costume": 98,
+      "category_candidate": "character",
+      "group_candidate": null,
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-05.png",
+      "overview_tile": 2
+    },
+    {
+      "costume": 99,
+      "category_candidate": "character",
+      "group_candidate": "largo_like",
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-05.png",
+      "overview_tile": 3
+    },
+    {
+      "costume": 100,
+      "category_candidate": "unclassified",
+      "group_candidate": null,
+      "verification": "unclassified",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-05.png",
+      "overview_tile": 4
+    },
+    {
+      "costume": 101,
+      "category_candidate": "unclassified",
+      "group_candidate": null,
+      "verification": "unclassified",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-05.png",
+      "overview_tile": 5
+    },
+    {
+      "costume": 102,
+      "category_candidate": "prop_or_component",
+      "group_candidate": null,
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-05.png",
+      "overview_tile": 6
+    },
+    {
+      "costume": 103,
+      "category_candidate": "character",
+      "group_candidate": null,
+      "verification": "suggested",
+      "compound_or_partial_review": true,
+      "overview_page": "overview-05.png",
+      "overview_tile": 7
+    },
+    {
+      "costume": 104,
+      "category_candidate": "character",
+      "group_candidate": null,
+      "verification": "suggested",
+      "compound_or_partial_review": true,
+      "overview_page": "overview-05.png",
+      "overview_tile": 8
+    },
+    {
+      "costume": 105,
+      "category_candidate": "character",
+      "group_candidate": "guybrush_like",
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-05.png",
+      "overview_tile": 9
+    },
+    {
+      "costume": 106,
+      "category_candidate": "character",
+      "group_candidate": "guybrush_like",
+      "verification": "suggested",
+      "compound_or_partial_review": true,
+      "overview_page": "overview-05.png",
+      "overview_tile": 10
+    },
+    {
+      "costume": 107,
+      "category_candidate": "character",
+      "group_candidate": "guybrush_like",
+      "verification": "suggested",
+      "compound_or_partial_review": true,
+      "overview_page": "overview-05.png",
+      "overview_tile": 11
+    },
+    {
+      "costume": 108,
+      "category_candidate": "character",
+      "group_candidate": "guybrush_like",
+      "verification": "suggested",
+      "compound_or_partial_review": true,
+      "overview_page": "overview-05.png",
+      "overview_tile": 12
+    },
+    {
+      "costume": 109,
+      "category_candidate": "character",
+      "group_candidate": "largo_like",
+      "verification": "suggested",
+      "compound_or_partial_review": true,
+      "overview_page": "overview-05.png",
+      "overview_tile": 13
+    },
+    {
+      "costume": 110,
+      "category_candidate": "creature",
+      "group_candidate": null,
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-05.png",
+      "overview_tile": 14
+    },
+    {
+      "costume": 111,
+      "category_candidate": "creature",
+      "group_candidate": null,
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-05.png",
+      "overview_tile": 15
+    },
+    {
+      "costume": 112,
+      "category_candidate": "creature",
+      "group_candidate": null,
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-05.png",
+      "overview_tile": 16
+    },
+    {
+      "costume": 113,
+      "category_candidate": "creature",
+      "group_candidate": null,
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-05.png",
+      "overview_tile": 17
+    },
+    {
+      "costume": 114,
+      "category_candidate": "creature",
+      "group_candidate": null,
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-05.png",
+      "overview_tile": 18
+    },
+    {
+      "costume": 115,
+      "category_candidate": "creature",
+      "group_candidate": null,
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-05.png",
+      "overview_tile": 19
+    },
+    {
+      "costume": 116,
+      "category_candidate": "character",
+      "group_candidate": "guybrush_like",
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-05.png",
+      "overview_tile": 20
+    },
+    {
+      "costume": 117,
+      "category_candidate": "character",
+      "group_candidate": "guybrush_like",
+      "verification": "suggested",
+      "compound_or_partial_review": true,
+      "overview_page": "overview-05.png",
+      "overview_tile": 21
+    },
+    {
+      "costume": 118,
+      "category_candidate": "character",
+      "group_candidate": "guybrush_like",
+      "verification": "suggested",
+      "compound_or_partial_review": true,
+      "overview_page": "overview-05.png",
+      "overview_tile": 22
+    },
+    {
+      "costume": 119,
+      "category_candidate": "character",
+      "group_candidate": "guybrush_like",
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-05.png",
+      "overview_tile": 23
+    },
+    {
+      "costume": 120,
+      "category_candidate": "character",
+      "group_candidate": "guybrush_like",
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-05.png",
+      "overview_tile": 24
+    },
+    {
+      "costume": 121,
+      "category_candidate": "character",
+      "group_candidate": "guybrush_like",
+      "verification": "suggested",
+      "compound_or_partial_review": true,
+      "overview_page": "overview-06.png",
+      "overview_tile": 1
+    },
+    {
+      "costume": 122,
+      "category_candidate": "prop_or_component",
+      "group_candidate": null,
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-06.png",
+      "overview_tile": 2
+    },
+    {
+      "costume": 123,
+      "category_candidate": "character",
+      "group_candidate": "guybrush_like",
+      "verification": "suggested",
+      "compound_or_partial_review": true,
+      "overview_page": "overview-06.png",
+      "overview_tile": 3
+    },
+    {
+      "costume": 124,
+      "category_candidate": "character",
+      "group_candidate": "guybrush_like",
+      "verification": "suggested",
+      "compound_or_partial_review": true,
+      "overview_page": "overview-06.png",
+      "overview_tile": 4
+    },
+    {
+      "costume": 125,
+      "category_candidate": "unclassified",
+      "group_candidate": null,
+      "verification": "unclassified",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-06.png",
+      "overview_tile": 5
+    },
+    {
+      "costume": 126,
+      "category_candidate": "character",
+      "group_candidate": "guybrush_like",
+      "verification": "suggested",
+      "compound_or_partial_review": true,
+      "overview_page": "overview-06.png",
+      "overview_tile": 6
+    },
+    {
+      "costume": 127,
+      "category_candidate": "character",
+      "group_candidate": "guybrush_like",
+      "verification": "suggested",
+      "compound_or_partial_review": true,
+      "overview_page": "overview-06.png",
+      "overview_tile": 7
+    },
+    {
+      "costume": 128,
+      "category_candidate": "character",
+      "group_candidate": "lechuck_like",
+      "verification": "suggested",
+      "compound_or_partial_review": true,
+      "overview_page": "overview-06.png",
+      "overview_tile": 8
+    },
+    {
+      "costume": 129,
+      "category_candidate": "failed",
+      "group_candidate": null,
+      "verification": "unclassified",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-06.png",
+      "overview_tile": 9
+    },
+    {
+      "costume": 130,
+      "category_candidate": "unclassified",
+      "group_candidate": null,
+      "verification": "unclassified",
+      "compound_or_partial_review": true,
+      "overview_page": "overview-06.png",
+      "overview_tile": 10
+    },
+    {
+      "costume": 131,
+      "category_candidate": "character",
+      "group_candidate": "guybrush_like",
+      "verification": "suggested",
+      "compound_or_partial_review": true,
+      "overview_page": "overview-06.png",
+      "overview_tile": 11
+    },
+    {
+      "costume": 132,
+      "category_candidate": "character",
+      "group_candidate": "lechuck_like",
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-06.png",
+      "overview_tile": 12
+    },
+    {
+      "costume": 133,
+      "category_candidate": "character",
+      "group_candidate": null,
+      "verification": "suggested",
+      "compound_or_partial_review": true,
+      "overview_page": "overview-06.png",
+      "overview_tile": 13
+    },
+    {
+      "costume": 134,
+      "category_candidate": "character",
+      "group_candidate": "lechuck_like",
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-06.png",
+      "overview_tile": 14
+    },
+    {
+      "costume": 135,
+      "category_candidate": "character",
+      "group_candidate": "lechuck_like",
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-06.png",
+      "overview_tile": 15
+    },
+    {
+      "costume": 136,
+      "category_candidate": "environmental_effect",
+      "group_candidate": null,
+      "verification": "suggested",
+      "compound_or_partial_review": true,
+      "overview_page": "overview-06.png",
+      "overview_tile": 16
+    },
+    {
+      "costume": 137,
+      "category_candidate": "character",
+      "group_candidate": "largo_like",
+      "verification": "suggested",
+      "compound_or_partial_review": true,
+      "overview_page": "overview-06.png",
+      "overview_tile": 17
+    },
+    {
+      "costume": 138,
+      "category_candidate": "character",
+      "group_candidate": "guybrush_like",
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-06.png",
+      "overview_tile": 18
+    },
+    {
+      "costume": 139,
+      "category_candidate": "character",
+      "group_candidate": "guybrush_like",
+      "verification": "suggested",
+      "compound_or_partial_review": true,
+      "overview_page": "overview-06.png",
+      "overview_tile": 19
+    },
+    {
+      "costume": 140,
+      "category_candidate": "character",
+      "group_candidate": "lechuck_like",
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-06.png",
+      "overview_tile": 20
+    },
+    {
+      "costume": 141,
+      "category_candidate": "character",
+      "group_candidate": "guybrush_like",
+      "verification": "suggested",
+      "compound_or_partial_review": true,
+      "overview_page": "overview-06.png",
+      "overview_tile": 21
+    },
+    {
+      "costume": 142,
+      "category_candidate": "prop_or_component",
+      "group_candidate": null,
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-06.png",
+      "overview_tile": 22
+    },
+    {
+      "costume": 143,
+      "category_candidate": "character",
+      "group_candidate": "lechuck_like",
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-06.png",
+      "overview_tile": 23
+    },
+    {
+      "costume": 144,
+      "category_candidate": "character",
+      "group_candidate": "guybrush_like",
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-06.png",
+      "overview_tile": 24
+    },
+    {
+      "costume": 145,
+      "category_candidate": "character",
+      "group_candidate": null,
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-07.png",
+      "overview_tile": 1
+    },
+    {
+      "costume": 146,
+      "category_candidate": "character",
+      "group_candidate": null,
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-07.png",
+      "overview_tile": 2
+    },
+    {
+      "costume": 147,
+      "category_candidate": "character",
+      "group_candidate": "guybrush_like",
+      "verification": "suggested",
+      "compound_or_partial_review": true,
+      "overview_page": "overview-07.png",
+      "overview_tile": 3
+    },
+    {
+      "costume": 148,
+      "category_candidate": "prop_or_component",
+      "group_candidate": null,
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-07.png",
+      "overview_tile": 4
+    },
+    {
+      "costume": 149,
+      "category_candidate": "character",
+      "group_candidate": "guybrush_like",
+      "verification": "suggested",
+      "compound_or_partial_review": true,
+      "overview_page": "overview-07.png",
+      "overview_tile": 5
+    },
+    {
+      "costume": 150,
+      "category_candidate": "character",
+      "group_candidate": "guybrush_like",
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-07.png",
+      "overview_tile": 6
+    },
+    {
+      "costume": 151,
+      "category_candidate": "character",
+      "group_candidate": "lechuck_like",
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-07.png",
+      "overview_tile": 7
+    },
+    {
+      "costume": 152,
+      "category_candidate": "character",
+      "group_candidate": "guybrush_like",
+      "verification": "suggested",
+      "compound_or_partial_review": true,
+      "overview_page": "overview-07.png",
+      "overview_tile": 8
+    },
+    {
+      "costume": 153,
+      "category_candidate": "character",
+      "group_candidate": "guybrush_like",
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-07.png",
+      "overview_tile": 9
+    },
+    {
+      "costume": 154,
+      "category_candidate": "character",
+      "group_candidate": "guybrush_like",
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-07.png",
+      "overview_tile": 10
+    },
+    {
+      "costume": 155,
+      "category_candidate": "character",
+      "group_candidate": "guybrush_like",
+      "verification": "suggested",
+      "compound_or_partial_review": true,
+      "overview_page": "overview-07.png",
+      "overview_tile": 11
+    },
+    {
+      "costume": 156,
+      "category_candidate": "character",
+      "group_candidate": "lechuck_like",
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-07.png",
+      "overview_tile": 12
+    },
+    {
+      "costume": 157,
+      "category_candidate": "character",
+      "group_candidate": "large_blue_coat_character",
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-07.png",
+      "overview_tile": 13
+    },
+    {
+      "costume": 158,
+      "category_candidate": "character",
+      "group_candidate": "large_blue_coat_character",
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-07.png",
+      "overview_tile": 14
+    },
+    {
+      "costume": 159,
+      "category_candidate": "character",
+      "group_candidate": "guybrush_like",
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-07.png",
+      "overview_tile": 15
+    },
+    {
+      "costume": 160,
+      "category_candidate": "creature",
+      "group_candidate": "grey_creature_pair",
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-07.png",
+      "overview_tile": 16
+    },
+    {
+      "costume": 161,
+      "category_candidate": "creature",
+      "group_candidate": "grey_creature_pair",
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-07.png",
+      "overview_tile": 17
+    },
+    {
+      "costume": 162,
+      "category_candidate": "character",
+      "group_candidate": "guybrush_like",
+      "verification": "suggested",
+      "compound_or_partial_review": false,
+      "overview_page": "overview-07.png",
+      "overview_tile": 18
+    }
+  ],
+  "limitations": [
+    "Representative sample review only; not all selections visually inspected. Grouping suggests resemblance, not original identity or role, and compound sprites are not standalone actors.",
+    "No production labels changed. Unclassified and failed rows retained. Prior runtime anchors are historical source evidence; no fresh capture."
+  ]
+}

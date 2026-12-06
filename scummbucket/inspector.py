@@ -207,7 +207,12 @@ def _parse_index(data: bytes, source: str) -> tuple[dict, list[Chunk]]:
             number = _u16le(data, c.offset + 8)
             if c.length != 10 + 5 * number:
                 raise InspectionError("OBJECT_INDEX_LENGTH_INVALID", "DOBJ count does not match size", source, c.offset, c.tag)
-            index[c.tag] = {"global_object_slots": number}
+            owners = data[c.offset + 10:c.offset + 10 + number]
+            classes = c.offset + 10 + number
+            index[c.tag] = {"global_object_slots": number, "initial_objects": [
+                {"state": packed >> 4, "owner": packed & 15,
+                 "object_class": _u32le(data, classes + 4 * i)}
+                for i, packed in enumerate(owners)]}
         else:
             index[c.tag] = {"size": c.length, "offset": c.offset}
     for required in ("DROO", "DSCR", "DSOU", "DCOS", "DCHR", "DOBJ", "MAXS", "RNAM"):
@@ -331,7 +336,11 @@ def _parse_resource(data: bytes, source: str, diagnostics: list[Diagnostic]) -> 
                 cycles = _parse_cycles(data, c, source, room_id, diagnostics)
                 entry["palette_cycles"] = cycles
             if c.tag == "OBIM":
-                inside = chunks(data, c.offset + 8, c.end, source)
+                try:
+                    inside = chunks(data, c.offset + 8, c.end, source)
+                except InspectionError:
+                    # Scene inventory records the malformed OBIM with its room and offset.
+                    inside = []
                 states = [p.tag for p in inside if re.fullmatch(r"IM[0-9A-F]{2}", p.tag) and p.tag != "IMHD"]
                 entry["image_states"] = states
                 if len(states) >= 2:

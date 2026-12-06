@@ -715,3 +715,22 @@ If a mismatch occurs, report it and investigate native versus independent behavi
 - The object-code table has entrypoint offsets 58, 65, 52 and 66 (fallback), relative to the 94-byte OC chunk. Full handler bodies are now decoded. The three earlier raw `1B 02` hits are confirmed as instruction operands in scripts 200/201. Script 210 contains the interaction response sequence; script 213 is a side-selective visibility cleanup routine, not an animation controller.
 
 The priority is evidence quality, not the number of labels assigned.
+
+## C6 Windows continuation checkpoint
+
+[C6 completion and C7 handoff](research/C6_MI2_COMPLETION.md) records native Windows fixture validation at implementation commit
+`c0dcba811e591da5d208457c01c72115789f7b33`. The native MI2 relationship
+audit matched the independent structural totals for 110 rooms, 1,145 pairs,
+1,047 decoded states and 127 cycles. It decoded 1,037 depth planes and
+recorded visible palette-index overlap in 18 backgrounds and 29 object
+states. The Room 64 zero-delay record remains explicit.
+
+The checked-out MI1 and MI2 costume and relationship CLIs produced their
+private reports. Representative Windows checks reused the existing Room 7,
+9, 23 and 36 evidence. The private native-resolution Woodtick export and
+Workbench round trip demonstrate an authored scene with independently
+editable scenery, actors, palette and depth. The report scopes historical
+and new validations and lists remaining evidence gaps.
+
+Continue with C7 audio and font authoring using the original DOS hardware
+renditions and existing native glyph exports. Keep media in FIXTURE.

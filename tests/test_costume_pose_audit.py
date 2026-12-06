@@ -3,6 +3,7 @@ from hashlib import sha256
 from struct import pack, pack_into
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 from scummbucket.classic_costume import ClassicCostume
 from scummbucket.costume_pose_audit import (
@@ -59,6 +60,27 @@ class CostumePoseAuditTests(unittest.TestCase):
             row = audit_selection(ClassicCostume(fixture(commands)), 0)
             self.assertEqual(row["cursor_period_ticks"], 4)
             self.assertEqual((row["behavior"], row["visual_period_ticks"]), expected)
+
+    def test_identical_decoded_cels_reuse_signatures_without_collapsing_ticks(self):
+        costume = ClassicCostume(fixture())
+        with patch("scummbucket.costume_pose_audit.anchored_pose_signature",
+                   wraps=anchored_pose_signature) as signature:
+            row = audit_selection(costume, 0)
+        self.assertEqual(signature.call_count, 2)
+        self.assertEqual(row["cursor_period_ticks"], 4)
+        self.assertEqual(row["visual_period_ticks"], 4)
+        self.assertEqual(row["distinct_anchored_poses"], 2)
+        hashes = row["pose_sha256"]
+        self.assertEqual(hashes[0], hashes[3])
+        self.assertEqual(hashes[1], hashes[2])
+        self.assertNotEqual(hashes[0], hashes[1])
+        # Equal appearance must not merge cels with different relative origins.
+        raw = bytearray(fixture((0, 1, 0, 1)))
+        raw[10] = raw[9]  # same mapped palette index
+        raw[129] = 0x11   # same local palette slot; second cel still displaced
+        row = audit_selection(ClassicCostume(bytes(raw)), 0)
+        self.assertEqual(row["distinct_anchored_poses"], 2)
+        self.assertEqual(row["visual_period_ticks"], 2)
 
     def test_anchored_signatures_distinguish_sentinel_colors_and_displacement(self):
         costume = ClassicCostume(fixture())

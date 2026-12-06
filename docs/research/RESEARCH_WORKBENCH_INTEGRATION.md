@@ -44,13 +44,13 @@ search.
 | --- | --- |
 | Full unittest suite | **714 run, 703 passed, 11 skipped, 0 failed**. First run: 714 run, 12 skipped, one failed. Retest enabled the existing private Room 23 costume comparison alongside the two original archives, real descumm and the existing palette trace. Prior upstream Workbench baseline: 358 run, one skipped, zero failed. Hosted research reference supplied by the owner: 515 run, 15 skipped, zero failed. Fixture sets differ. |
 | Independent Z-planes, Room 7 | **87 frames**, 1,002,240 mask bytes, zero mask byte/bit and zero indexed back/front mismatches. Disabling ZP01 reproduced the 778 mismatches in the negative control. |
-| Independent Z-planes, Room 24 | **BLOCKED.** Missing pinned capture `CAPTURES/Room24-hook6b-ed69bee5d8f745ab98a84a5f13693ad2`. |
-| Independent Z-planes, Room 35 Bit92 clear | **BLOCKED.** Missing pinned capture `CAPTURES/Room35-c-clear-e3b0ac785cc4400bb79dcf4b0aa9852b`. |
-| Independent Z-planes, Room 35 Bit92 set | **BLOCKED.** Missing pinned capture `CAPTURES/Room35-c-set-8ab85a61cca349e4b9a5d5769df09052`. Both Room 35 cases also require the source-derived waterfall export. |
-| Room 7 complete-state replay, 968 frames | **BLOCKED.** Missing `CAPTURES/Room7/actor-state-b46a3b4f5f6b4db89a60fd6454eebed8`. |
-| Room 7 complete-state holdout, 566 frames | **BLOCKED.** Missing `CAPTURES/Room7/actor-state-ef14fd21090e45468c79d9aab416e637`. |
+| Independent Z-planes, Room 24 | **Passed on fresh recapture:** 64 frames, zero mask and indexed mismatches (see [fresh recaptures](#fresh-native-recaptures-for-owner-review)). Original pinned capture `CAPTURES/Room24-hook6b-ed69bee5d8f745ab98a84a5f13693ad2` is missing. |
+| Independent Z-planes, Room 35 Bit92 clear | **Passed on fresh recapture:** 32 frames, zero mismatches. Original pinned capture `CAPTURES/Room35-c-clear-e3b0ac785cc4400bb79dcf4b0aa9852b` is missing. |
+| Independent Z-planes, Room 35 Bit92 set | **Passed on fresh recapture:** 32 frames, zero mismatches. Original pinned capture `CAPTURES/Room35-c-set-8ab85a61cca349e4b9a5d5769df09052` is missing. Both cases used a regenerated source-derived waterfall export. |
+| Room 7 complete-state replay | Original 968-frame capture `CAPTURES/Room7/actor-state-b46a3b4f5f6b4db89a60fd6454eebed8` is missing. **Fresh 1,526-frame recapture:** 1,525 frames matched in diagnostic spans; frame 1273 is excluded by an instrumentation phase difference (actor scale recomputed between observations), so the strict full-recording gate is not met. |
+| Room 7 complete-state holdout | Original 566-frame capture `CAPTURES/Room7/actor-state-ef14fd21090e45468c79d9aab416e637` is missing. **Fresh 434-frame recapture:** all 868 COST calls matched; 431 frames matched in diagnostic spans; frames 128, 129 and 332 excluded by the same scale phase difference. Strict gate not met. |
 | Room 7 navigation export | **1,149 frames**, zero masked indexed differences against saved engine observations. The separate export verifier reopened and checked 1,149 PNGs for exact native index, palette and manifest integrity. |
-| Room 24 RNG replay, 64 frames | **BLOCKED.** Requires the same pinned Room 24 capture. |
+| Room 24 RNG replay, 64 frames | **Passed on fresh recapture** (entry local 2), with object states and positions matched. The pinned private unit test still expects the missing original capture (entry local 3) and remains skipped. |
 | Woodtick | **Passed.** Mixed-game colour isolation and PNG, GIF, compiled ZIP and editable project round trips. |
 | Scumm Bar | **Passed.** Mixed-game costume identities, motion, scale and depth. |
 | MI1 Room 48 | **Passed.** Archive palette preview, moving foreign actor and matching export. |
@@ -64,13 +64,13 @@ Room 24 capture, and Windows symlink availability.
 
 ## Gate and next step
 
-Phase 1 has landed as local history on the integration branch. Private
-acceptance remains blocked on the pinned captures. Phases 2 and 3 have
-therefore stayed at their gates. The existing Workbench still uses its
-current mask, actor playback and authored palette paths. The research
-modules are available independently. Restore the five exact capture folders
-and the Room 35 source export, then rerun the missing checks before merging
-the audio line. No branch was pushed.
+Phase 1 is on GitHub as `integration/research-into-workbench`. The five
+original pinned capture folders are missing; fresh recaptures from the same
+save, archives and ScummVM build reproduce the Z-plane and Room 24 results
+(below). The four Room 7 scale-phase frames remain unverified. Phases 2
+(audio) and 3 (Workbench wiring) are at their gates awaiting owner approval.
+The existing Workbench still uses its current mask, actor playback and
+authored palette paths; the research modules are available independently.
 
 ## Fresh native recaptures for owner review
 
@@ -110,3 +110,15 @@ Reports, raw captures, build provenance and diagnostic scripts are
 private. The reports are under
 `FIXTURE/REPORTS/integration-research-20261206-230558`. The fresh evidence
 is ready for owner review. The audio and UI phases remain gated.
+
+## Independent review (7 December 2026)
+
+A separate review re-created all four merges and found that every module,
+function, class and test from both research tips is present, and that the
+merge commits change only the conflicted files. On Linux the suite ran 707
+tests with no failures apart from four Tkinter-unavailable imports. The
+Room 24 check was reproduced independently from the raw recapture with a
+self-built 64-selection window: 64 frames, zero mismatches. Starting state 3
+is rejected by the continuity check, and a deliberately altered pixel and
+mask bit were each detected exactly once. Room 35 and Room 7 were not
+independently rerun.

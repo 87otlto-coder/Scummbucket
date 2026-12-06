@@ -9,15 +9,19 @@ from .extraction import _write_new_verified
 from .palette_gif import MAX_GIF_EXPANDED_PIXELS
 
 
-def export_scene_gif(scene, output, fps, *, loop=False):
+def export_scene_gif(scene, output, fps, *, loop=False, start_ms=0, end_ms=None):
     from PIL import Image
 
     fps = Fraction(fps)
     if not 0 < fps <= 60:
         raise ValueError("GIF FPS must be greater than zero and at most 60")
-    if scene.duration_ms > 600_000:
+    end_ms = scene.duration_ms if end_ms is None else end_ms
+    if not 0 <= start_ms < end_ms <= scene.duration_ms:
+        raise ValueError("GIF interval must lie within the scene")
+    duration_ms = end_ms - start_ms
+    if duration_ms > 600_000:
         raise ValueError("GIF previews are limited to 600 seconds")
-    count = ceil(scene.duration_ms * fps / 1000)
+    count = ceil(duration_ms * fps / 1000)
     if scene.size[0] * scene.size[1] * count > MAX_GIF_EXPANDED_PIXELS:
         raise ValueError("GIF preview exceeds the pixel budget; choose a lower frame rate")
     step = 1000 / fps
@@ -28,9 +32,9 @@ def export_scene_gif(scene, output, fps, *, loop=False):
     frames, durations = [], []
     for index in range(count):
         time = index * step
-        duration = boundary(min((index + 1) * step, scene.duration_ms)) - boundary(time)
+        duration = boundary(min((index + 1) * step, duration_ms)) - boundary(time)
         if duration:
-            frames.append(scene.frame_at(time))
+            frames.append(scene.frame_at(start_ms + time))
             durations.append(duration)
     if not frames:
         raise ValueError("Scene duration is too short for GIF timing")

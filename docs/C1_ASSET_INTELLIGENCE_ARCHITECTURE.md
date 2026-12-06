@@ -765,3 +765,20 @@ can reopen an exact sibling ZIP with a relocated registered catalogue.
 Windows checks reproduced the C8 Woodtick project, verified five native
 MI1 maze viewports, and exercised project reopen for MI1 Room 58 and MI2
 Rooms 9 and 36. The checkpoint is ready for bounded owner acceptance.
+
+
+## C9 product audit continuation
+
+Continue from the [product register](research/C9_PRODUCT_REGISTER.md) and
+[defect register](research/C9_PRODUCT_DEFECTS.md). The v1 library overlay
+now publishes supported C2 and C5 browsing suggestions alongside existing
+verified claims. Older catalogues pick up these annotations when opened.
+Catalogue bytes, scene dependency fingerprints and local annotations
+remain independent of bundled semantic updates. The registers distinguish
+earlier engine and reconstruction evidence from current product checks.
+
+The current Workbench exposes standalone MI2 hardware auditions, mapped
+Font Studio text, visual-period costume previews and inspected GIF loop
+regions. The [Workbench guide](M6_WORKBENCH.md) describes the supported
+entry points. Preserve sampled suggestions and existing verification
+levels when extending coverage.

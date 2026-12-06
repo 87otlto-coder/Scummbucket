@@ -18,7 +18,7 @@ class WorkbenchPlaybackTests(unittest.TestCase):
         keys = ["object:10:1", "object:2:11", "object:2:9", "room:70", "room:7"]
         self.assertEqual(sorted(keys, key=natural_key),
                          ["object:2:9", "object:2:11", "object:10:1", "room:7", "room:70"])
-        self.assertLess(natural_key("Animation 2 · Facing 90"), natural_key("Animation 2 · Facing 180"))
+        self.assertLess(natural_key("Animation 2 Â· Facing 90"), natural_key("Animation 2 Â· Facing 180"))
 
 
     def test_pose_and_one_shot_are_based_on_rendered_ticks(self):
@@ -39,6 +39,23 @@ class WorkbenchPlaybackTests(unittest.TestCase):
                 again,playing=timing.advance(200,MODES[1])
                 self.assertTrue(playing)
                 self.assertEqual(result.frame_at(again).getpixel((0,0)),(255,0,0,255))
+
+    def test_visible_loop_can_be_shorter_than_cursor_period(self):
+        class DuplicateCels(CostumeSequence):
+            def sample(self, elapsed, palette, size, screen):
+                colour = ("red", "blue")[int(elapsed // self.tick_ms) % 2]
+                return Frame(Image.new("RGBA", (1, 1), colour), (0, 0), 0)
+
+        sequence = DuplicateCels(None, (((1, 2, 3, 4, 5, 6), 0),),
+                                 0, 100, 255, bytes(768), False)
+        state = (0, sequence, (0, 0), 0, 100, 0, False, True, None, 0)
+        scene = Scene(Image.new("RGBA", (1, 1)), (0, 0), (1, 1), 6000,
+                      (("actor", (0,), (state,)),))
+        audit = costume_audit(scene)
+        self.assertEqual((audit["period_ticks"], audit["visual_period_ticks"]), (6, 2))
+        _, timing = costume_playback(scene)
+        self.assertEqual((timing.duration, timing.period), (200, 200))
+        self.assertEqual(timing.advance(325, MODES[0]), (125, True))
 
     def test_long_composite_is_sampled_and_never_certified_static(self):
         class LongCostume(CostumeSequence):

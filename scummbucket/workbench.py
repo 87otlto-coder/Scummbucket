@@ -27,7 +27,7 @@ from .workbench_palette import NoVisiblePaletteChange, palette_scene
 from .workbench_room_config import (ASSEMBLED_TRACKS, available_configurations,
                                     room_configuration_scene)
 from .workbench_sources import SourceLibrary, resolve_project_source, verified_scene_sources
-from .workbench_studio import audition_dialog, checked_font, font_dialog, load_auditions, room_evidence
+from .workbench_studio import audio_studio, checked_font, font_dialog, room_evidence
 from .workbench_scene_package import export_compiled_scene, scene_metadata
 from .scene_gif import export_scene_gif
 from .workbench_project import MULTI_SCHEMA, project_document, read_project, reference, resolve_project_package, restore_recipe, restore_view, write_project
@@ -717,7 +717,7 @@ class Workbench:
         for button in (self.edit, self.star, self.technical):
             button.configure(state="normal" if asset_id else "disabled")
         kind = self.records[asset_id]["kind"] if asset_id else None
-        studio = {"font": "Font Studio…", "sound": "Open hardware auditions…"}
+        studio = {"font": "Font Studio…", "sound": "Audio Studio…"}
         if asset_id and asset_id.game == "monkey2":
             studio.update(room="Environmental evidence…", object="Environmental evidence…")
         self.studio.configure(text=studio.get(kind, "Studio…"),
@@ -756,12 +756,7 @@ class Workbench:
                             lambda: room_evidence(Path(source), asset, library, record),
                             lambda result: self.show_environmental_evidence(asset, result, source))
         elif record["kind"] == "sound":
-            path = filedialog.askopenfilename(parent=self.root, title="Open hardware audition manifest",
-                                              filetypes=[("Hardware audition JSON", "*.json")])
-            if path:
-                self.submit(f"Verify hardware auditions for {asset.key}",
-                            lambda: load_auditions(Path(path), record),
-                            lambda rows: audition_dialog(self, asset, rows))
+            audio_studio(self, asset, library, record)
 
     def show_environmental_evidence(self, asset, record, source):
         room = record["room"]

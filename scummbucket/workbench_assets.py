@@ -136,10 +136,15 @@ def matches(record, annotation, category, search, exported=False):
         record["key"], str(record["metadata"].get("id", "")), record["kind"],
         str(record["metadata"].get("status", "")),
         classification, semantic["verification"], "user-authored" if annotation else "",
-        semantic.get("display_name", ""), group.get("name", ""),
+        semantic.get("display_name", ""), semantic.get("description", ""), group.get("name", ""),
         annotation.get("name", ""), annotation.get("description", ""), annotation.get("group", ""),
         *semantic["tags"], *annotation.get("tags", []),
     ])
+    if record["kind"] == "sound":
+        from .mi2_audio_render import HARDWARE_NAMES
+
+        tags = {row["tag"] for row in record["metadata"].get("renditions", ())}
+        haystack += " " + " ".join(name for name, tag in HARDWARE_NAMES.values() if tag in tags)
     # Media labels carry direction, hardware and the available preview roles.
     haystack += " " + " ".join(label for label, _, _ in media_options(record))
     return all(term in haystack.casefold() for term in search.casefold().split())

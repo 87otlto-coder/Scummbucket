@@ -23,10 +23,9 @@ Continued from C7 at `0cea72d2a4213ef5a17977736edc8d7116bee319`.
    preview the native glyph run, choose an optional Unicode map, and export
    glyph assets or TTF/OTF. Install the optional `fontstudio` extra for
    installable font export.
-6. Select the matching MI2 sound and open **Open hardware auditions…**.
-   Select the C7 `hardware.json`. The Workbench verifies native rendition
-   hashes against the registered library and validates each WAV hash and
-   sample format before showing the playback controls.
+6. Select the matching MI2 sound and open **Audio Studio**. The current
+   [Workbench instructions](../M6_WORKBENCH.md#audio-and-font-studio)
+   cover direct rendering and opening an existing C7 manifest.
 7. Reopen the saved project and use **Export** to write a compiled scene ZIP,
    GIF, or PNG sequence. Studio auditions and glyph previews are independent
    asset tools. GIF and scene export cover the visual composition.

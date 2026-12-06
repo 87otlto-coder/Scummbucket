@@ -9,7 +9,7 @@ from tkinter import filedialog, ttk
 from PIL import Image, ImageChops, ImageTk
 
 from .workbench_errors import describe_error
-from .workbench_loops import MODES, LoopRegion, export_loop_png, inspect_loop, suggest_lengths
+from .workbench_loops import MODES, LoopRegion, export_loop_gif, export_loop_png, inspect_loop, suggest_lengths
 
 
 class LoopInspector(tk.Toplevel):
@@ -98,6 +98,8 @@ class LoopInspector(tk.Toplevel):
         ttk.Entry(footer, textvariable=self.repetitions, width=6).pack(side="left")
         ttk.Checkbutton(footer, text="Include introduction", variable=self.include_intro).pack(side="left", padx=10)
         ttk.Button(footer, text="Export PNG loop…", command=lambda: self.run("Export PNG loop", self.export)).pack(side="left")
+        ttk.Button(footer, text="Export loop GIF", command=lambda: self.run("Export loop GIF", self.export_gif)).pack(
+            side="left", padx=6)
         ttk.Label(self, textvariable=self.status, padding=(12, 0, 12, 8), wraplength=900).pack(fill="x")
 
     def run(self, operation, action):
@@ -219,6 +221,35 @@ class LoopInspector(tk.Toplevel):
             f"Export PNG loop to {output}",
             lambda: export_loop_png(scene, region, output, fps, count, mode, intro, changes),
             completed, failed=failed)
+
+    def export_gif(self):
+        self.apply()
+        mode = self.mode.get()
+        if not self.report.allowed(mode):
+            raise ValueError(f"{mode} is blocked by the reported boundary checks")
+        fps = Fraction(self.fps.get())
+        if not 0 < fps <= 60:
+            raise ValueError("GIF FPS must be greater than zero and at most 60")
+        filename = filedialog.asksaveasfilename(parent=self, title="Export the repeating region",
+                                                defaultextension=".gif", filetypes=[("Animated GIF", "*.gif")])
+        if not filename:
+            return
+        scene, region = self.editor.scene, self.editor.loop_region
+        app = self.editor.app
+        self.status.set("Exporting repeating GIF region")
+
+        def done(_):
+            message = f"Exported repeating GIF region to {filename}"
+            app.status.set(message)
+            if self.winfo_exists():
+                self.status.set(message)
+
+        def failed(exc):
+            if self.winfo_exists():
+                self.status.set(describe_error("Export loop GIF", exc))
+
+        app.submit(f"Export loop GIF to {filename}",
+                   lambda: export_loop_gif(scene, region, filename, fps, mode), done, failed=failed)
 
     def close(self):
         self.stop_preview()

@@ -73,7 +73,7 @@ def costume_audit(scene):
     complete = len(samples) == count
     tail = signatures[intro:] if complete else []
     visible_poses = len({sig for sig, shown in zip(signatures, opaque) if shown})
-    finish = None
+    finish = visual_period = None
     cursor_changes = sum(a != b for a,b in zip(states_seen,states_seen[1:]))
     if not complete:
         kind = "bounded"
@@ -86,8 +86,12 @@ def costume_audit(scene):
         finish = max(index for index in range(1,count) if signatures[index] != signatures[index-1]) + 1
     else:
         kind = "repeat"
+        visual_period = next(
+            width for width in range(1, period + 1)
+            if period % width == 0 and tail == tail[:width] * (period // width)
+        )
     return {"kind":kind, "tick_ms":tick, "timing":"authored preview", "intro_ticks":intro,
-            "period_ticks":period, "sampled_ticks":len(samples), "total_ticks":count,
+            "period_ticks":period, "visual_period_ticks":visual_period, "sampled_ticks":len(samples), "total_ticks":count,
             "complete":complete, "unique_visible_poses":visible_poses,
             "transparent_samples":opaque.count(False), "cursor_changes_sampled":cursor_changes,
             "rendered_changes_sampled":sum(a != b for a,b in zip(signatures,signatures[1:])),
@@ -118,8 +122,11 @@ def costume_playback(scene):
     if kind == "one-shot":
         finish = audit["action_ticks"]
         return scene, Playback(f"One-shot · {finish} ticks" + suffix, finish * tick, tick)
-    return scene, Playback(f"Repeating · intro {intro * tick:,} ms · period {period * tick:,} ms · {count} ticks" + suffix,
-                           count * tick, tick, intro * tick, period * tick)
+    visual_period = audit["visual_period_ticks"]
+    label = (f"Repeating · intro {intro * tick:,} ms · visible period {visual_period * tick:,} ms"
+             f" · cursor period {period * tick:,} ms")
+    return scene, Playback(label + suffix, (intro + visual_period) * tick,
+                           tick, intro * tick, visual_period * tick)
 
 
 def room_component(scene, name, semantic):

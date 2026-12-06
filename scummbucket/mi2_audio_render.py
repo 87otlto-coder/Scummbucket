@@ -23,6 +23,12 @@ RATE = 48000
 
 
 DRIVERS = {"adlib": (8, "ADL "), "mt32": (1024, "ROL "), "pcspk": (1, "SPK ")}
+HARDWARE_NAMES = {
+    "adlib": ("AdLib", "ADL "),
+    "mt32": ("Roland MT-32", "ROL "),
+    "pcspk": ("PC Speaker", "SPK "),
+    "soundblaster": ("Sound Blaster", "SBL "),
+}
 MT32_ROMS = ("MT32_CONTROL.ROM", "MT32_PCM.ROM")
 
 

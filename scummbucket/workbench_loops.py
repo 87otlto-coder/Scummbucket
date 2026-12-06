@@ -252,6 +252,16 @@ def suggest_lengths(scene, region, fps=30, count=4):
     return lengths, "Candidate lengths align active animation periods and sampling. Inspect the chosen region again."
 
 
+def export_loop_gif(scene, region, output, fps, mode):
+    from .scene_gif import export_scene_gif
+
+    region.validate(scene.duration_ms)
+    report = inspect_loop(scene, region, fps)
+    if not report.allowed(mode):
+        raise ValueError(f"{mode} is blocked by the Loop Inspector.")
+    return export_scene_gif(scene, output, fps, loop=True, start_ms=region.start, end_ms=region.end)
+
+
 def export_loop_png(scene, region, output, fps, repetitions, mode, include_intro=True, modifications=()):
     region.validate(scene.duration_ms)
     fps = Fraction(fps)

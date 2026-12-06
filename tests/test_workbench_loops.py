@@ -1,3 +1,4 @@
+from dataclasses import replace
 import json
 from pathlib import Path
 import tempfile
@@ -8,7 +9,7 @@ from PIL import Image
 from scummbucket.compiled_scene import CostumeSequence, Frame, PositionTrack, Scene, Sequence
 from scummbucket.workbench_composition import circulation_route, seeded_route
 from scummbucket.workbench_loops import (
-    MODES, LoopRegion, animation_state, export_loop_png, inspect_loop, suggest_lengths,
+    MODES, LoopRegion, animation_state, export_loop_gif, export_loop_png, inspect_loop, suggest_lengths,
 )
 
 
@@ -29,6 +30,24 @@ class LoopTests(unittest.TestCase):
         self.assertTrue(report.allowed(MODES[0]))
         self.assertEqual(suggest_lengths(scene, LoopRegion(0, 80), 25)[0][0], 80)
         self.assertFalse(inspect_loop(scene, LoopRegion(0, 60)).allowed(MODES[1]))
+
+    def test_gif_exports_only_the_inspected_half_open_period(self):
+        scene = self.scene()
+        name, times, (state,) = scene.entities[0]
+        state = (*state[:6], True, *state[7:])
+        scene = replace(scene, entities=((name, times, (state,)),))
+        with tempfile.TemporaryDirectory() as temp:
+            target = Path(temp) / "loop.gif"
+            result = export_loop_gif(scene, LoopRegion(20, 100), target, 50, MODES[0])
+            self.assertEqual(result["duration_ms"], 80)
+            with Image.open(target) as image:
+                self.assertEqual(image.info["loop"], 0)
+                self.assertEqual(image.convert("RGBA").getpixel((5, 3)), (0, 0, 255, 255))
+                self.assertEqual(image.n_frames, 4)
+            blocked = Path(temp) / "blocked.gif"
+            with self.assertRaisesRegex(ValueError, "blocked"):
+                export_loop_gif(scene, LoopRegion(20, 80), blocked, 50, MODES[0])
+            self.assertFalse(blocked.exists())
 
     def test_equal_pixels_do_not_hide_animation_phase(self):
         pose = Image.new("RGBA", (1, 1), "red")

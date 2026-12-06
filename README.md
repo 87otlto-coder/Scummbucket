@@ -1,21 +1,31 @@
 # ScummBucket
 
-**Status:** Active research prototype (P0–P4; not a general-purpose release) | **Charter:** v0.3 historical baseline
+**Status:** Research and Workbench integration on Windows
 
-ScummBucket is an evidence-driven toolkit for investigating, extracting, reconstructing, previewing and exporting assets from classic LucasArts SCUMM games.
+ScummBucket provides native DOS asset inspection, extraction, reconstruction
+and a Windows Workbench for exploring and composing scenes. The supported
+inputs are **Monkey Island 2: LeChuck's Revenge (DOS VGA)** and **The Secret
+of Monkey Island (DOS VGA floppy)**.
 
-The initial targets are **Monkey Island 2: LeChuck's Revenge (original DOS VGA)**, followed by **The Secret of Monkey Island (original DOS editions)**. The Curse of Monkey Island is a future candidate.
+From this checkout, install the Workbench dependencies and launch the app:
 
-ScummBucket is intended as an asset-extraction and reconstruction toolkit, **not** a replacement for ScummVM or a general-purpose game interpreter.
+```powershell
+python -m pip install -e '.[workbench,fontstudio]'
+python -m scummbucket.workbench
+```
 
-## Verified research milestones (12 November 2026)
+The [Workbench guide](docs/M6_WORKBENCH.md) covers local imports, asset
+previews, editing and scene exports. Run `python -m scummbucket --help`
+for the combined command-line tools, including `panorama` and
+`export-room23-capture`.
 
-- **Room 23:** Private, fingerprinted original-DOS-MI2 references produced zero indexed mismatches for 87 sampled walking frames in the documented normal and control capture variants. This does not establish every costume, scene or entry path.
-- **Room 7:** The independent [scene verifier](tools/verify_room7_scene.py) was reported to match **87/87 complete 320 × 144 indexed foreground frames (4,008,960 sampled indices, zero mismatches)** against paired instrumented ScummVM frames. The composition used archive-decoded 16/32-color costumes, scaled Guybrush, scenery actor 11, archive-derived ZP01, scrolling panorama and palette scheduling. The capture was a **debugger-equivalent jump from a Room 23 save**; natural entry and other game versions remain unverified.
-- **Previews:** [Standalone Room 7 HTML packaging](docs/research/P4_ROOM7_PORTABLE_PREVIEW.md) embeds indexed PNGs in a single portable file and has synthetic tests. **Actual playback of the regenerated standalone file on the user's machine has not yet been confirmed.**
-- **Windows CI:** The research branch runs the public synthetic suite on `windows-latest`. The [12 November integration run](https://github.com/87otlto-coder/Scummbucket/actions/runs/43169347907) passed 278 tests (14 skipped), with no artifacts. Private copyrighted game fixtures are intentionally absent from CI.
-
-These are **bounded evidence-backed reconstructions**, not a functioning SCUMM interpreter or a claim of comprehensive character/background-animation support. Audio extraction, natural Room 7 entry and cross-edition validation are still open.
+This branch brings the upstream visual research history into the Workbench
+base. Its research tools include independent depth-plane reconstruction,
+observed event replay, native indexed export and optional BigR adapters.
+The existing Workbench uses its existing preview and composition paths
+while those interfaces await the later integration phase. Read the
+[integration checkpoint](docs/research/RESEARCH_WORKBENCH_INTEGRATION.md)
+for verified results, fixture requirements and remaining gates.
 
 ## Project foundations
 
@@ -38,9 +48,12 @@ These are **bounded evidence-backed reconstructions**, not a functioning SCUMM i
 
 Reference implementations require independent validation against relevant game editions. Third-party licensing must be respected.
 
-## Experimental archive inspector (P1 prototype)
+## Archive and research commands
 
-The active **P4 research branch** contains a bounded, read-only original-DOS Monkey Island 2 CLI for archive inventory, diagnostics, selective raw extraction, scene candidates and selected background/object/palette exports. The earlier P1 feature branch is an ancestor of this work. Additional **research tools** reconstruct and compare the documented Room 23/7 scenarios using private ScummVM captures. These do **not** constitute a general-purpose room animator or verified audio decoder; unsupported formats and unverified mechanisms remain in scope for future development.
+The read-only CLI includes archive inventory, selective extraction, scene
+compilation, palette events and native capture verification. Research
+comparators use private, fingerprinted ScummVM captures and separately
+document their supported room, playback and timing conditions.
 
 The standard Windows workspace is `F:\Dev\SCUMMBUCKET` with **exactly three top-level folders**: `SOURCE` (owned code, tests and docs), `TOOLS` (external utilities such as instrumented ScummVM), and `FIXTURE` (original games, engine captures, exports, references and reports). The Git checkout is `SOURCE\ScummBucket`. Original MI2 is under `FIXTURE\GAMES\MonkeyIsland2_DOS_VGA`, room palette logs under `FIXTURE\CAPTURES\Room23`, outputs under `FIXTURE\OUTPUT` and validation reports under `FIXTURE\REPORTS\Room23`. For non-destructive migration from the earlier local paths, use [the workspace migration guide](docs/WORKSPACE_MIGRATION.md). From PowerShell, run:
 

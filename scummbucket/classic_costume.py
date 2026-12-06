@@ -155,9 +155,8 @@ def compose(costume, background, width, x, y, facing, positions):
         offset, cel = decoded
         left = x + step * (dx + cel.rel_x)
         top = y + dy + cel.rel_y
-        if cel.slots:
-            placements.append(dict(limb=number, position=position, cost_offset=offset,
-                                   origin=[left, top], x_step=step, size=[cel.width, cel.height]))
+        placements.append(dict(limb=number, position=position, cost_offset=offset,
+                               origin=[left, top], x_step=step, size=[cel.width, cel.height]))
         for i, slot in enumerate(cel.slots):
             if slot:
                 col, row = divmod(i, cel.height)

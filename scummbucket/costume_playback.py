@@ -207,6 +207,7 @@ def direct_poses(costume, animation, facing, *, base_animation=None):
 
 def pose_png(costume, pose, facing, palette):
     _, limbs = compose(costume, b"\0", 1, 0, 0, facing, pose)
+    limbs = [limb for limb in limbs if all(limb["size"])]
     if not limbs:
         return encode_png(1, 1, bytes(4), rgba=True), [0, 0]
     left = min(p["origin"][0] - (p["size"][0] - 1 if p["x_step"] < 0 else 0) for p in limbs)

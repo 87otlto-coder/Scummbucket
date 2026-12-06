@@ -66,9 +66,10 @@ class CostumeTests(unittest.TestCase):
         costume = ClassicCostume(bytes(raw))
         pose = [0, 1] + [65535] * 14
         pixels, placements = compose(costume, bytes(16), 4, 1, 1, 90, pose)
-        self.assertEqual([p["limb"] for p in placements], [1])
-        self.assertEqual(placements[0]["origin"], [2, 2])
-        self.assertEqual(pixels[10], 42)
+        self.assertEqual([p["limb"] for p in placements], [0, 1])
+        self.assertEqual(placements[0]["size"], [0, 0])
+        self.assertEqual(placements[1]["origin"], [2, 2])
+        self.assertEqual(pixels, bytes(10) + bytes([42]) + bytes(5))
         scaled = bytearray(16)
         paint_scaled(costume, scaled, 4, 1, 1, 90, pose, 255)
         self.assertEqual(bytes(scaled), pixels)

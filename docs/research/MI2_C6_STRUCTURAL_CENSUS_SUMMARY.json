@@ -1,0 +1,95 @@
+{
+  "schema": "scummbucket-mi2-c6-structural-census-summary/1",
+  "archive_sha256": "fa23ba097c30a66df9fbaf436d0381cd4747220ce7a2b315290dea167535d0cf",
+  "game": "monkey2",
+  "edition": "dos-vga",
+  "private_report": {
+    "filename": "MI2_C6_structural_census.json",
+    "sha256": "83d54d2551228dfcd3504d88411b79c4e136df0913e908a53008013a223a6d14",
+    "bytes": 775003
+  },
+  "method": "Independent bounded XOR-decoded v5 LECF/LOFF/LFLF/ROOM scan, room-scoped IMHD/CDHD identifier pairing, IMxx state enumeration and CYCL records parsed according to existing inspector fields. Record SHA-256 of room, object chunks and state chunks. Verify RMHD declared object counts against unique room/object pairs and IMHD declared image counts against observed state chunks. No new production decoder or runtime script interpretation.",
+  "coverage": {
+    "rooms": 110,
+    "object_keys": 1145,
+    "unique_object_ids": 1145,
+    "object_image_chunks": 1145,
+    "object_code_chunks": 1145,
+    "paired": 1145,
+    "unpaired_or_ambiguous": 0,
+    "stored_states": 1047,
+    "empty_image_records": 550,
+    "single_state_objects": 437,
+    "multistate_objects": 158,
+    "room_count_mismatches": 0,
+    "state_count_mismatches": 0,
+    "cycle_chunks": 110,
+    "rooms_with_nonempty_cycle_records": 21,
+    "cycle_records": 127,
+    "zero_engine_delay_records": 1
+  },
+  "state_count_histogram": {
+    "0": 550,
+    "1": 437,
+    "2": 62,
+    "3": 39,
+    "4": 20,
+    "5": 12,
+    "6": 4,
+    "7": 8,
+    "8": 5,
+    "10": 1,
+    "11": 1,
+    "13": 1,
+    "14": 1,
+    "15": 3,
+    "16": 1
+  },
+  "highest_stored_state_counts": [
+    {
+      "room": 94,
+      "states": 140
+    },
+    {
+      "room": 55,
+      "states": 72
+    },
+    {
+      "room": 105,
+      "states": 53
+    },
+    {
+      "room": 47,
+      "states": 52
+    },
+    {
+      "room": 44,
+      "states": 40
+    },
+    {
+      "room": 72,
+      "states": 36
+    },
+    {
+      "room": 103,
+      "states": 36
+    },
+    {
+      "room": 108,
+      "states": 34
+    },
+    {
+      "room": 93,
+      "states": 33
+    },
+    {
+      "room": 39,
+      "states": 32
+    }
+  ],
+  "limitations": [
+    "Structural census only; object-state bitmap, mask, placement and palette-index dependency decoding not yet run in C6.",
+    "Stored image count does not prove animation. Empty image records are not inherently logic-only. A CYCL chunk may be empty; palette records are not runtime activation evidence.",
+    "Native inspector comparison and full installed integration outstanding; no media or production semantic changes."
+  ]
+}

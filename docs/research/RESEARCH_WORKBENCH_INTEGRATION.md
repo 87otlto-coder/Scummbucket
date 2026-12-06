@@ -71,3 +71,42 @@ current mask, actor playback and authored palette paths. The research
 modules are available independently. Restore the five exact capture folders
 and the Room 35 source export, then rerun the missing checks before merging
 the audio line. No branch was pushed.
+
+## Fresh native recaptures for owner review
+
+The original pinned folders remain blocked. With owner approval, the
+integration branch's existing instrumentation rebuilt four local ScummVM
+recorders by relinking the pinned private build with the upstream
+overlays. The original archive and saves were read through isolated
+capture directories. No new engine or Workbench behavior was added.
+
+| Fresh check | Result | Private capture |
+| --- | --- | --- |
+| Room 24 RNG, entry palette and independent Z-planes | 64/64 matched. Zero mask byte/bit, back/front, palette, counter, object-state and position mismatches. | `Room24-recapture-20261206-231822` |
+| Room 35 independent Z-planes, Bit92 clear | 32/32 matched. Zero mask byte/bit, back/front, palette and counter mismatches. | `Room35-recapture-20261206-231802-clear` |
+| Room 35 independent Z-planes, Bit92 set | 32/32 matched with the same zero counts. | `Room35-recapture-20261206-231802-set` |
+| Room 7 complete actor-state replay | 1,526 frames indexed. Strict full-recording replay rejected a preparation change at frame 1273. In separate diagnostic spans, 1,525 frames matched with zero indexed or palette differences. | `Room7/actor-state-752ed1bce3454c40b85a43d145d4bb5b` |
+| Room 7 animation-step holdout | 434 frames indexed. All 868 paired COST calls and 13,888 limb-cursor comparisons matched. Strict full-recording scene replay rejected preparation changes at frames 128, 129 and 332. The 431 phase-consistent frames matched with zero indexed or palette differences in separate diagnostic spans. | `Room7/actor-state-08430b04aac04559bd11704c61bea27a` |
+
+The fresh Room 24 run observed entry local 2. The unmodified capture
+contains 64 frame pairs and its log contains 65 accepted RNG selections
+before shutdown. The strict verifier initially rejected the surplus
+selection. The diagnostic input window preserved the original packets
+and took the contiguous log prefix through accepted selection 64. The
+raw log and a SHA-256 record of the input window are retained. The
+fresh Room 24 and Room 35 checks plus the earlier verified Room 7
+Z-plane sweep cover 215 frames with zero mask and indexed mismatches.
+
+Both Room 7 recordings used ordinary point-and-click movement from the
+same verified Room 7 save. The pre-redraw and draw observations were
+complete. All four frames excluded from diagnostic comparison showed
+Guybrush scale changes between the two observations. The pinned engine
+calls `setupActorScale()` after the pre-redraw instrumentation and before
+the draw record. The existing replay correctly rejects this phase
+difference. Diagnostic spans preserve the remaining original samples
+in order and do not satisfy the strict full-recording gate.
+
+Reports, raw captures, build provenance and diagnostic scripts are
+private. The reports are under
+`FIXTURE/REPORTS/integration-research-20261206-230558`. The fresh evidence
+is ready for owner review. The audio and UI phases remain gated.

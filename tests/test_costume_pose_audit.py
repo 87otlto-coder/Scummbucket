@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 from scummbucket.classic_costume import ClassicCostume
 from scummbucket.costume_pose_audit import (
-    anchored_pose_signature, audit_archive, audit_selection, shortest_period,
+    anchored_pose_signature, audit_archive, audit_selection, shortest_period, v5_costume_archive,
 )
 
 
@@ -122,6 +122,43 @@ class CostumePoseAuditTests(unittest.TestCase):
                                            "changing_then_hold": 1, "empty": 1,
                                            "no_drawable_cold_start": 1})
         self.assertEqual(len(audit_archive(archive, costume_ids=[1])["resources"]), 1)
+
+
+    def test_v5_adapter_preserves_links_unlinked_and_failed_slots(self):
+        # The v5 two-byte pointer base means the same payload can be wrapped
+        # by an eight-byte COST header rather than a six-byte CO header.
+        original = fixture()
+        raw = b"COST" + (len(original) + 2).to_bytes(4, "big") + original[6:]
+        data = raw + raw
+        physical = [dict(tag="COST", room_id=9, offset=0, length=len(raw)),
+                    dict(tag="COST", room_id=10, offset=len(raw), length=len(raw))]
+        links = [
+            dict(directory="DCOS", id=0, room_number_raw=0,
+                 room_relative_offset=0, status="unused"),
+            dict(directory="DCOS", id=1, room_number_raw=9,
+                 room_relative_offset=20, room_id=9, status="linked",
+                 source_offset=0, byte_length=len(raw)),
+            dict(directory="DCOS", id=2, room_number_raw=10,
+                 room_relative_offset=20, status="failed"),
+        ]
+        report = dict(detected_game={"id": "monkey2", "edition_confidence": "structural"},
+                      sources=[], resources={"resource_inventory": physical},
+                      directory_links={"entries": links}, index={"DCOS": {"slots": 3}})
+        archive = v5_costume_archive(report, data)
+        result = audit_archive(archive)
+        self.assertEqual(result["game"], "monkey2")
+        self.assertEqual(result["resource_counts"], {"unused": 1, "opened": 1, "unresolved": 1})
+        self.assertEqual(result["unlinked_physical_costumes"][0]["offset"], len(raw))
+        self.assertEqual(result["unlinked_physical_costumes"][0]["sha256"], sha256(raw).hexdigest())
+        self.assertEqual(len(result["selections"]), 4)
+        for row in result["selections"]:
+            expected = audit_selection(ClassicCostume(original), row["slot"])
+            self.assertEqual({k: v for k, v in row.items() if k != "costume"}, expected)
+        links[1]["byte_length"] -= 1
+        self.assertEqual(v5_costume_archive(report, data).entries[1]["status"], "unresolved")
+        links.pop()
+        with self.assertRaisesRegex(ValueError, "Incomplete DCOS"):
+            v5_costume_archive(report, data)
 
 
 if __name__ == "__main__":

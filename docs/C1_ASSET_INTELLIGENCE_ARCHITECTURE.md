@@ -734,3 +734,14 @@ and new validations and lists remaining evidence gaps.
 
 Continue with C7 audio and font authoring using the original DOS hardware
 renditions and existing native glyph exports. Keep media in FIXTURE.
+
+## C7 Windows continuation checkpoint
+
+[Audio and Font Studio](research/C7_AUDIO_FONT_STUDIO.md) records the
+fixture-backed command-line workflows. Font Studio exports native glyph
+media and installable-form TTF and CFF OTF, with explicit mapping and
+a reversible private-use default. Native-size FreeType readback matched
+2,272 glyph bitmaps and advances across both games and both formats.
+Audio audition manifests link each playable WAV to its original DOS
+rendition. The Windows smoke test exercised all four hardware paths.
+C8 can surface the workflows in the Creative Workbench.

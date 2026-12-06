@@ -1,0 +1,357 @@
+{
+  "schema": "scummbucket-mi1-c4-structural-baseline/1",
+  "game": "monkey",
+  "edition": "dos-vga-floppy",
+  "archive_sha256": "8eccc094ed123c0015185bde6e2ba8b3e2d5f76ce711f1b18313c0fb0ab319b7",
+  "source_commit": "c673964ffcbeb62cf193a70d783f8d4d82dfb9a3",
+  "method": "Independent bounded archive scan and compact transcription of documented v4 bitmap/strip algorithms. Pair OC/OI by room and header ID, parse stored positions and geometry, compare decoded bitmap with raw room background at stored position, compare used color indices with stored CC ranges. Index flags and room membership are storage evidence, not observed runtime. Verb table entrypoint geometry checked; no code semantics inferred.",
+  "private_reports": [
+    {
+      "filename": "MI1_C4_object_inventory.json",
+      "sha256": "e7d836a0da33d4dc957d05ee58f25fe06962c554d88dbba22c167484d4dbc8fe",
+      "bytes": 1521664
+    },
+    {
+      "filename": "MI1_C4_native_bitmap_comparison.json",
+      "sha256": "46bf079d90e619a609f38d1c9f7abfd54bbfe9dac7414c332aee1808ab9bdb40",
+      "bytes": 273209
+    }
+  ],
+  "counts": {
+    "rooms": 83,
+    "global_object_records": 1000,
+    "object_code": 939,
+    "object_image": 939,
+    "unique_room_object_pairs": 939,
+    "unique_object_ids": 939,
+    "unpaired_or_ambiguous": 0,
+    "bitmaps_decoded": 606,
+    "empty_image_chunks": 333,
+    "bitmap_decode_failures": 0,
+    "objects_with_decoded_mask": 510,
+    "decoded_objects_without_mask": 91,
+    "object_mask_failures": 5,
+    "object_mask_planes": 593,
+    "objects_with_nonzero_mask_pixels": 175,
+    "rooms_with_nonzero_object_masks": 29,
+    "backgrounds_decoded": 81,
+    "background_geometry_failures": 2,
+    "background_mask_planes": 63,
+    "decoded_objects_inside_stored_bounds": 605,
+    "decoded_objects_crossing_bounds": 1,
+    "decoded_objects_with_transparent_pixels": 0,
+    "raw_background_different_objects": 557,
+    "raw_background_identical_objects": 49,
+    "verb_table_structural_diagnostics": 0,
+    "initial_global_state_zero_for_paired_ids": 938,
+    "initial_global_state_one_for_paired_ids": 1,
+    "initial_global_owner_15_for_paired_ids": 939
+  },
+  "native_core_comparison": {
+    "scope": "Source fragments transferred into isolated Python namespace with struct import supplied, checked against GitHub FNV32 source fingerprints (noncryptographic). All 606 object-image and 83 background inputs compared including expected geometry failures; not full V4Archive.open/package/CLI execution or ScummVM rendering.",
+    "fragments": [
+      {
+        "path": "scummbucket/object_images.py",
+        "blob": "df6ec4a0e2bb798613dcd49a0437e758795e2000",
+        "scope": "ImageDecodeError through decode_mask_strip",
+        "fnv32": 4163258080,
+        "local_sha256": "efe2700c3716051f9301ac1cdb5b39491174af9cacf67a17c47deaf08b3f2eb2"
+      },
+      {
+        "path": "scummbucket/archive_v4.py",
+        "blob": "e88694c3984ec890862e72fa36361e431dfd5a6d",
+        "scope": "decode_bitmap through decode_masks",
+        "fnv32": 1377160899,
+        "local_sha256": "363634b62f465cbea4e96ce3fdc924cbbe1a579dd1ac2a4fcacbe055459f451b"
+      }
+    ],
+    "decoded_object_index_and_alpha_hash_matches": 606,
+    "decoded_background_index_hash_matches": 81,
+    "decoded_mask_hash_matches": 656,
+    "object_pixels": 1069248,
+    "background_pixels": 5014656,
+    "expected_mask_failure_matches": 5,
+    "expected_background_geometry_failure_matches": 2,
+    "unexpected_mismatches": 0
+  },
+  "mask_failures": [
+    {
+      "room": 28,
+      "object_id": 356,
+      "diagnostic": "Mask repeated value missing",
+      "colour_bitmap_decoded": true
+    },
+    {
+      "room": 28,
+      "object_id": 357,
+      "diagnostic": "Mask repeated value missing",
+      "colour_bitmap_decoded": true
+    },
+    {
+      "room": 28,
+      "object_id": 358,
+      "diagnostic": "Mask repeated value missing",
+      "colour_bitmap_decoded": true
+    },
+    {
+      "room": 28,
+      "object_id": 377,
+      "diagnostic": "Mask repeated value missing",
+      "colour_bitmap_decoded": true
+    },
+    {
+      "room": 80,
+      "object_id": 842,
+      "diagnostic": "Mask repeated value missing",
+      "colour_bitmap_decoded": true
+    }
+  ],
+  "background_geometry_failures": [
+    {
+      "room": 88,
+      "width": 1280,
+      "height": 0
+    },
+    {
+      "room": 94,
+      "width": 320,
+      "height": 0
+    }
+  ],
+  "palette_cycles": [
+    {
+      "room": 39,
+      "id": 1,
+      "delay": 4914,
+      "start": 192,
+      "end": 207,
+      "background_used_indices": [],
+      "object_intersections": [
+        {
+          "object_id": 553,
+          "indices": [
+            193,
+            194,
+            195,
+            196,
+            197,
+            198,
+            200,
+            201,
+            202,
+            203,
+            204,
+            205,
+            206,
+            207
+          ]
+        },
+        {
+          "object_id": 557,
+          "indices": [
+            192,
+            193,
+            194,
+            195,
+            196,
+            197,
+            198,
+            199,
+            200,
+            201,
+            202,
+            203,
+            204,
+            205,
+            206,
+            207
+          ]
+        },
+        {
+          "object_id": 558,
+          "indices": [
+            192,
+            193,
+            194,
+            195,
+            196,
+            197,
+            198,
+            199,
+            200,
+            201,
+            202,
+            203,
+            204,
+            205,
+            206,
+            207
+          ]
+        }
+      ]
+    },
+    {
+      "room": 48,
+      "id": 1,
+      "delay": 1380,
+      "start": 163,
+      "end": 164,
+      "background_used_indices": [
+        163,
+        164
+      ],
+      "object_intersections": []
+    },
+    {
+      "room": 65,
+      "id": 9,
+      "delay": 612,
+      "start": 192,
+      "end": 198,
+      "background_used_indices": [
+        193,
+        194,
+        195
+      ],
+      "object_intersections": []
+    },
+    {
+      "room": 65,
+      "id": 10,
+      "delay": 1689,
+      "start": 176,
+      "end": 191,
+      "background_used_indices": [
+        176,
+        177,
+        179,
+        180,
+        181,
+        182,
+        184,
+        185,
+        186,
+        187,
+        188,
+        189,
+        190
+      ],
+      "object_intersections": []
+    }
+  ],
+  "representative_rooms": [
+    {
+      "room": 15,
+      "width": 480,
+      "height": 144,
+      "decoded": 57,
+      "empty": 6,
+      "nonzero_mask": 6
+    },
+    {
+      "room": 28,
+      "width": 640,
+      "height": 144,
+      "decoded": 48,
+      "empty": 4,
+      "nonzero_mask": 14
+    },
+    {
+      "room": 39,
+      "width": 640,
+      "height": 144,
+      "decoded": 52,
+      "empty": 3,
+      "nonzero_mask": 25
+    },
+    {
+      "room": 48,
+      "width": 320,
+      "height": 144,
+      "decoded": 1,
+      "empty": 9,
+      "nonzero_mask": 0
+    },
+    {
+      "room": 58,
+      "width": 320,
+      "height": 144,
+      "decoded": 33,
+      "empty": 1,
+      "nonzero_mask": 26
+    },
+    {
+      "room": 59,
+      "width": 640,
+      "height": 144,
+      "decoded": 35,
+      "empty": 12,
+      "nonzero_mask": 0
+    },
+    {
+      "room": 65,
+      "width": 960,
+      "height": 144,
+      "decoded": 0,
+      "empty": 2,
+      "nonzero_mask": 0
+    },
+    {
+      "room": 80,
+      "width": 320,
+      "height": 144,
+      "decoded": 4,
+      "empty": 3,
+      "nonzero_mask": 1
+    }
+  ],
+  "regression_targets": [
+    {
+      "room": 39,
+      "object_id": 539,
+      "stored_position": [
+        0,
+        0
+      ],
+      "geometry": [
+        40,
+        24
+      ],
+      "mask_set_pixels": 530,
+      "global_initial_state": 0,
+      "prior_evidence": "C1 verified script-selected layout-8 placement (88,104) differs from archive stored position. Do not equate storage position with runtime composition.",
+      "code_sha256": "22d9403c763080a3e0a8ac26c26fd342f1c3e8fb97aa9d6607a11dc8d57131d0",
+      "image_sha256": "980d47bd0ed502ad1de213dca02dbeda017a5cff6b2034e22cb7c1e43d0214f8"
+    },
+    {
+      "room": 58,
+      "object_id": 643,
+      "stored_position": [
+        312,
+        0
+      ],
+      "geometry": [
+        104,
+        88
+      ],
+      "in_bounds_pixels": 704,
+      "bitmap_pixels": 9152,
+      "global_initial_state": 0,
+      "image_sha256": "d29148bc40a3bcc284c60df93d743b5e2ce6a5f03ff0697dcee013975c3e0890",
+      "scope": "Stored rectangle crosses right room boundary; preserve full image and clip only in scene context. No runtime placement asserted."
+    },
+    {
+      "room": 59,
+      "object_id": 711,
+      "global_initial_state": 1,
+      "scope": "Only nonzero initial index state among paired IDs, not observed visibility."
+    }
+  ],
+  "limitations": [
+    "Full per-room records and all 939 object rows remain in private report; only representative room rows copied here. No C4 production code or semantic overlay changed.",
+    "Nonzero mask means potential depth/occlusion evidence, not an independent foreground sprite or observed actor occlusion.",
+    "Raw bitmap equality/difference and palette range intersections are technical evidence, not original visibility or verified animation. No runtime timing asserted.",
+    "All decoded MI1 object strips in this archive lack a transparent codec; preserve opaque bitmap and separate mask, do not treat mask as alpha.",
+    "Full native archive reader/CLI and runtime comparison still outstanding."
+  ]
+}

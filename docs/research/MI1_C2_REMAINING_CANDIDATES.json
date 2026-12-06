@@ -1,0 +1,1345 @@
+{
+  "schema": "scummbucket-c2-review-candidates/1",
+  "game": "monkey",
+  "edition": "dos-vga-floppy",
+  "archive_sha256": "8eccc094ed123c0015185bde6e2ba8b3e2d5f76ce711f1b18313c0fb0ab319b7",
+  "review_pack_sha256": "45e8a5adfc8291b8e1051af422bcd53130435d32732e71bdb91859c167c9ee7b",
+  "palette_room": 7,
+  "method": "Inspected montages containing all 137 previously unreviewed detailed pages. NPC pages rescaled to fit fixed tiles; remaining pages aspect-preserving fit. Observations describe sampled images, not verified identities or runtime roles. All counts and example locators for the 58 new records checked against private review-index.json; ZIP CRC and archive hashes verified. No new rendering or initialized variants.",
+  "counts": {
+    "new_batch": {
+      "costumes": 58,
+      "playable": 557,
+      "empty": 1256,
+      "no_drawable": 163,
+      "pages": 79,
+      "sampled_poses": 1317
+    },
+    "npc_completion": {
+      "costumes": 20,
+      "playable": 611,
+      "empty": 315,
+      "no_drawable": 59,
+      "pages": 58,
+      "sampled_poses": 1551
+    },
+    "cumulative_sampled_review": {
+      "costumes": 120,
+      "playable": 1887,
+      "empty": 2463,
+      "no_drawable": 317,
+      "pages": 214,
+      "sampled_poses": 4893
+    }
+  },
+  "npc_completion": [
+    {
+      "key": "costume:9",
+      "review_depth": "all_detailed_sample_pages",
+      "observation": "Multiple head/mask-like shapes and small moving figures; limb-only selections; identity unresolved.",
+      "verification": "suggested_visual_only",
+      "supersedes_review_depth_in": "MI1_C2_NPC_CANDIDATES.json"
+    },
+    {
+      "key": "costume:13",
+      "review_depth": "all_detailed_sample_pages",
+      "observation": "White-shirted figure, head-only and headless body/arm poses.",
+      "verification": "suggested_visual_only",
+      "supersedes_review_depth_in": "MI1_C2_NPC_CANDIDATES.json"
+    },
+    {
+      "key": "costume:14",
+      "review_depth": "all_detailed_sample_pages",
+      "observation": "Coated figure with head-only poses and small green effect shapes.",
+      "verification": "suggested_visual_only",
+      "supersedes_review_depth_in": "MI1_C2_NPC_CANDIDATES.json"
+    },
+    {
+      "key": "costume:15",
+      "review_depth": "all_detailed_sample_pages",
+      "observation": "Seated figure with head-only, reclining and arm-only poses.",
+      "verification": "suggested_visual_only",
+      "supersedes_review_depth_in": "MI1_C2_NPC_CANDIDATES.json"
+    },
+    {
+      "key": "costume:18",
+      "review_depth": "all_detailed_sample_pages",
+      "observation": "Multiple clothing/appearance variants, large and small poses; do not collapse to a named identity.",
+      "verification": "suggested_visual_only",
+      "supersedes_review_depth_in": "MI1_C2_NPC_CANDIDATES.json"
+    },
+    {
+      "key": "costume:20",
+      "review_depth": "all_detailed_sample_pages",
+      "observation": "Troll-like character, club-like component and head/body fragments.",
+      "verification": "suggested_visual_only",
+      "supersedes_review_depth_in": "MI1_C2_NPC_CANDIDATES.json"
+    },
+    {
+      "key": "costume:21",
+      "review_depth": "all_detailed_sample_pages",
+      "observation": "Stan candidate; some arms/legs only and long cursor spans (not verified gameplay duration).",
+      "verification": "suggested_visual_only",
+      "supersedes_review_depth_in": "MI1_C2_NPC_CANDIDATES.json"
+    },
+    {
+      "key": "costume:22",
+      "review_depth": "all_detailed_sample_pages",
+      "observation": "Bandana-wearing figure and smoking-head sequences.",
+      "verification": "suggested_visual_only",
+      "supersedes_review_depth_in": "MI1_C2_NPC_CANDIDATES.json"
+    },
+    {
+      "key": "costume:23",
+      "review_depth": "all_detailed_sample_pages",
+      "observation": "Uniformed figure, separated head and body poses.",
+      "verification": "suggested_visual_only",
+      "supersedes_review_depth_in": "MI1_C2_NPC_CANDIDATES.json"
+    },
+    {
+      "key": "costume:27",
+      "review_depth": "all_detailed_sample_pages",
+      "observation": "Purple-clad figure with isolated head poses and alternate body actions.",
+      "verification": "suggested_visual_only",
+      "supersedes_review_depth_in": "MI1_C2_NPC_CANDIDATES.json"
+    },
+    {
+      "key": "costume:28",
+      "review_depth": "all_detailed_sample_pages",
+      "observation": "Storekeeper candidate, cane, head-only and partial body poses.",
+      "verification": "suggested_visual_only",
+      "supersedes_review_depth_in": "MI1_C2_NPC_CANDIDATES.json"
+    },
+    {
+      "key": "costume:33",
+      "review_depth": "all_detailed_sample_pages",
+      "observation": "Grey-coated bearded figure, head-only and body-only poses.",
+      "verification": "suggested_visual_only",
+      "supersedes_review_depth_in": "MI1_C2_NPC_CANDIDATES.json"
+    },
+    {
+      "key": "costume:51",
+      "review_depth": "all_detailed_sample_pages",
+      "observation": "Thin blue outlines and tiny fragments; standalone character assumption withdrawn; identity/category unknown.",
+      "verification": "suggested_visual_only",
+      "supersedes_review_depth_in": "MI1_C2_NPC_CANDIDATES.json"
+    },
+    {
+      "key": "costume:53",
+      "review_depth": "all_detailed_sample_pages",
+      "observation": "Ghost-like figure carrying long object; single poses and size changes.",
+      "verification": "suggested_visual_only",
+      "supersedes_review_depth_in": "MI1_C2_NPC_CANDIDATES.json"
+    },
+    {
+      "key": "costume:54",
+      "review_depth": "all_detailed_sample_pages",
+      "observation": "Ghost-like figure, head-only poses and circular particle patterns.",
+      "verification": "suggested_visual_only",
+      "supersedes_review_depth_in": "MI1_C2_NPC_CANDIDATES.json"
+    },
+    {
+      "key": "costume:75",
+      "review_depth": "all_detailed_sample_pages",
+      "observation": "Hatted pirate; separate head and headless body poses.",
+      "verification": "suggested_visual_only",
+      "supersedes_review_depth_in": "MI1_C2_NPC_CANDIDATES.json"
+    },
+    {
+      "key": "costume:87",
+      "review_depth": "all_detailed_sample_pages",
+      "observation": "Sword fighter; extensive leg-, arm-, sword- and head-only selections.",
+      "verification": "suggested_visual_only",
+      "supersedes_review_depth_in": "MI1_C2_NPC_CANDIDATES.json"
+    },
+    {
+      "key": "costume:104",
+      "review_depth": "all_detailed_sample_pages",
+      "observation": "Cyan figure with isolated heads and dispersal-like effect.",
+      "verification": "suggested_visual_only",
+      "supersedes_review_depth_in": "MI1_C2_NPC_CANDIDATES.json"
+    },
+    {
+      "key": "costume:105",
+      "review_depth": "all_detailed_sample_pages",
+      "observation": "Blue/red-hatted figure with isolated lower body and dispersal-like poses.",
+      "verification": "suggested_visual_only",
+      "supersedes_review_depth_in": "MI1_C2_NPC_CANDIDATES.json"
+    },
+    {
+      "key": "costume:107",
+      "review_depth": "all_detailed_sample_pages",
+      "observation": "Wheeled apparatus alone and compound performer/apparatus poses; exact identity and grouping provisional.",
+      "verification": "suggested_visual_only",
+      "supersedes_review_depth_in": "MI1_C2_NPC_CANDIDATES.json"
+    }
+  ],
+  "candidates": [
+    {
+      "key": "costume:3",
+      "review_depth": "all_detailed_sample_pages",
+      "category_candidate": null,
+      "verification": "suggested_visual_only",
+      "observation": "Tiny red-white mark",
+      "example": {
+        "animation": 1,
+        "facing": 270,
+        "page": "costumes/C003-01.png",
+        "tile": 1
+      },
+      "counts": {
+        "playable": 12,
+        "empty": 0,
+        "no_drawable": 4,
+        "pages": 1,
+        "sampled_poses": 16
+      }
+    },
+    {
+      "key": "costume:4",
+      "review_depth": "all_detailed_sample_pages",
+      "category_candidate": null,
+      "verification": "suggested_visual_only",
+      "observation": "Small marks and curved cyan strokes",
+      "example": {
+        "animation": 7,
+        "facing": 180,
+        "page": "costumes/C004-02.png",
+        "tile": 3
+      },
+      "counts": {
+        "playable": 16,
+        "empty": 16,
+        "no_drawable": 0,
+        "pages": 2,
+        "sampled_poses": 32
+      }
+    },
+    {
+      "key": "costume:5",
+      "review_depth": "all_detailed_sample_pages",
+      "category_candidate": "creature",
+      "verification": "suggested_visual_only",
+      "observation": "Dark bird; flying and wing poses",
+      "example": {
+        "animation": 6,
+        "facing": 180,
+        "page": "costumes/C005-01.png",
+        "tile": 5
+      },
+      "counts": {
+        "playable": 32,
+        "empty": 84,
+        "no_drawable": 0,
+        "pages": 3,
+        "sampled_poses": 63
+      }
+    },
+    {
+      "key": "costume:6",
+      "review_depth": "all_detailed_sample_pages",
+      "category_candidate": "creature",
+      "verification": "suggested_visual_only",
+      "observation": "Monkey-like creature; four-legged and upright poses",
+      "example": {
+        "animation": 7,
+        "facing": 270,
+        "page": "costumes/C006-02.png",
+        "tile": 5
+      },
+      "counts": {
+        "playable": 26,
+        "empty": 12,
+        "no_drawable": 6,
+        "pages": 3,
+        "sampled_poses": 74
+      }
+    },
+    {
+      "key": "costume:7",
+      "review_depth": "all_detailed_sample_pages",
+      "category_candidate": "environmental_effect",
+      "verification": "suggested_visual_only",
+      "observation": "Blue-white splash or particle-like effect",
+      "example": {
+        "animation": 2,
+        "facing": 180,
+        "page": "costumes/C007-01.png",
+        "tile": 1
+      },
+      "counts": {
+        "playable": 1,
+        "empty": 6,
+        "no_drawable": 4,
+        "pages": 1,
+        "sampled_poses": 4
+      }
+    },
+    {
+      "key": "costume:8",
+      "review_depth": "all_detailed_sample_pages",
+      "category_candidate": null,
+      "verification": "suggested_visual_only",
+      "observation": "Thin trailing shape with speech-like graphic",
+      "example": {
+        "animation": 3,
+        "facing": 180,
+        "page": "costumes/C008-01.png",
+        "tile": 1
+      },
+      "counts": {
+        "playable": 2,
+        "empty": 13,
+        "no_drawable": 4,
+        "pages": 1,
+        "sampled_poses": 8
+      }
+    },
+    {
+      "key": "costume:11",
+      "review_depth": "all_detailed_sample_pages",
+      "category_candidate": "character",
+      "verification": "suggested_visual_only",
+      "observation": "White-robed human-like figure and falling/dispersed poses",
+      "example": {
+        "animation": 8,
+        "facing": 180,
+        "page": "costumes/C011-01.png",
+        "tile": 4
+      },
+      "counts": {
+        "playable": 8,
+        "empty": 32,
+        "no_drawable": 3,
+        "pages": 1,
+        "sampled_poses": 27
+      }
+    },
+    {
+      "key": "costume:12",
+      "review_depth": "all_detailed_sample_pages",
+      "category_candidate": null,
+      "verification": "suggested_visual_only",
+      "observation": "Small red and cyan oval",
+      "example": {
+        "animation": 1,
+        "facing": 270,
+        "page": "costumes/C012-01.png",
+        "tile": 1
+      },
+      "counts": {
+        "playable": 5,
+        "empty": 6,
+        "no_drawable": 0,
+        "pages": 1,
+        "sampled_poses": 5
+      }
+    },
+    {
+      "key": "costume:17",
+      "review_depth": "all_detailed_sample_pages",
+      "category_candidate": null,
+      "verification": "suggested_visual_only",
+      "observation": "Near-invisible dark marks",
+      "example": {
+        "animation": 1,
+        "facing": 270,
+        "page": "costumes/C017-01.png",
+        "tile": 1
+      },
+      "counts": {
+        "playable": 12,
+        "empty": 104,
+        "no_drawable": 0,
+        "pages": 1,
+        "sampled_poses": 20
+      }
+    },
+    {
+      "key": "costume:19",
+      "review_depth": "all_detailed_sample_pages",
+      "category_candidate": "creature",
+      "verification": "suggested_visual_only",
+      "observation": "White dog-like animals with tether lines; compound selections",
+      "example": {
+        "animation": 9,
+        "facing": 180,
+        "page": "costumes/C019-01.png",
+        "tile": 10
+      },
+      "counts": {
+        "playable": 14,
+        "empty": 41,
+        "no_drawable": 0,
+        "pages": 2,
+        "sampled_poses": 41
+      }
+    },
+    {
+      "key": "costume:29",
+      "review_depth": "all_detailed_sample_pages",
+      "category_candidate": "environmental_effect",
+      "verification": "suggested_visual_only",
+      "observation": "Yellow starburst",
+      "example": {
+        "animation": 2,
+        "facing": 180,
+        "page": "costumes/C029-01.png",
+        "tile": 1
+      },
+      "counts": {
+        "playable": 1,
+        "empty": 6,
+        "no_drawable": 4,
+        "pages": 1,
+        "sampled_poses": 4
+      }
+    },
+    {
+      "key": "costume:30",
+      "review_depth": "all_detailed_sample_pages",
+      "category_candidate": null,
+      "verification": "suggested_visual_only",
+      "observation": "Blue horizontal and clustered fragments",
+      "example": {
+        "animation": 1,
+        "facing": 270,
+        "page": "costumes/C030-01.png",
+        "tile": 1
+      },
+      "counts": {
+        "playable": 12,
+        "empty": 20,
+        "no_drawable": 0,
+        "pages": 1,
+        "sampled_poses": 48
+      }
+    },
+    {
+      "key": "costume:31",
+      "review_depth": "all_detailed_sample_pages",
+      "category_candidate": "creature",
+      "verification": "suggested_visual_only",
+      "observation": "Gull-like bird; resting and flight poses",
+      "example": {
+        "animation": 2,
+        "facing": 270,
+        "page": "costumes/C031-01.png",
+        "tile": 5
+      },
+      "counts": {
+        "playable": 30,
+        "empty": 14,
+        "no_drawable": 0,
+        "pages": 3,
+        "sampled_poses": 84
+      }
+    },
+    {
+      "key": "costume:34",
+      "review_depth": "all_detailed_sample_pages",
+      "category_candidate": "creature",
+      "verification": "suggested_visual_only",
+      "observation": "Three-headed monkey-like creature",
+      "example": {
+        "animation": 6,
+        "facing": 270,
+        "page": "costumes/C034-02.png",
+        "tile": 5
+      },
+      "counts": {
+        "playable": 20,
+        "empty": 7,
+        "no_drawable": 1,
+        "pages": 2,
+        "sampled_poses": 56
+      }
+    },
+    {
+      "key": "costume:39",
+      "review_depth": "all_detailed_sample_pages",
+      "category_candidate": null,
+      "verification": "suggested_visual_only",
+      "observation": "Curved rope-like line; individual static shapes",
+      "example": {
+        "animation": 5,
+        "facing": 270,
+        "page": "costumes/C039-01.png",
+        "tile": 11
+      },
+      "counts": {
+        "playable": 18,
+        "empty": 16,
+        "no_drawable": 0,
+        "pages": 2,
+        "sampled_poses": 18
+      }
+    },
+    {
+      "key": "costume:40",
+      "review_depth": "all_detailed_sample_pages",
+      "category_candidate": "character",
+      "verification": "suggested_visual_only",
+      "observation": "Orange-haired white-shirted figure, spark and falling poses; possible Guybrush variant",
+      "example": {
+        "animation": 8,
+        "facing": 180,
+        "page": "costumes/C040-01.png",
+        "tile": 7
+      },
+      "counts": {
+        "playable": 10,
+        "empty": 35,
+        "no_drawable": 2,
+        "pages": 1,
+        "sampled_poses": 25
+      }
+    },
+    {
+      "key": "costume:42",
+      "review_depth": "all_detailed_sample_pages",
+      "category_candidate": "creature",
+      "verification": "suggested_visual_only",
+      "observation": "Small grey-red rat-like animal",
+      "example": {
+        "animation": 3,
+        "facing": 270,
+        "page": "costumes/C042-01.png",
+        "tile": 10
+      },
+      "counts": {
+        "playable": 17,
+        "empty": 11,
+        "no_drawable": 0,
+        "pages": 2,
+        "sampled_poses": 61
+      }
+    },
+    {
+      "key": "costume:48",
+      "review_depth": "all_detailed_sample_pages",
+      "category_candidate": "environmental_effect",
+      "verification": "suggested_visual_only",
+      "observation": "Fire with changing flame poses",
+      "example": {
+        "animation": 3,
+        "facing": 270,
+        "page": "costumes/C048-01.png",
+        "tile": 5
+      },
+      "counts": {
+        "playable": 8,
+        "empty": 8,
+        "no_drawable": 0,
+        "pages": 1,
+        "sampled_poses": 20
+      }
+    },
+    {
+      "key": "costume:49",
+      "review_depth": "all_detailed_sample_pages",
+      "category_candidate": "animated_prop",
+      "verification": "suggested_visual_only",
+      "observation": "Sailing ship and silhouette fragments",
+      "example": {
+        "animation": 7,
+        "facing": 180,
+        "page": "costumes/C049-01.png",
+        "tile": 3
+      },
+      "counts": {
+        "playable": 5,
+        "empty": 29,
+        "no_drawable": 3,
+        "pages": 1,
+        "sampled_poses": 14
+      }
+    },
+    {
+      "key": "costume:50",
+      "review_depth": "all_detailed_sample_pages",
+      "category_candidate": null,
+      "verification": "suggested_visual_only",
+      "observation": "Ribbed tan shape with red moving appendages",
+      "example": {
+        "animation": 6,
+        "facing": 180,
+        "page": "costumes/C050-01.png",
+        "tile": 9
+      },
+      "counts": {
+        "playable": 16,
+        "empty": 39,
+        "no_drawable": 0,
+        "pages": 2,
+        "sampled_poses": 40
+      }
+    },
+    {
+      "key": "costume:52",
+      "review_depth": "all_detailed_sample_pages",
+      "category_candidate": "creature",
+      "verification": "suggested_visual_only",
+      "observation": "Long-tailed rat-like creature",
+      "example": {
+        "animation": 2,
+        "facing": 270,
+        "page": "costumes/C052-01.png",
+        "tile": 5
+      },
+      "counts": {
+        "playable": 20,
+        "empty": 22,
+        "no_drawable": 0,
+        "pages": 2,
+        "sampled_poses": 59
+      }
+    },
+    {
+      "key": "costume:55",
+      "review_depth": "all_detailed_sample_pages",
+      "category_candidate": "creature",
+      "verification": "suggested_visual_only",
+      "observation": "Four-legged blue skeletal animal-like figure",
+      "example": {
+        "animation": 6,
+        "facing": 180,
+        "page": "costumes/C055-01.png",
+        "tile": 3
+      },
+      "counts": {
+        "playable": 3,
+        "empty": 16,
+        "no_drawable": 9,
+        "pages": 1,
+        "sampled_poses": 6
+      }
+    },
+    {
+      "key": "costume:56",
+      "review_depth": "all_detailed_sample_pages",
+      "category_candidate": null,
+      "verification": "suggested_visual_only",
+      "observation": "Tiny blue curved marks",
+      "example": {
+        "animation": 1,
+        "facing": 270,
+        "page": "costumes/C056-01.png",
+        "tile": 1
+      },
+      "counts": {
+        "playable": 5,
+        "empty": 10,
+        "no_drawable": 0,
+        "pages": 1,
+        "sampled_poses": 5
+      }
+    },
+    {
+      "key": "costume:57",
+      "review_depth": "all_detailed_sample_pages",
+      "category_candidate": "animated_prop",
+      "verification": "suggested_visual_only",
+      "observation": "Cannon; firing-like poses",
+      "example": {
+        "animation": 3,
+        "facing": 180,
+        "page": "costumes/C057-01.png",
+        "tile": 5
+      },
+      "counts": {
+        "playable": 9,
+        "empty": 22,
+        "no_drawable": 0,
+        "pages": 1,
+        "sampled_poses": 12
+      }
+    },
+    {
+      "key": "costume:58",
+      "review_depth": "all_detailed_sample_pages",
+      "category_candidate": null,
+      "verification": "suggested_visual_only",
+      "observation": "Black horizontal silhouettes; possible shadow components",
+      "example": {
+        "animation": 1,
+        "facing": 270,
+        "page": "costumes/C058-01.png",
+        "tile": 1
+      },
+      "counts": {
+        "playable": 10,
+        "empty": 21,
+        "no_drawable": 0,
+        "pages": 1,
+        "sampled_poses": 10
+      }
+    },
+    {
+      "key": "costume:59",
+      "review_depth": "all_detailed_sample_pages",
+      "category_candidate": "environmental_effect",
+      "verification": "suggested_visual_only",
+      "observation": "Cloud-like formations; static shapes in sampled selections",
+      "example": {
+        "animation": 6,
+        "facing": 180,
+        "page": "costumes/C059-01.png",
+        "tile": 11
+      },
+      "counts": {
+        "playable": 12,
+        "empty": 12,
+        "no_drawable": 4,
+        "pages": 1,
+        "sampled_poses": 12
+      }
+    },
+    {
+      "key": "costume:61",
+      "review_depth": "all_detailed_sample_pages",
+      "category_candidate": "creature",
+      "verification": "suggested_visual_only",
+      "observation": "Fish-like forms",
+      "example": {
+        "animation": 1,
+        "facing": 270,
+        "page": "costumes/C061-01.png",
+        "tile": 1
+      },
+      "counts": {
+        "playable": 14,
+        "empty": 4,
+        "no_drawable": 2,
+        "pages": 2,
+        "sampled_poses": 52
+      }
+    },
+    {
+      "key": "costume:62",
+      "review_depth": "all_detailed_sample_pages",
+      "category_candidate": null,
+      "verification": "suggested_visual_only",
+      "observation": "Small elongated blue forms",
+      "example": {
+        "animation": 2,
+        "facing": 270,
+        "page": "costumes/C062-01.png",
+        "tile": 1
+      },
+      "counts": {
+        "playable": 11,
+        "empty": 14,
+        "no_drawable": 5,
+        "pages": 1,
+        "sampled_poses": 42
+      }
+    },
+    {
+      "key": "costume:63",
+      "review_depth": "all_detailed_sample_pages",
+      "category_candidate": null,
+      "verification": "suggested_visual_only",
+      "observation": "White vertical and small spreading marks",
+      "example": {
+        "animation": 6,
+        "facing": 180,
+        "page": "costumes/C063-01.png",
+        "tile": 1
+      },
+      "counts": {
+        "playable": 1,
+        "empty": 22,
+        "no_drawable": 4,
+        "pages": 1,
+        "sampled_poses": 4
+      }
+    },
+    {
+      "key": "costume:64",
+      "review_depth": "all_detailed_sample_pages",
+      "category_candidate": "environmental_effect",
+      "verification": "suggested_visual_only",
+      "observation": "Turquoise branching particle-like pattern",
+      "example": {
+        "animation": 1,
+        "facing": 180,
+        "page": "costumes/C064-01.png",
+        "tile": 1
+      },
+      "counts": {
+        "playable": 1,
+        "empty": 4,
+        "no_drawable": 3,
+        "pages": 1,
+        "sampled_poses": 4
+      }
+    },
+    {
+      "key": "costume:65",
+      "review_depth": "all_detailed_sample_pages",
+      "category_candidate": "animated_prop",
+      "verification": "suggested_visual_only",
+      "observation": "Skull-and-crossbones flag",
+      "example": {
+        "animation": 6,
+        "facing": 180,
+        "page": "costumes/C065-01.png",
+        "tile": 5
+      },
+      "counts": {
+        "playable": 5,
+        "empty": 22,
+        "no_drawable": 0,
+        "pages": 1,
+        "sampled_poses": 8
+      }
+    },
+    {
+      "key": "costume:73",
+      "review_depth": "all_detailed_sample_pages",
+      "category_candidate": null,
+      "verification": "suggested_visual_only",
+      "observation": "Tiny pale square marks",
+      "example": {
+        "animation": 1,
+        "facing": 270,
+        "page": "costumes/C073-01.png",
+        "tile": 1
+      },
+      "counts": {
+        "playable": 12,
+        "empty": 4,
+        "no_drawable": 0,
+        "pages": 1,
+        "sampled_poses": 28
+      }
+    },
+    {
+      "key": "costume:74",
+      "review_depth": "all_detailed_sample_pages",
+      "category_candidate": "creature",
+      "verification": "suggested_visual_only",
+      "observation": "Monkey-like creature; possible relation to 6",
+      "example": {
+        "animation": 6,
+        "facing": 270,
+        "page": "costumes/C074-01.png",
+        "tile": 3
+      },
+      "counts": {
+        "playable": 16,
+        "empty": 28,
+        "no_drawable": 6,
+        "pages": 2,
+        "sampled_poses": 58
+      }
+    },
+    {
+      "key": "costume:76",
+      "review_depth": "all_detailed_sample_pages",
+      "category_candidate": "environmental_effect",
+      "verification": "suggested_visual_only",
+      "observation": "Green strand; swaying plant-like shape",
+      "example": {
+        "animation": 6,
+        "facing": 180,
+        "page": "costumes/C076-01.png",
+        "tile": 5
+      },
+      "counts": {
+        "playable": 5,
+        "empty": 22,
+        "no_drawable": 0,
+        "pages": 1,
+        "sampled_poses": 8
+      }
+    },
+    {
+      "key": "costume:79",
+      "review_depth": "all_detailed_sample_pages",
+      "category_candidate": null,
+      "verification": "suggested_visual_only",
+      "observation": "Rotating or tumbling orange-white shapes; possible figure",
+      "example": {
+        "animation": 2,
+        "facing": 270,
+        "page": "costumes/C079-01.png",
+        "tile": 5
+      },
+      "counts": {
+        "playable": 28,
+        "empty": 8,
+        "no_drawable": 12,
+        "pages": 3,
+        "sampled_poses": 76
+      }
+    },
+    {
+      "key": "costume:80",
+      "review_depth": "all_detailed_sample_pages",
+      "category_candidate": "character",
+      "verification": "suggested_visual_only",
+      "observation": "Orange-haired white-shirted figure; object handling and transformation-like poses; possible Guybrush variant",
+      "example": {
+        "animation": 7,
+        "facing": 180,
+        "page": "costumes/C080-01.png",
+        "tile": 3
+      },
+      "counts": {
+        "playable": 3,
+        "empty": 25,
+        "no_drawable": 3,
+        "pages": 1,
+        "sampled_poses": 9
+      }
+    },
+    {
+      "key": "costume:81",
+      "review_depth": "all_detailed_sample_pages",
+      "category_candidate": "environmental_effect",
+      "verification": "suggested_visual_only",
+      "observation": "Curved line and colorful scattered shapes",
+      "example": {
+        "animation": 6,
+        "facing": 180,
+        "page": "costumes/C081-01.png",
+        "tile": 2
+      },
+      "counts": {
+        "playable": 3,
+        "empty": 25,
+        "no_drawable": 3,
+        "pages": 1,
+        "sampled_poses": 9
+      }
+    },
+    {
+      "key": "costume:82",
+      "review_depth": "all_detailed_sample_pages",
+      "category_candidate": "environmental_effect",
+      "verification": "suggested_visual_only",
+      "observation": "Streaks and scattered fragments",
+      "example": {
+        "animation": 6,
+        "facing": 180,
+        "page": "costumes/C082-01.png",
+        "tile": 1
+      },
+      "counts": {
+        "playable": 1,
+        "empty": 22,
+        "no_drawable": 4,
+        "pages": 1,
+        "sampled_poses": 4
+      }
+    },
+    {
+      "key": "costume:84",
+      "review_depth": "all_detailed_sample_pages",
+      "category_candidate": "environmental_effect",
+      "verification": "suggested_visual_only",
+      "observation": "Green strand; visually similar to 76, relationship unverified",
+      "example": {
+        "animation": 6,
+        "facing": 180,
+        "page": "costumes/C084-01.png",
+        "tile": 5
+      },
+      "counts": {
+        "playable": 5,
+        "empty": 22,
+        "no_drawable": 0,
+        "pages": 1,
+        "sampled_poses": 8
+      }
+    },
+    {
+      "key": "costume:89",
+      "review_depth": "all_detailed_sample_pages",
+      "category_candidate": "special_purpose_sprite",
+      "verification": "suggested_visual_only",
+      "observation": "Comic-style sound-effect lettering (WUMP, BANG BANG, THOK, SMAK, OW, OUCH)",
+      "example": {
+        "animation": 6,
+        "facing": 180,
+        "page": "costumes/C089-01.png",
+        "tile": 2
+      },
+      "counts": {
+        "playable": 10,
+        "empty": 46,
+        "no_drawable": 3,
+        "pages": 1,
+        "sampled_poses": 24
+      }
+    },
+    {
+      "key": "costume:91",
+      "review_depth": "all_detailed_sample_pages",
+      "category_candidate": null,
+      "verification": "suggested_visual_only",
+      "observation": "Small blue diagonal fragments",
+      "example": {
+        "animation": 1,
+        "facing": 180,
+        "page": "costumes/C091-01.png",
+        "tile": 1
+      },
+      "counts": {
+        "playable": 4,
+        "empty": 22,
+        "no_drawable": 2,
+        "pages": 1,
+        "sampled_poses": 8
+      }
+    },
+    {
+      "key": "costume:94",
+      "review_depth": "all_detailed_sample_pages",
+      "category_candidate": "animated_prop",
+      "verification": "suggested_visual_only",
+      "observation": "Orange bottle-like object, rounded fragments",
+      "example": {
+        "animation": 6,
+        "facing": 180,
+        "page": "costumes/C094-01.png",
+        "tile": 5
+      },
+      "counts": {
+        "playable": 5,
+        "empty": 22,
+        "no_drawable": 0,
+        "pages": 1,
+        "sampled_poses": 8
+      }
+    },
+    {
+      "key": "costume:95",
+      "review_depth": "all_detailed_sample_pages",
+      "category_candidate": null,
+      "verification": "suggested_visual_only",
+      "observation": "Blue humanoid outlines and swirling shapes; compound effect candidate",
+      "example": {
+        "animation": 10,
+        "facing": 270,
+        "page": "costumes/C095-03.png",
+        "tile": 1
+      },
+      "counts": {
+        "playable": 32,
+        "empty": 21,
+        "no_drawable": 1,
+        "pages": 3,
+        "sampled_poses": 74
+      }
+    },
+    {
+      "key": "costume:97",
+      "review_depth": "all_detailed_sample_pages",
+      "category_candidate": null,
+      "verification": "suggested_visual_only",
+      "observation": "Purple patterned humanoid-like silhouette",
+      "example": {
+        "animation": 6,
+        "facing": 180,
+        "page": "costumes/C097-01.png",
+        "tile": 2
+      },
+      "counts": {
+        "playable": 2,
+        "empty": 22,
+        "no_drawable": 3,
+        "pages": 1,
+        "sampled_poses": 5
+      }
+    },
+    {
+      "key": "costume:98",
+      "review_depth": "all_detailed_sample_pages",
+      "category_candidate": null,
+      "verification": "suggested_visual_only",
+      "observation": "Thin blue line changing shape",
+      "example": {
+        "animation": 6,
+        "facing": 180,
+        "page": "costumes/C098-01.png",
+        "tile": 5
+      },
+      "counts": {
+        "playable": 5,
+        "empty": 22,
+        "no_drawable": 0,
+        "pages": 1,
+        "sampled_poses": 8
+      }
+    },
+    {
+      "key": "costume:108",
+      "review_depth": "all_detailed_sample_pages",
+      "category_candidate": null,
+      "verification": "suggested_visual_only",
+      "observation": "Small red cluster with cyan particles",
+      "example": {
+        "animation": 2,
+        "facing": 180,
+        "page": "costumes/C108-01.png",
+        "tile": 5
+      },
+      "counts": {
+        "playable": 5,
+        "empty": 6,
+        "no_drawable": 0,
+        "pages": 1,
+        "sampled_poses": 8
+      }
+    },
+    {
+      "key": "costume:111",
+      "review_depth": "all_detailed_sample_pages",
+      "category_candidate": "environmental_effect",
+      "verification": "suggested_visual_only",
+      "observation": "Small cyan sparkle or burst",
+      "example": {
+        "animation": 2,
+        "facing": 180,
+        "page": "costumes/C111-01.png",
+        "tile": 2
+      },
+      "counts": {
+        "playable": 2,
+        "empty": 0,
+        "no_drawable": 10,
+        "pages": 1,
+        "sampled_poses": 5
+      }
+    },
+    {
+      "key": "costume:112",
+      "review_depth": "all_detailed_sample_pages",
+      "category_candidate": "environmental_effect",
+      "verification": "suggested_visual_only",
+      "observation": "Blue-white splash-like particles",
+      "example": {
+        "animation": 6,
+        "facing": 180,
+        "page": "costumes/C112-01.png",
+        "tile": 1
+      },
+      "counts": {
+        "playable": 1,
+        "empty": 22,
+        "no_drawable": 4,
+        "pages": 1,
+        "sampled_poses": 4
+      }
+    },
+    {
+      "key": "costume:113",
+      "review_depth": "all_detailed_sample_pages",
+      "category_candidate": "environmental_effect",
+      "verification": "suggested_visual_only",
+      "observation": "Fireworks-like trails, rings and radial bursts",
+      "example": {
+        "animation": 7,
+        "facing": 270,
+        "page": "costumes/C113-01.png",
+        "tile": 3
+      },
+      "counts": {
+        "playable": 8,
+        "empty": 26,
+        "no_drawable": 4,
+        "pages": 1,
+        "sampled_poses": 32
+      }
+    },
+    {
+      "key": "costume:114",
+      "review_depth": "all_detailed_sample_pages",
+      "category_candidate": null,
+      "verification": "suggested_visual_only",
+      "observation": "Tiny red point",
+      "example": {
+        "animation": 1,
+        "facing": 270,
+        "page": "costumes/C114-01.png",
+        "tile": 1
+      },
+      "counts": {
+        "playable": 12,
+        "empty": 4,
+        "no_drawable": 0,
+        "pages": 1,
+        "sampled_poses": 12
+      }
+    },
+    {
+      "key": "costume:117",
+      "review_depth": "all_detailed_sample_pages",
+      "category_candidate": null,
+      "verification": "suggested_visual_only",
+      "observation": "Orange curved object and scattered particles",
+      "example": {
+        "animation": 6,
+        "facing": 180,
+        "page": "costumes/C117-01.png",
+        "tile": 2
+      },
+      "counts": {
+        "playable": 2,
+        "empty": 22,
+        "no_drawable": 3,
+        "pages": 1,
+        "sampled_poses": 5
+      }
+    },
+    {
+      "key": "costume:118",
+      "review_depth": "all_detailed_sample_pages",
+      "category_candidate": null,
+      "verification": "suggested_visual_only",
+      "observation": "Dark rectangular shape",
+      "example": {
+        "animation": 6,
+        "facing": 180,
+        "page": "costumes/C118-01.png",
+        "tile": 1
+      },
+      "counts": {
+        "playable": 1,
+        "empty": 22,
+        "no_drawable": 4,
+        "pages": 1,
+        "sampled_poses": 4
+      }
+    },
+    {
+      "key": "costume:119",
+      "review_depth": "all_detailed_sample_pages",
+      "category_candidate": null,
+      "verification": "suggested_visual_only",
+      "observation": "Framed crate/grille-like panels; static selections",
+      "example": {
+        "animation": 6,
+        "facing": 270,
+        "page": "costumes/C119-01.png",
+        "tile": 5
+      },
+      "counts": {
+        "playable": 16,
+        "empty": 20,
+        "no_drawable": 12,
+        "pages": 2,
+        "sampled_poses": 16
+      }
+    },
+    {
+      "key": "costume:120",
+      "review_depth": "all_detailed_sample_pages",
+      "category_candidate": null,
+      "verification": "suggested_visual_only",
+      "observation": "Red rectangular panel and folded triangular shapes",
+      "example": {
+        "animation": 8,
+        "facing": 270,
+        "page": "costumes/C120-01.png",
+        "tile": 5
+      },
+      "counts": {
+        "playable": 16,
+        "empty": 20,
+        "no_drawable": 12,
+        "pages": 2,
+        "sampled_poses": 16
+      }
+    },
+    {
+      "key": "costume:122",
+      "review_depth": "all_detailed_sample_pages",
+      "category_candidate": null,
+      "verification": "suggested_visual_only",
+      "observation": "Framed graphic and red rectangular base",
+      "example": {
+        "animation": 6,
+        "facing": 180,
+        "page": "costumes/C122-01.png",
+        "tile": 1
+      },
+      "counts": {
+        "playable": 1,
+        "empty": 25,
+        "no_drawable": 5,
+        "pages": 1,
+        "sampled_poses": 4
+      }
+    },
+    {
+      "key": "costume:123",
+      "review_depth": "all_detailed_sample_pages",
+      "category_candidate": null,
+      "verification": "suggested_visual_only",
+      "observation": "Rows of pale points; cabinet/display-like object",
+      "example": {
+        "animation": 9,
+        "facing": 180,
+        "page": "costumes/C123-01.png",
+        "tile": 2
+      },
+      "counts": {
+        "playable": 2,
+        "empty": 33,
+        "no_drawable": 4,
+        "pages": 1,
+        "sampled_poses": 3
+      }
+    },
+    {
+      "key": "costume:124",
+      "review_depth": "all_detailed_sample_pages",
+      "category_candidate": null,
+      "verification": "suggested_visual_only",
+      "observation": "Curved panel, thin vertical component and skull profile",
+      "example": {
+        "animation": 10,
+        "facing": 180,
+        "page": "costumes/C124-01.png",
+        "tile": 3
+      },
+      "counts": {
+        "playable": 3,
+        "empty": 36,
+        "no_drawable": 4,
+        "pages": 1,
+        "sampled_poses": 3
+      }
+    },
+    {
+      "key": "costume:125",
+      "review_depth": "all_detailed_sample_pages",
+      "category_candidate": null,
+      "verification": "suggested_visual_only",
+      "observation": "Thin dark vertical mark",
+      "example": {
+        "animation": 7,
+        "facing": 0,
+        "page": "costumes/C125-01.png",
+        "tile": 1
+      },
+      "counts": {
+        "playable": 1,
+        "empty": 41,
+        "no_drawable": 6,
+        "pages": 1,
+        "sampled_poses": 4
+      }
+    }
+  ],
+  "limitations": [
+    "Unknown category is null, not an asserted negative classification.",
+    "Cold-start samples only; 317 no-drawable selections, six unresolved directory entries, untested initialization sequences, original timing and palette context remain visible.",
+    "No production overlay or runtime claims changed. Further semantic review and native private-fixture comparison needed."
+  ],
+  "production_overlay_changed": false
+}

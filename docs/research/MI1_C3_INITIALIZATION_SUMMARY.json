@@ -1,0 +1,194 @@
+{
+  "schema": "scummbucket-mi1-c3-initialization-summary/1",
+  "game": "monkey",
+  "edition": "dos-vga-floppy",
+  "archive_sha256": "8eccc094ed123c0015185bde6e2ba8b3e2d5f76ce711f1b18313c0fb0ab319b7",
+  "full_pose_audit_sha256": "2eadeea9c7314cf4b95be215fe943ca773baad712098ccbaf6f9b37c569060c4",
+  "native_core_commit": "b5c736b7a22c41dbb06a05642d40d33101d1da73",
+  "native_core_recheck": {
+    "fragment_sha256": [
+      "15245d457a20949d1e010ea8a02af1778f899544bcbfafa3f093108dfc8d71fd",
+      "2a749c160258efcf37dfe38538cebe372a4a9fa5ee4bb1a7e79eb1103aa2a3b7",
+      "654724c78f42ba5970abc301fc74e88ac0c37f333ef035c197e13bbcca6f1692",
+      "2165084cb101c21205d10bf789f612c3efc8bdf0b9b2e3d36ec67e5140bdb4de"
+    ],
+    "slots": 4667,
+    "pose_hashes": 51970,
+    "mismatches": 0,
+    "elapsed_seconds": 11,
+    "comparison_sha256": "a37bd38e974be9c3ced4b8caae3531555109290e7bfa97d86001ab3493377ff6",
+    "ci_run": 569,
+    "ci_run_id": 47624342713,
+    "ci_conclusion": "success",
+    "scope": "Fresh re-execution of exact committed core fragments against independently extracted, hash-checked chunks; native V4Archive.open, package imports and CLI entry remain untested on the private fixture."
+  },
+  "private_reports": [
+    {
+      "filename": "MI1_C3_initialization_review.json",
+      "sha256": "436d823d7c7d0e7a552b969bb97d16e24ab270bf02b3e4e2719fd92c7e201342",
+      "bytes": 1182459
+    },
+    {
+      "filename": "MI1_C3_resume_pair_review.json",
+      "sha256": "cfc192e4abfa0ccb6a0bb01e907abbfaeeaa53968133f712c0ea9a1e63a6853b"
+    }
+  ],
+  "source_record_counts": {
+    "clear_only": 90,
+    "cursor_range_only": 167,
+    "mixed_records": 15,
+    "hide_only": 20,
+    "resume_only": 13,
+    "zero_limb_mask": 12
+  },
+  "bounded_initialization_trials": {
+    "method": "Read declared records using pinned native core. At most two same-facing drawable initializers, ordered by animation 1,0,2,3 then numeric order. Seek to first visible initializer tick. Compare 16 consecutive anchored pose hashes after target selection with the unchanged base continuation. Check base continuation against full cold-start reference. No actual script order, original timing, palette or full initialized sequence inferred.",
+    "targets": 317,
+    "costumes": 65,
+    "targets_with_trials": 176,
+    "targets_without_same_facing_drawable_initializer": 141,
+    "trial_count": 331,
+    "sampled_ticks_per_trial": 16,
+    "paired_tick_comparisons": 5296,
+    "trial_outcomes": {
+      "no_visual_difference": 170,
+      "changed_all_blank": 145,
+      "changed_visible": 16
+    },
+    "target_outcomes": {
+      "no_visual_change_in_test": 81,
+      "changed_blank_only_in_test": 79,
+      "changed_visible_in_test": 16,
+      "no_same_facing_drawable_initializer": 141
+    },
+    "changed_visible_trials_with_multiple_distinct_poses": 1,
+    "changed_visible_selection_keys": [
+      {
+        "costume": 6,
+        "slot": 34
+      },
+      {
+        "costume": 6,
+        "slot": 35
+      },
+      {
+        "costume": 13,
+        "slot": 46
+      },
+      {
+        "costume": 13,
+        "slot": 47
+      },
+      {
+        "costume": 13,
+        "slot": 50
+      },
+      {
+        "costume": 13,
+        "slot": 51
+      },
+      {
+        "costume": 13,
+        "slot": 54
+      },
+      {
+        "costume": 13,
+        "slot": 55
+      },
+      {
+        "costume": 21,
+        "slot": 32
+      },
+      {
+        "costume": 21,
+        "slot": 33
+      },
+      {
+        "costume": 34,
+        "slot": 1
+      },
+      {
+        "costume": 92,
+        "slot": 44
+      },
+      {
+        "costume": 92,
+        "slot": 45
+      },
+      {
+        "costume": 92,
+        "slot": 74
+      },
+      {
+        "costume": 92,
+        "slot": 75
+      },
+      {
+        "costume": 101,
+        "slot": 1
+      }
+    ],
+    "note": "Only one of the 16 changed-visible trial traces had more than one distinct pose (costume 101 slot 1 after initializer slot 25; 12 visible ticks, five distinct signatures including blank). This does not establish a restored full character or a novel animation. The 141 untested targets lack a same-facing drawable base under this specific cold-start inventory; cross-facing and deeper sequences were not tested."
+  },
+  "resume_pair_probe": {
+    "source_resume_targets_examined": 15,
+    "pure_resume_targets": 13,
+    "mixed_resume_targets": 2,
+    "targets_with_same_facing_hide_overlap": 4,
+    "other_targets_without_overlap": 11,
+    "costume": 75,
+    "facing": 180,
+    "hide_slot": 10,
+    "hide_animation": 2,
+    "hide_records": [
+      {
+        "limb": 0,
+        "kind": "cursor_range",
+        "start": 13,
+        "length": 5
+      },
+      {
+        "limb": 1,
+        "kind": "clear",
+        "start": 65535
+      },
+      {
+        "limb": 2,
+        "kind": "hide",
+        "start": 12
+      }
+    ],
+    "resume_slots": [
+      26,
+      30,
+      34,
+      38
+    ],
+    "resume_limbs": [
+      0,
+      1,
+      2
+    ],
+    "retained_limb": 2,
+    "base_slots": [
+      6,
+      18,
+      22
+    ],
+    "base_cursors": [
+      1,
+      50,
+      1
+    ],
+    "trial_count": 12,
+    "retained_cursor_restored_visible": 12,
+    "changed_visible_ticks_per_trial": 16,
+    "method": "Scan all declared nonempty same-facing selections for overlapping hide records. On each of three drawable same-facing initializers with active limb 2, select slot 10 then one of the four resume slots, with zero intervening ticks. Compare 16 ticks with the hidden continuation and check identical retained limb cursor/state. All 12 authored trials remove hidden status without replacing the retained cursor and change visible output on each compared tick.",
+    "scope": "Archive commands and native core behavior, synthetic selection sequence only; not verified original gameplay. Other hide/resume recipes may exist across directions or prior state."
+  },
+  "limitations": [
+    "Do not reclassify 317 cold-start nondrawable slots as corrupted or fully recovered. 16 changed-visible trial outcomes are not 16 restored animations.",
+    "Partially drawn but drawable character actions, arbitrary prior state and original script-driven initialization remain outside this bounded test.",
+    "Full native CLI comparison remains outstanding because Git transport fails in the chat container. Production semantic overlay unchanged. No runtime ScummVM observations or original archive modifications."
+  ]
+}

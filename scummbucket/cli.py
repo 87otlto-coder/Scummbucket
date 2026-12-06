@@ -21,6 +21,13 @@ from .palette_bundle_render import render_palette_event_bundle
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="scummbucket", description="SCUMM resource investigation (initial MI2 DOS scope)")
     sub = parser.add_subparsers(dest="command", required=True)
+    font = sub.add_parser("font-studio", help="Export native glyphs, preview text and create an OpenType font")
+    font.add_argument("archive", type=Path)
+    font.add_argument("--font", type=int, required=True)
+    font.add_argument("--output-dir", type=Path, required=True)
+    font.add_argument("--format", action="append", choices=("ttf", "otf"), default=[])
+    font.add_argument("--mapping", type=Path, help="JSON map from decimal source codes to Unicode characters")
+    font.add_argument("--preview-codes", type=int, nargs="+", default=[])
     batch = sub.add_parser("batch", help="Resume native exports and build a verified portable catalogue")
     batch.add_argument("archive", type=Path)
     batch.add_argument("--output-dir", type=Path, required=True)
@@ -190,6 +197,19 @@ def main(argv=None) -> int:
     event_render.add_argument("--json", action="store_true",
                               help="Print complete result as JSON")
     args = parser.parse_args(argv)
+    if args.command == "font-studio":
+        from .font_studio import export_font
+
+        try:
+            mapping = json.loads(args.mapping.read_bytes()) if args.mapping else None
+            report = export_font(args.archive, args.font, args.output_dir, formats=args.format,
+                                 supplied_mapping=mapping, preview_codes=args.preview_codes)
+        except (OSError, ValueError) as exc:
+            print(f"Font Studio export failed: {exc}", file=sys.stderr)
+            return 2
+        print(f"Wrote {len(report['files'])} files to {args.output_dir}")
+        return 0
+
     if args.command == "batch":
         from .asset_batch import CATEGORIES, run_batch
 

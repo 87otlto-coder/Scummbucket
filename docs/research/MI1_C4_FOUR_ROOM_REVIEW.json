@@ -1,0 +1,849 @@
+{
+  "schema": "scummbucket-mi1-c4-four-room-review/1",
+  "game": "monkey",
+  "edition": "dos-vga-floppy",
+  "archive_sha256": "8eccc094ed123c0015185bde6e2ba8b3e2d5f76ce711f1b18313c0fb0ab319b7",
+  "source_commit": "43804ed5e6cd36bee6d57b0e68ac081ef0bc8920",
+  "configuration_evidence_blob": "7fd1cda36fcd2a59cce88bbf06c925f4a5e0f001",
+  "native_audit": {
+    "module": "scummbucket/object_relationship_audit.py",
+    "module_blob": "5e1eb5f93acb860299922c6b3254763c2edd17fa",
+    "module_sha256": "b9f2a11a914d6df7fa1704040595f92db6d5bca98147dfff9597c76b0e6c46c0",
+    "test_module": "tests/test_object_relationship_audit.py",
+    "ci_run": 577,
+    "ci_conclusion": "success",
+    "private_report_sha256": "316b8cfd47d7a3e040d7239044f74cd97ab59315befebfc9c28010a441b7bf51",
+    "reexecution": "Isolated package of pinned native archive-reader/bitmap fragments, supplied imports and exact native audit module (Git blob matches); CLI re-run returns expected exit 2 and byte-identical report. 939 paired object rows, 83 room rows, five expected mask errors and two expected zero-height backgrounds. Not a full repository install or Workbench test."
+  },
+  "review_pack": {
+    "filename": "MI1_C4_four_room_review.zip",
+    "bytes": 6871285,
+    "sha256": "565b7e99741f269a1f6bd54ae1543cae62808031c4246a75414b8cf67adc7934",
+    "manifest_sha256": "d741d1075a1e8b6ea1b627b57b1c13be36bc0d9f9776034048e35920bd281ab6",
+    "rooms": 4,
+    "objects": 101,
+    "object_bitmaps": 86,
+    "object_masks": 86,
+    "background_masks": 4,
+    "configurations": 4,
+    "configured_placements": 49,
+    "distinct_configured_objects": 38,
+    "palette_previews": 3,
+    "crc_and_file_hashes_verified": true
+  },
+  "method": "Decode each of the four rooms and 86 object images using pinned native bitmap functions; verify source resource and decoded index/alpha/mask hashes against native relationship audit. Export indexed PNGs plus separate masks and palette. Replay existing source configuration order with clipping, compare Pillow and NumPy indexed composition and native v4 mask overwrite rule against independent NumPy mask placement. Verify complete ordered placements with their full resource SHA-256 values via canonical FNV32 tuple fingerprint from source (noncryptographic). Inspect overview of all four assembled configurations and raw backgrounds. No new original-game observation.",
+  "configurations": [
+    {
+      "id": "lava-9-18",
+      "room": 39,
+      "room_sha256": "7dfbf2093ac298f3f803556bd973f9fb53be0f1aafb9200b4411124983a32c81",
+      "placement_fingerprint_fnv32": 1522312914,
+      "count": 20,
+      "different_stored_positions": 20,
+      "assembled_indices_sha256": "304bbda0c5c91d173164298bf368e35762f4a71e613bbee04646691dd5d31475",
+      "assembled_mask_sha256": "899c8b677269ffdbe4cc1cdf919e1ab803b4a7ac17071a1a6fc42c9cc6eb90d9",
+      "mask_set_pixels": 24196,
+      "changed_vs_raw_pixels": 59054,
+      "scope": "Existing previously observed configuration replay; no new ScummVM capture in this run.",
+      "components": [
+        {
+          "object": 501,
+          "image": "IM01",
+          "position": [
+            448,
+            96
+          ],
+          "category": "Structural scenery",
+          "sha256": "a7200747ba83423343b64ea4db234593e9838a81203fd6075e019a70b6d03ba4",
+          "draw_order": 0,
+          "relationship": "component_of",
+          "scope": "this_configuration_only"
+        },
+        {
+          "object": 566,
+          "image": "IM01",
+          "position": [
+            512,
+            96
+          ],
+          "category": "Structural scenery",
+          "sha256": "c3ee8137fa59004bd958d8873e04e0e633b7869b585b61cc98b50a541ef6e2f9",
+          "draw_order": 1,
+          "relationship": "component_of",
+          "scope": "this_configuration_only"
+        },
+        {
+          "object": 563,
+          "image": "IM01",
+          "position": [
+            256,
+            96
+          ],
+          "category": "Structural scenery",
+          "sha256": "d7581211ece1e10e7fde0fd6dbb2214eace55150628decbfb51a7a9724095529",
+          "draw_order": 2,
+          "relationship": "component_of",
+          "scope": "this_configuration_only"
+        },
+        {
+          "object": 503,
+          "image": "IM01",
+          "position": [
+            448,
+            0
+          ],
+          "category": "Structural scenery",
+          "sha256": "1bffed03ba4c8d5973e0b8ec2c529d85ee15b554a158d93b71f55532b73b5d58",
+          "draw_order": 3,
+          "relationship": "component_of",
+          "scope": "this_configuration_only"
+        },
+        {
+          "object": 561,
+          "image": "IM01",
+          "position": [
+            256,
+            0
+          ],
+          "category": "Structural scenery",
+          "sha256": "fb4321d1852e0340a65db36a5ed2e07aafc06ce735fd60aed30f849587e51f32",
+          "draw_order": 4,
+          "relationship": "component_of",
+          "scope": "this_configuration_only"
+        },
+        {
+          "object": 560,
+          "image": "IM01",
+          "position": [
+            384,
+            0
+          ],
+          "category": "Structural scenery",
+          "sha256": "ede4de4c80a7b8241cd45a1ef4f37f3594049c90f6c8fd3c1e2819976d85295c",
+          "draw_order": 5,
+          "relationship": "component_of",
+          "scope": "this_configuration_only"
+        },
+        {
+          "object": 558,
+          "image": "IM01",
+          "position": [
+            512,
+            0
+          ],
+          "category": "Structural scenery",
+          "sha256": "56ae0e1cf76999bc8cdccbcba806ace25140711df77b0f44ff319be753ec8391",
+          "draw_order": 6,
+          "relationship": "component_of",
+          "scope": "this_configuration_only"
+        },
+        {
+          "object": 556,
+          "image": "IM01",
+          "position": [
+            320,
+            0
+          ],
+          "category": "Structural scenery",
+          "sha256": "c638f64094139492251e686c77c525770f2cbc410f36ea9822a6e1b475db7a42",
+          "draw_order": 7,
+          "relationship": "component_of",
+          "scope": "this_configuration_only"
+        },
+        {
+          "object": 521,
+          "image": "IM01",
+          "position": [
+            64,
+            0
+          ],
+          "category": "Structural scenery",
+          "sha256": "4a9f83bb5397be508df6a8bae58363df8fce3d33f419f9556c35fa177c3b6e8d",
+          "draw_order": 8,
+          "relationship": "component_of",
+          "scope": "this_configuration_only"
+        },
+        {
+          "object": 519,
+          "image": "IM01",
+          "position": [
+            192,
+            0
+          ],
+          "category": "Structural scenery",
+          "sha256": "1b623b04ddcc432219f06125196a408beff5d377e71db021fd18c23fa18a9a7f",
+          "draw_order": 9,
+          "relationship": "component_of",
+          "scope": "this_configuration_only"
+        },
+        {
+          "object": 517,
+          "image": "IM01",
+          "position": [
+            128,
+            0
+          ],
+          "category": "Structural scenery",
+          "sha256": "4d9f226076c74f6c02974ca9e279309419ec1327d8f212416eff240b3040c182",
+          "draw_order": 10,
+          "relationship": "component_of",
+          "scope": "this_configuration_only"
+        },
+        {
+          "object": 553,
+          "image": "IM01",
+          "position": [
+            520,
+            48
+          ],
+          "category": "Structural scenery",
+          "sha256": "495593a33b3927ed0fe0c8444324229b61c1975c3c5d39245a400e3cb31a9e2a",
+          "draw_order": 11,
+          "relationship": "component_of",
+          "scope": "this_configuration_only"
+        },
+        {
+          "object": 551,
+          "image": "IM01",
+          "position": [
+            264,
+            48
+          ],
+          "category": "Structural scenery",
+          "sha256": "5d89a9d01d4ff431d1bf8b06dbda2863bbd14289a61bafa6eb9910c6d33941fb",
+          "draw_order": 12,
+          "relationship": "component_of",
+          "scope": "this_configuration_only"
+        },
+        {
+          "object": 547,
+          "image": "IM01",
+          "position": [
+            360,
+            120
+          ],
+          "category": "Structural scenery",
+          "sha256": "a8c5128d69086c8a95441e36edc2f5fb143171746836a930916a60ff4bbd6854",
+          "draw_order": 13,
+          "relationship": "component_of",
+          "scope": "this_configuration_only"
+        },
+        {
+          "object": 543,
+          "image": "IM01",
+          "position": [
+            152,
+            104
+          ],
+          "category": "Structural scenery",
+          "sha256": "da5524c802874c5f03192ebdb5180380b019dbd078b3db98cc4a50a885c10f0e",
+          "draw_order": 14,
+          "relationship": "component_of",
+          "scope": "this_configuration_only"
+        },
+        {
+          "object": 532,
+          "image": "IM01",
+          "position": [
+            456,
+            8
+          ],
+          "category": "Structural scenery",
+          "sha256": "1d18ca9041a68d57005390c9f0c28f3feec00743a97683006bff142fcaf8133b",
+          "draw_order": 15,
+          "relationship": "component_of",
+          "scope": "this_configuration_only"
+        },
+        {
+          "object": 524,
+          "image": "IM01",
+          "position": [
+            392,
+            8
+          ],
+          "category": "Structural scenery",
+          "sha256": "d042d6f325916af0c2b96e82d853c9ef9b01339b86da8307c0d26cd1d8c4ffb6",
+          "draw_order": 16,
+          "relationship": "component_of",
+          "scope": "this_configuration_only"
+        },
+        {
+          "object": 523,
+          "image": "IM01",
+          "position": [
+            264,
+            8
+          ],
+          "category": "Structural scenery",
+          "sha256": "eb55d454ae86bdb2aaa712e169d12d34dbc6f40491c3c8226f27d72a82acf349",
+          "draw_order": 17,
+          "relationship": "component_of",
+          "scope": "this_configuration_only"
+        },
+        {
+          "object": 507,
+          "image": "IM01",
+          "position": [
+            80,
+            24
+          ],
+          "category": "Structural scenery",
+          "sha256": "f6e813444321cec9a592e3fa905c0971f6642a5fd4c53fa0d98b286922704268",
+          "draw_order": 18,
+          "relationship": "component_of",
+          "scope": "this_configuration_only"
+        },
+        {
+          "object": 510,
+          "image": "IM01",
+          "position": [
+            328,
+            8
+          ],
+          "category": "Structural scenery",
+          "sha256": "3eef98a917777cdd7f10d3982f8a71aafbf1c3f5b7cc739ccde9615fbea4e4dc",
+          "draw_order": 19,
+          "relationship": "component_of",
+          "scope": "this_configuration_only"
+        }
+      ]
+    },
+    {
+      "id": "forest-201",
+      "room": 58,
+      "room_sha256": "e06f315548c1ca1ad09fd1fbb2b0890b253f53bcb5da5b9b5c112ced74e48c8c",
+      "placement_fingerprint_fnv32": 3535666933,
+      "count": 9,
+      "different_stored_positions": 7,
+      "assembled_indices_sha256": "423d24d27e29a85b8bd3ed875cd9ea6024e255738f976a944691c4d1ce5e1f70",
+      "assembled_mask_sha256": "e810557342ec7e07a9eed08caf20680b59d4001d70f514056f40946784c2b443",
+      "mask_set_pixels": 8518,
+      "changed_vs_raw_pixels": 32620,
+      "scope": "Existing previously observed configuration replay; no new ScummVM capture in this run.",
+      "components": [
+        {
+          "object": 668,
+          "image": "IM01",
+          "position": [
+            296,
+            0
+          ],
+          "category": "Structural scenery",
+          "sha256": "644a75d231b95259d0d06fc0114e493699a0da02bd26097393c662205be9f07d",
+          "draw_order": 0,
+          "relationship": "component_of",
+          "scope": "this_configuration_only"
+        },
+        {
+          "object": 669,
+          "image": "IM01",
+          "position": [
+            0,
+            0
+          ],
+          "category": "Structural scenery",
+          "sha256": "c7c9a749655b494e88cf1c2e4c616757d9c0b5fa47514099a0495ec477fb1d6b",
+          "draw_order": 1,
+          "relationship": "component_of",
+          "scope": "this_configuration_only"
+        },
+        {
+          "object": 666,
+          "image": "IM01",
+          "position": [
+            128,
+            0
+          ],
+          "category": "Structural scenery",
+          "sha256": "429e2e0c99d09e48bbfb9407003100e568768e5639cab5e0b9eb9fe309491018",
+          "draw_order": 2,
+          "relationship": "component_of",
+          "scope": "this_configuration_only"
+        },
+        {
+          "object": 652,
+          "image": "IM01",
+          "position": [
+            104,
+            88
+          ],
+          "category": "Structural scenery",
+          "sha256": "bbb327d32765f57f98b230153452ec4251afef914d69cabb26be72688f7e6042",
+          "draw_order": 3,
+          "relationship": "component_of",
+          "scope": "this_configuration_only"
+        },
+        {
+          "object": 651,
+          "image": "IM01",
+          "position": [
+            104,
+            0
+          ],
+          "category": "Structural scenery",
+          "sha256": "00ee8678cc87bba450837d6eba83ca0c08bd6cfb681bae70f1c1737eb5ae9bc0",
+          "draw_order": 4,
+          "relationship": "component_of",
+          "scope": "this_configuration_only"
+        },
+        {
+          "object": 650,
+          "image": "IM01",
+          "position": [
+            0,
+            88
+          ],
+          "category": "Structural scenery",
+          "sha256": "ba8336f3edca8b7d1dcbcd724345ad6bac5bb7da01b385b3b8e56209a050b94a",
+          "draw_order": 5,
+          "relationship": "component_of",
+          "scope": "this_configuration_only"
+        },
+        {
+          "object": 640,
+          "image": "IM01",
+          "position": [
+            208,
+            88
+          ],
+          "category": "Structural scenery",
+          "sha256": "54b1f3174b324f0de6ceeb2b70016bb3dc6b61c4d2ad3d02a383f5431f528b74",
+          "draw_order": 6,
+          "relationship": "component_of",
+          "scope": "this_configuration_only"
+        },
+        {
+          "object": 639,
+          "image": "IM01",
+          "position": [
+            208,
+            0
+          ],
+          "category": "Structural scenery",
+          "sha256": "6440b5a20f042de485c42baecd8319849d160f3cdc38aad40e16983c2c470fc8",
+          "draw_order": 7,
+          "relationship": "component_of",
+          "scope": "this_configuration_only"
+        },
+        {
+          "object": 655,
+          "image": "IM01",
+          "position": [
+            0,
+            0
+          ],
+          "category": "Structural scenery",
+          "sha256": "bddf3b0285432f9924e4d126b01c10e9f9c6536836a74147f0f8a2b39d50688f",
+          "draw_order": 8,
+          "relationship": "component_of",
+          "scope": "this_configuration_only"
+        }
+      ]
+    },
+    {
+      "id": "forest-202",
+      "room": 58,
+      "room_sha256": "e06f315548c1ca1ad09fd1fbb2b0890b253f53bcb5da5b9b5c112ced74e48c8c",
+      "placement_fingerprint_fnv32": 3107650847,
+      "count": 9,
+      "different_stored_positions": 7,
+      "assembled_indices_sha256": "f60704603944a6887ee69d8b78b6ba5d18e43b23b71ef480614630bb525b799d",
+      "assembled_mask_sha256": "7346975b394ea59997ecb3a42ef5f507c6f55beb0716978badb3f3f5c045625d",
+      "mask_set_pixels": 8873,
+      "changed_vs_raw_pixels": 34824,
+      "scope": "Existing previously observed configuration replay; no new ScummVM capture in this run.",
+      "components": [
+        {
+          "object": 668,
+          "image": "IM01",
+          "position": [
+            296,
+            0
+          ],
+          "category": "Structural scenery",
+          "sha256": "644a75d231b95259d0d06fc0114e493699a0da02bd26097393c662205be9f07d",
+          "draw_order": 0,
+          "relationship": "component_of",
+          "scope": "this_configuration_only"
+        },
+        {
+          "object": 669,
+          "image": "IM01",
+          "position": [
+            0,
+            0
+          ],
+          "category": "Structural scenery",
+          "sha256": "c7c9a749655b494e88cf1c2e4c616757d9c0b5fa47514099a0495ec477fb1d6b",
+          "draw_order": 1,
+          "relationship": "component_of",
+          "scope": "this_configuration_only"
+        },
+        {
+          "object": 648,
+          "image": "IM01",
+          "position": [
+            208,
+            88
+          ],
+          "category": "Structural scenery",
+          "sha256": "65556583c3d1e50836f16b2c47c66402812ca8e0c11af32b705e30c59a6b56c9",
+          "draw_order": 2,
+          "relationship": "component_of",
+          "scope": "this_configuration_only"
+        },
+        {
+          "object": 645,
+          "image": "IM01",
+          "position": [
+            208,
+            0
+          ],
+          "category": "Structural scenery",
+          "sha256": "db168bb5469af7ad95e8c7f353a8dcdc23d490cd1a67bba6b124c3bdba271dc9",
+          "draw_order": 3,
+          "relationship": "component_of",
+          "scope": "this_configuration_only"
+        },
+        {
+          "object": 640,
+          "image": "IM01",
+          "position": [
+            104,
+            88
+          ],
+          "category": "Structural scenery",
+          "sha256": "54b1f3174b324f0de6ceeb2b70016bb3dc6b61c4d2ad3d02a383f5431f528b74",
+          "draw_order": 4,
+          "relationship": "component_of",
+          "scope": "this_configuration_only"
+        },
+        {
+          "object": 639,
+          "image": "IM01",
+          "position": [
+            104,
+            0
+          ],
+          "category": "Structural scenery",
+          "sha256": "6440b5a20f042de485c42baecd8319849d160f3cdc38aad40e16983c2c470fc8",
+          "draw_order": 5,
+          "relationship": "component_of",
+          "scope": "this_configuration_only"
+        },
+        {
+          "object": 638,
+          "image": "IM01",
+          "position": [
+            0,
+            88
+          ],
+          "category": "Structural scenery",
+          "sha256": "94e0adf1b91a0abf3c88a57ce484fb97f71baa1a768a96589264612ef234ed14",
+          "draw_order": 6,
+          "relationship": "component_of",
+          "scope": "this_configuration_only"
+        },
+        {
+          "object": 655,
+          "image": "IM01",
+          "position": [
+            0,
+            0
+          ],
+          "category": "Structural scenery",
+          "sha256": "bddf3b0285432f9924e4d126b01c10e9f9c6536836a74147f0f8a2b39d50688f",
+          "draw_order": 7,
+          "relationship": "component_of",
+          "scope": "this_configuration_only"
+        },
+        {
+          "object": 659,
+          "image": "IM01",
+          "position": [
+            248,
+            104
+          ],
+          "category": "Decorative scenery",
+          "sha256": "8907f3c72ead2807b124403792e64b6259debe4057469ea1d3a60e15383fffbf",
+          "draw_order": 8,
+          "relationship": "component_of",
+          "scope": "this_configuration_only"
+        }
+      ]
+    },
+    {
+      "id": "forest-220",
+      "room": 58,
+      "room_sha256": "e06f315548c1ca1ad09fd1fbb2b0890b253f53bcb5da5b9b5c112ced74e48c8c",
+      "placement_fingerprint_fnv32": 1536376847,
+      "count": 11,
+      "different_stored_positions": 9,
+      "assembled_indices_sha256": "2a33e69ef9ffaa53cd3df82243b08f9d900b9a43fda7a7e9bfc287f790302ffe",
+      "assembled_mask_sha256": "33fc3b11990320ebc8e5ee895e844f7cab6417a6a7184946993bd5fe63a9df5c",
+      "mask_set_pixels": 6700,
+      "changed_vs_raw_pixels": 33644,
+      "scope": "Existing previously observed configuration replay; no new ScummVM capture in this run.",
+      "components": [
+        {
+          "object": 668,
+          "image": "IM01",
+          "position": [
+            296,
+            0
+          ],
+          "category": "Structural scenery",
+          "sha256": "644a75d231b95259d0d06fc0114e493699a0da02bd26097393c662205be9f07d",
+          "draw_order": 0,
+          "relationship": "component_of",
+          "scope": "this_configuration_only"
+        },
+        {
+          "object": 669,
+          "image": "IM01",
+          "position": [
+            0,
+            0
+          ],
+          "category": "Structural scenery",
+          "sha256": "c7c9a749655b494e88cf1c2e4c616757d9c0b5fa47514099a0495ec477fb1d6b",
+          "draw_order": 1,
+          "relationship": "component_of",
+          "scope": "this_configuration_only"
+        },
+        {
+          "object": 667,
+          "image": "IM01",
+          "position": [
+            120,
+            0
+          ],
+          "category": "Structural scenery",
+          "sha256": "27f8393e94b5eead5d3f333468037d6d103890d49c955718c6d5b8ca72fc7b42",
+          "draw_order": 2,
+          "relationship": "component_of",
+          "scope": "this_configuration_only"
+        },
+        {
+          "object": 666,
+          "image": "IM01",
+          "position": [
+            224,
+            0
+          ],
+          "category": "Structural scenery",
+          "sha256": "429e2e0c99d09e48bbfb9407003100e568768e5639cab5e0b9eb9fe309491018",
+          "draw_order": 3,
+          "relationship": "component_of",
+          "scope": "this_configuration_only"
+        },
+        {
+          "object": 652,
+          "image": "IM01",
+          "position": [
+            208,
+            88
+          ],
+          "category": "Structural scenery",
+          "sha256": "bbb327d32765f57f98b230153452ec4251afef914d69cabb26be72688f7e6042",
+          "draw_order": 4,
+          "relationship": "component_of",
+          "scope": "this_configuration_only"
+        },
+        {
+          "object": 651,
+          "image": "IM01",
+          "position": [
+            208,
+            0
+          ],
+          "category": "Structural scenery",
+          "sha256": "00ee8678cc87bba450837d6eba83ca0c08bd6cfb681bae70f1c1737eb5ae9bc0",
+          "draw_order": 5,
+          "relationship": "component_of",
+          "scope": "this_configuration_only"
+        },
+        {
+          "object": 648,
+          "image": "IM01",
+          "position": [
+            104,
+            88
+          ],
+          "category": "Structural scenery",
+          "sha256": "65556583c3d1e50836f16b2c47c66402812ca8e0c11af32b705e30c59a6b56c9",
+          "draw_order": 6,
+          "relationship": "component_of",
+          "scope": "this_configuration_only"
+        },
+        {
+          "object": 647,
+          "image": "IM01",
+          "position": [
+            104,
+            0
+          ],
+          "category": "Structural scenery",
+          "sha256": "14057e7deffea9e7b9debf674f8b0be6ad4dc29c48ea52583e1d2687a4e5a6f6",
+          "draw_order": 7,
+          "relationship": "component_of",
+          "scope": "this_configuration_only"
+        },
+        {
+          "object": 642,
+          "image": "IM01",
+          "position": [
+            0,
+            88
+          ],
+          "category": "Structural scenery",
+          "sha256": "5c7eff58b88e5e09d2d5609a9d869c8c8be1a30ca4c494b4291ce899517479bd",
+          "draw_order": 8,
+          "relationship": "component_of",
+          "scope": "this_configuration_only"
+        },
+        {
+          "object": 641,
+          "image": "IM01",
+          "position": [
+            0,
+            0
+          ],
+          "category": "Structural scenery",
+          "sha256": "25236d325d8dac51357a3c0b6c85836c8df0878d48d0fd656a1737201ec2dcba",
+          "draw_order": 9,
+          "relationship": "component_of",
+          "scope": "this_configuration_only"
+        },
+        {
+          "object": 656,
+          "image": "IM01",
+          "position": [
+            136,
+            104
+          ],
+          "category": "Decorative scenery",
+          "sha256": "3fae767007931edca1ff377862ce2daa4772eb873645512b67112aa0f7bb5fe2",
+          "draw_order": 10,
+          "relationship": "component_of",
+          "scope": "this_configuration_only"
+        }
+      ]
+    }
+  ],
+  "palette_previews": [
+    {
+      "room": 39,
+      "config": "lava-9-18",
+      "size": [
+        640,
+        144
+      ],
+      "cycle_ids": [
+        1
+      ],
+      "joint_period_steps": 16,
+      "distinct_rgb_poses": 16,
+      "initial_matches_cycle_pose": false,
+      "changed_pixels_min": 382,
+      "changed_pixels_max": 382,
+      "duration_ms": 1440,
+      "gif_frames": 16
+    },
+    {
+      "room": 48,
+      "size": [
+        320,
+        144
+      ],
+      "cycle_ids": [
+        1
+      ],
+      "joint_period_steps": 2,
+      "distinct_rgb_poses": 2,
+      "initial_matches_cycle_pose": true,
+      "changed_pixels_min": 575,
+      "changed_pixels_max": 575,
+      "duration_ms": 180,
+      "gif_frames": 2
+    },
+    {
+      "room": 65,
+      "size": [
+        960,
+        144
+      ],
+      "cycle_ids": [
+        9,
+        10
+      ],
+      "joint_period_steps": 112,
+      "distinct_rgb_poses": 112,
+      "initial_matches_cycle_pose": false,
+      "changed_pixels_min": 6616,
+      "changed_pixels_max": 7529,
+      "duration_ms": 10080,
+      "gif_frames": 112
+    }
+  ],
+  "palette_method": "Use same v4 phase mapping as committed scene_compile.v4_palette_timeline; separately verify every palette phase against direct NumPy mapping. Two complete periods compared, then every exported GIF RGB frame and duration checked. Authored simultaneous updates at 90 ms/step; original rates/relative timing not verified. Raw room 39 has no cycle indices, configured lava scene has 16 distinct cycle poses.",
+  "edit_test": {
+    "room": 39,
+    "configuration": "lava-9-18",
+    "object": 553,
+    "changed_pixels": 180,
+    "difference_bounds": [
+      528,
+      52,
+      563,
+      60
+    ],
+    "all_changes_inside_component_bounds": true,
+    "mask_unchanged": true,
+    "mask_policy": "Preserve original combined depth mask, consistent with existing Workbench visibility edit; this is not dynamic mask rebuild."
+  },
+  "custom_character_scene": {
+    "filename": "MI1_C4_lava_character_scene.zip",
+    "sha256": "17c7b7d59acabde7cfb23681694539db8066bea6751ed4779b005274783e170f",
+    "bytes": 1927390,
+    "manifest_sha256": "da021aa7b4c278a91eb2d90ac566e7bd16816832636d9284a2d15805f2b5ddae",
+    "gif_sha256": "3e28948e76c6b0a4628b83b104925d7081054a9f220a83f9ac9c4221cc377f11",
+    "costume": 1,
+    "resource_sha256": "845ee38d9d396673dcbd5dc95343ced8046d3e7d12e63c85a99c6586eca9dd69",
+    "initializer_slot": 6,
+    "target_slot": 18,
+    "facing": 180,
+    "anchor": [
+      181,
+      130
+    ],
+    "canvas_size": [
+      24,
+      47
+    ],
+    "canvas_origin": [
+      -14,
+      -46
+    ],
+    "actor_period": 17,
+    "distinct_actor_poses": 6,
+    "prior_c3_pose_hashes_matched": true,
+    "palette_period": 16,
+    "joint_period": 272,
+    "distinct_rgb_frames": 96,
+    "authored_tick_ms": 90,
+    "duration_ms": 24480,
+    "occluded_opaque_pixels_per_tick": 162,
+    "second_period_matched": true,
+    "pillow_vs_numpy_composition_matched": true,
+    "all_gif_rgb_and_duration_checks_passed": true,
+    "zip_crc_and_file_hashes_passed": true,
+    "scope": "Authored actor pose sequence, anchor, facing, native scale, palette context, mask use and timing; no script activation, original gameplay or walkbox validation."
+  },
+  "limitations": [
+    "Review packs are indexed asset/layer collections and manifests, not native Workbench .scummscene or compiled scene ZIPs. Full Workbench integration not exercised.",
+    "All 939 object records have structural audit; scope-aware runtime component roles are evidenced only for prior known configurations and selected C1 cases, not the entire object inventory.",
+    "Room 58 delayed randomized Costume 114 effects remain deferred. Room 48 and 65 cycles are authored phase demos, not verified runtime rates.",
+    "No semantic promotion or game media committed. Original archive hash unchanged."
+  ]
+}

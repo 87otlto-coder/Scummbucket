@@ -1,0 +1,860 @@
+{
+  "schema": "scummbucket-mi1-c3-priority-summary/1",
+  "game": "monkey",
+  "edition": "dos-vga-floppy",
+  "archive_sha256": "8eccc094ed123c0015185bde6e2ba8b3e2d5f76ce711f1b18313c0fb0ab319b7",
+  "source_audit_sha256": "3cb98647b0351642e6b57e4749b4762672323aaca3887cfc5b5e172429cde360",
+  "private_full_audit": {
+    "filename": "MI1_C3_priority_pose_audit.json",
+    "sha256": "ff9061ad2700f85c4b0297535189916a56fdbecf4e33388d925db8565893e3bb",
+    "bytes": 588453
+  },
+  "private_export_pack": {
+    "filename": "MI1_C3_ambient_batch_02.zip",
+    "sha256": "6d5e91c65ab260f78c1a79c7974992979a330ee4f5344c058f87662fdddff7eb",
+    "bytes": 848859,
+    "crc_verified": true,
+    "png_count": 277
+  },
+  "method": "Independent archive/cursor/anchored mapped-index and alpha pose audit. Hash serialization: SHA-256 of little-endian signed x,y,w,h then row-major indexed bytes then alpha bytes; transparent index canonicalized to zero. Each drawable selection includes complete intro and joint cursor period; compare second period. Cap 100000 ticks including second period. All archive resource hashes verified. Prior 292 records compared against behavior, intro, cursor period, visual period, distinct poses and blank ticks where present, zero mismatches. Prior signature bytes not compared because serialization was separately defined.",
+  "coverage": {
+    "priority_costumes": 27,
+    "all_opened_costumes": 120,
+    "declared_slots": 919,
+    "drawable": 302,
+    "changing": 139,
+    "first_span_ticks": 3648,
+    "second_period_ticks": 3139,
+    "prior_slots_rechecked": 292,
+    "prior_field_mismatches": 0,
+    "baseline_status_mismatches": 0,
+    "new_batch_costumes": 20,
+    "new_batch_slots": 627,
+    "new_batch_counts": {
+      "empty": 352,
+      "no_drawable_cold_start": 79,
+      "static_pose": 105,
+      "repeating_visual_sequence": 60,
+      "changing_then_hold": 31
+    },
+    "counts": {
+      "empty": 532,
+      "no_drawable_cold_start": 85,
+      "static_pose": 163,
+      "repeating_visual_sequence": 85,
+      "changing_then_hold": 54
+    }
+  },
+  "resources": [
+    {
+      "costume": 5,
+      "source": "DISK04.LEC",
+      "offset": 90683,
+      "size": 10205,
+      "sha256": "22b3f44dd9b16f2ace978146d4594217444bc44f7416cf50bc743ab29e0ce3b9",
+      "declared_slots": 116,
+      "counts": {
+        "empty": 84,
+        "no_drawable_cold_start": 0,
+        "static_pose": 30,
+        "repeating_visual_sequence": 2,
+        "changing_then_hold": 0
+      }
+    },
+    {
+      "costume": 6,
+      "source": "DISK04.LEC",
+      "offset": 550413,
+      "size": 15630,
+      "sha256": "a4ca2c2f764520dbc3704ddb922e526612cada7bd08762a7ba52b70c12ce5c0f",
+      "declared_slots": 44,
+      "counts": {
+        "empty": 12,
+        "no_drawable_cold_start": 6,
+        "static_pose": 10,
+        "repeating_visual_sequence": 10,
+        "changing_then_hold": 6
+      }
+    },
+    {
+      "costume": 7,
+      "source": "DISK04.LEC",
+      "offset": 390097,
+      "size": 3875,
+      "sha256": "63d33dfc024b3b66cccca55d05bfa398a0df9eec0030a85338250bcae85a4c4a",
+      "declared_slots": 11,
+      "counts": {
+        "empty": 6,
+        "no_drawable_cold_start": 4,
+        "static_pose": 0,
+        "repeating_visual_sequence": 0,
+        "changing_then_hold": 1
+      }
+    },
+    {
+      "costume": 29,
+      "source": "DISK04.LEC",
+      "offset": 403621,
+      "size": 997,
+      "sha256": "79dcc1ac404fa6cdf23432f0a68be9d5a133c9d97a217ab9c62ffdcc9c8b80f4",
+      "declared_slots": 11,
+      "counts": {
+        "empty": 6,
+        "no_drawable_cold_start": 4,
+        "static_pose": 0,
+        "repeating_visual_sequence": 0,
+        "changing_then_hold": 1
+      }
+    },
+    {
+      "costume": 31,
+      "source": "DISK01.LEC",
+      "offset": 695020,
+      "size": 3888,
+      "sha256": "da5605f7b54f6f44a63979cbb623897721f90add3271230c254246c44e56b6bd",
+      "declared_slots": 44,
+      "counts": {
+        "empty": 14,
+        "no_drawable_cold_start": 0,
+        "static_pose": 12,
+        "repeating_visual_sequence": 8,
+        "changing_then_hold": 10
+      }
+    },
+    {
+      "costume": 34,
+      "source": "DISK04.LEC",
+      "offset": 744891,
+      "size": 14252,
+      "sha256": "b0d562e79fc7d535b08946de828bd7c655ea6a3b2a6c022cb413be3ad2831a07",
+      "declared_slots": 28,
+      "counts": {
+        "empty": 7,
+        "no_drawable_cold_start": 1,
+        "static_pose": 8,
+        "repeating_visual_sequence": 8,
+        "changing_then_hold": 4
+      }
+    },
+    {
+      "costume": 39,
+      "source": "DISK01.LEC",
+      "offset": 738183,
+      "size": 1194,
+      "sha256": "ff6423ddeabf96199dee2a3317aedb7746528b99ddefff718ab4bd2e459f7921",
+      "declared_slots": 34,
+      "counts": {
+        "empty": 16,
+        "no_drawable_cold_start": 0,
+        "static_pose": 18,
+        "repeating_visual_sequence": 0,
+        "changing_then_hold": 0
+      }
+    },
+    {
+      "costume": 42,
+      "source": "DISK01.LEC",
+      "offset": 491871,
+      "size": 1261,
+      "sha256": "307b1e266da8804f94322844c688920fb1d0cf6c53d09afb3d90f1c7f2fbc759",
+      "declared_slots": 28,
+      "counts": {
+        "empty": 11,
+        "no_drawable_cold_start": 0,
+        "static_pose": 1,
+        "repeating_visual_sequence": 16,
+        "changing_then_hold": 0
+      }
+    },
+    {
+      "costume": 48,
+      "source": "DISK01.LEC",
+      "offset": 657462,
+      "size": 3703,
+      "sha256": "53cd5ae38b16d0d4911b5192dd362eac6b16cc727170228dcbd21bffcfa201f8",
+      "declared_slots": 16,
+      "counts": {
+        "empty": 8,
+        "no_drawable_cold_start": 0,
+        "static_pose": 4,
+        "repeating_visual_sequence": 4,
+        "changing_then_hold": 0
+      }
+    },
+    {
+      "costume": 49,
+      "source": "DISK01.LEC",
+      "offset": 1039869,
+      "size": 3133,
+      "sha256": "375c692f96db7731d0d3a11f05f4c6a9b27cafde2206a68f7930738b7270c1a6",
+      "declared_slots": 37,
+      "counts": {
+        "empty": 29,
+        "no_drawable_cold_start": 3,
+        "static_pose": 2,
+        "repeating_visual_sequence": 2,
+        "changing_then_hold": 1
+      }
+    },
+    {
+      "costume": 52,
+      "source": "DISK03.LEC",
+      "offset": 973908,
+      "size": 4652,
+      "sha256": "324c4a77fa19e50685f13e4a4d03b25fc98477271742db6aaa01f9841f644b60",
+      "declared_slots": 42,
+      "counts": {
+        "empty": 22,
+        "no_drawable_cold_start": 0,
+        "static_pose": 5,
+        "repeating_visual_sequence": 13,
+        "changing_then_hold": 2
+      }
+    },
+    {
+      "costume": 57,
+      "source": "DISK04.LEC",
+      "offset": 888898,
+      "size": 2993,
+      "sha256": "006aa4d75067acd2ec4e158effa62b2e6aa2ba8a3ead8c2a454f5066ea7aa6cd",
+      "declared_slots": 31,
+      "counts": {
+        "empty": 22,
+        "no_drawable_cold_start": 0,
+        "static_pose": 8,
+        "repeating_visual_sequence": 0,
+        "changing_then_hold": 1
+      }
+    },
+    {
+      "costume": 59,
+      "source": "DISK01.LEC",
+      "offset": 102717,
+      "size": 7491,
+      "sha256": "ab0a52d12b988a7737eb7814accc05a9e1e09e3f84900e71bc51f1f78c6d5b8f",
+      "declared_slots": 28,
+      "counts": {
+        "empty": 12,
+        "no_drawable_cold_start": 4,
+        "static_pose": 12,
+        "repeating_visual_sequence": 0,
+        "changing_then_hold": 0
+      }
+    },
+    {
+      "costume": 61,
+      "source": "DISK01.LEC",
+      "offset": 739377,
+      "size": 1387,
+      "sha256": "ebc751df46d4dc490dcf19336e1a1d30b2ad4df501f3d82a7e09e988a076209c",
+      "declared_slots": 20,
+      "counts": {
+        "empty": 4,
+        "no_drawable_cold_start": 2,
+        "static_pose": 0,
+        "repeating_visual_sequence": 10,
+        "changing_then_hold": 4
+      }
+    },
+    {
+      "costume": 64,
+      "source": "DISK01.LEC",
+      "offset": 742306,
+      "size": 3871,
+      "sha256": "afe153d4d19a6de3dc4ce30105172876512b66c8cfcb7b7c3715bc145e0df640",
+      "declared_slots": 8,
+      "counts": {
+        "empty": 4,
+        "no_drawable_cold_start": 3,
+        "static_pose": 0,
+        "repeating_visual_sequence": 1,
+        "changing_then_hold": 0
+      }
+    },
+    {
+      "costume": 65,
+      "source": "DISK03.LEC",
+      "offset": 218530,
+      "size": 1291,
+      "sha256": "a5a0a51229899f3202937f903c326145161d5405ee627120e61a0f6485456d02",
+      "declared_slots": 27,
+      "counts": {
+        "empty": 22,
+        "no_drawable_cold_start": 0,
+        "static_pose": 4,
+        "repeating_visual_sequence": 1,
+        "changing_then_hold": 0
+      }
+    },
+    {
+      "costume": 74,
+      "source": "DISK04.LEC",
+      "offset": 566043,
+      "size": 6359,
+      "sha256": "0097abd1fbe12fd13507365d9132a0db88d52390501fbea8296cb425e6a5458d",
+      "declared_slots": 50,
+      "counts": {
+        "empty": 28,
+        "no_drawable_cold_start": 6,
+        "static_pose": 2,
+        "repeating_visual_sequence": 6,
+        "changing_then_hold": 8
+      }
+    },
+    {
+      "costume": 76,
+      "source": "DISK01.LEC",
+      "offset": 313075,
+      "size": 6203,
+      "sha256": "c33a2016121e42dfc604b4260c4bf75790fbdc4b4ed61b78f0689c43a982e6fc",
+      "declared_slots": 27,
+      "counts": {
+        "empty": 22,
+        "no_drawable_cold_start": 0,
+        "static_pose": 4,
+        "repeating_visual_sequence": 1,
+        "changing_then_hold": 0
+      }
+    },
+    {
+      "costume": 81,
+      "source": "DISK03.LEC",
+      "offset": 299390,
+      "size": 2584,
+      "sha256": "bda5ac3cb1f5ef73bdef881790552cd00fa1777ca5bd4921355a9843b2352f76",
+      "declared_slots": 31,
+      "counts": {
+        "empty": 25,
+        "no_drawable_cold_start": 3,
+        "static_pose": 1,
+        "repeating_visual_sequence": 1,
+        "changing_then_hold": 1
+      }
+    },
+    {
+      "costume": 82,
+      "source": "DISK03.LEC",
+      "offset": 301974,
+      "size": 6955,
+      "sha256": "a18732243ff6ce124e3cd634e44c555e2ea28de046292df2aad9a60f3fee9f3a",
+      "declared_slots": 27,
+      "counts": {
+        "empty": 22,
+        "no_drawable_cold_start": 4,
+        "static_pose": 0,
+        "repeating_visual_sequence": 0,
+        "changing_then_hold": 1
+      }
+    },
+    {
+      "costume": 84,
+      "source": "DISK03.LEC",
+      "offset": 193293,
+      "size": 6203,
+      "sha256": "c33a2016121e42dfc604b4260c4bf75790fbdc4b4ed61b78f0689c43a982e6fc",
+      "declared_slots": 27,
+      "counts": {
+        "empty": 22,
+        "no_drawable_cold_start": 0,
+        "static_pose": 4,
+        "repeating_visual_sequence": 1,
+        "changing_then_hold": 0
+      }
+    },
+    {
+      "costume": 89,
+      "source": "DISK02.LEC",
+      "offset": 579385,
+      "size": 4079,
+      "sha256": "2b878414545ff3989e119bf944aba58bc3f8ff6b17c15319efa323eca4d9ede8",
+      "declared_slots": 59,
+      "counts": {
+        "empty": 46,
+        "no_drawable_cold_start": 3,
+        "static_pose": 5,
+        "repeating_visual_sequence": 1,
+        "changing_then_hold": 4
+      }
+    },
+    {
+      "costume": 111,
+      "source": "DISK01.LEC",
+      "offset": 110208,
+      "size": 484,
+      "sha256": "97808bae2fb8a1f2ecef4e6c239d8d64f891027a5dc056e7aadf4cd996dfdb47",
+      "declared_slots": 12,
+      "counts": {
+        "empty": 0,
+        "no_drawable_cold_start": 10,
+        "static_pose": 1,
+        "repeating_visual_sequence": 0,
+        "changing_then_hold": 1
+      }
+    },
+    {
+      "costume": 112,
+      "source": "DISK04.LEC",
+      "offset": 328023,
+      "size": 582,
+      "sha256": "e9eaa4d15d94d39aadef001a7701e107fb3e79fb48adc043c6bc38b9d2cf68b7",
+      "declared_slots": 27,
+      "counts": {
+        "empty": 22,
+        "no_drawable_cold_start": 4,
+        "static_pose": 0,
+        "repeating_visual_sequence": 0,
+        "changing_then_hold": 1
+      }
+    },
+    {
+      "costume": 113,
+      "source": "DISK01.LEC",
+      "offset": 110692,
+      "size": 11863,
+      "sha256": "9a709f360ff5033434893e748522117eaf1a09fea266617ff4158e699fb43903",
+      "declared_slots": 38,
+      "counts": {
+        "empty": 26,
+        "no_drawable_cold_start": 4,
+        "static_pose": 0,
+        "repeating_visual_sequence": 0,
+        "changing_then_hold": 8
+      }
+    },
+    {
+      "costume": 119,
+      "source": "DISK01.LEC",
+      "offset": 592709,
+      "size": 5550,
+      "sha256": "88d378ddbbbbd06936b690488df16ea5620ee74e499fb4d68526c188038ffee5",
+      "declared_slots": 48,
+      "counts": {
+        "empty": 20,
+        "no_drawable_cold_start": 12,
+        "static_pose": 16,
+        "repeating_visual_sequence": 0,
+        "changing_then_hold": 0
+      }
+    },
+    {
+      "costume": 120,
+      "source": "DISK01.LEC",
+      "offset": 598259,
+      "size": 5062,
+      "sha256": "b9885db496cbd6091f7c7ec2305967e094cef7f96072f1dc2bdc3a232505bdc9",
+      "declared_slots": 48,
+      "counts": {
+        "empty": 20,
+        "no_drawable_cold_start": 12,
+        "static_pose": 16,
+        "repeating_visual_sequence": 0,
+        "changing_then_hold": 0
+      }
+    }
+  ],
+  "previews": [
+    {
+      "costume": 6,
+      "slot": 8,
+      "animation": 2,
+      "facing": 270,
+      "label_candidate": "monkey-like",
+      "palette_room": 20,
+      "palette_sha256": "639285ecceb2c066e2e8bda25590f7df69a58caeb5694279d982955058187bc7",
+      "canvas_origin": [
+        -14,
+        -33
+      ],
+      "canvas_size": [
+        31,
+        34
+      ],
+      "png_count": 6,
+      "gif_frame_count": 6,
+      "duration_ms": 720,
+      "loop": true,
+      "authored_tick_ms": 120,
+      "original_tick_ms": null
+    },
+    {
+      "costume": 7,
+      "slot": 10,
+      "animation": 2,
+      "facing": 180,
+      "label_candidate": "splash-like-effect",
+      "palette_room": 15,
+      "palette_sha256": "23c8970295beeb9eb1d7535d7eea9accf73e6a32366e2c6a43e9083a876b082a",
+      "canvas_origin": [
+        1,
+        -21
+      ],
+      "canvas_size": [
+        78,
+        41
+      ],
+      "png_count": 7,
+      "gif_frame_count": 7,
+      "duration_ms": 840,
+      "loop": false,
+      "authored_tick_ms": 120,
+      "original_tick_ms": null
+    },
+    {
+      "costume": 29,
+      "slot": 10,
+      "animation": 2,
+      "facing": 180,
+      "label_candidate": "starburst",
+      "palette_room": 15,
+      "palette_sha256": "23c8970295beeb9eb1d7535d7eea9accf73e6a32366e2c6a43e9083a876b082a",
+      "canvas_origin": [
+        -38,
+        -48
+      ],
+      "canvas_size": [
+        77,
+        58
+      ],
+      "png_count": 4,
+      "gif_frame_count": 4,
+      "duration_ms": 480,
+      "loop": false,
+      "authored_tick_ms": 120,
+      "original_tick_ms": null
+    },
+    {
+      "costume": 34,
+      "slot": 10,
+      "animation": 2,
+      "facing": 180,
+      "label_candidate": "three-headed-monkey-like",
+      "palette_room": 25,
+      "palette_sha256": "0bd4f6568793f0cb4868c0232ff0ba97b2b45684c9d77316270edb8dbc5ef4ae",
+      "canvas_origin": [
+        -35,
+        -43
+      ],
+      "canvas_size": [
+        59,
+        43
+      ],
+      "png_count": 6,
+      "gif_frame_count": 6,
+      "duration_ms": 720,
+      "loop": true,
+      "authored_tick_ms": 120,
+      "original_tick_ms": null
+    },
+    {
+      "costume": 42,
+      "slot": 8,
+      "animation": 2,
+      "facing": 270,
+      "label_candidate": "small-animal",
+      "palette_room": 35,
+      "palette_sha256": "aa2ca843cf545c8774a4f96132c15332ff87617482a41b71e8a4449eefa6b3ad",
+      "canvas_origin": [
+        -16,
+        -7
+      ],
+      "canvas_size": [
+        24,
+        8
+      ],
+      "png_count": 4,
+      "gif_frame_count": 4,
+      "duration_ms": 480,
+      "loop": true,
+      "authored_tick_ms": 120,
+      "original_tick_ms": null
+    },
+    {
+      "costume": 49,
+      "slot": 26,
+      "animation": 6,
+      "facing": 180,
+      "label_candidate": "ship-like-selection",
+      "palette_room": 83,
+      "palette_sha256": "7c9527b58cde1b61e3c36dfd87f72e7481bccf3b6f393e516cc7f2bdce510443",
+      "canvas_origin": [
+        -39,
+        -47
+      ],
+      "canvas_size": [
+        78,
+        48
+      ],
+      "png_count": 5,
+      "gif_frame_count": 5,
+      "duration_ms": 600,
+      "loop": true,
+      "authored_tick_ms": 120,
+      "original_tick_ms": null
+    },
+    {
+      "costume": 52,
+      "slot": 8,
+      "animation": 2,
+      "facing": 270,
+      "label_candidate": "rat-like-animal",
+      "palette_room": 74,
+      "palette_sha256": "37ba5ddf49c838d4bc204351bb1754ac0b4994d9bad6be63f50d408ddb717c39",
+      "canvas_origin": [
+        -23,
+        -11
+      ],
+      "canvas_size": [
+        40,
+        16
+      ],
+      "png_count": 4,
+      "gif_frame_count": 4,
+      "duration_ms": 480,
+      "loop": true,
+      "authored_tick_ms": 120,
+      "original_tick_ms": null
+    },
+    {
+      "costume": 64,
+      "slot": 6,
+      "animation": 1,
+      "facing": 180,
+      "label_candidate": "branching-effect",
+      "palette_room": 42,
+      "palette_sha256": "394e444660cadfc18886e96f0ee1bcd33fe4c5566f3675ac2f4636b06316a01e",
+      "canvas_origin": [
+        -40,
+        -71
+      ],
+      "canvas_size": [
+        103,
+        72
+      ],
+      "png_count": 12,
+      "gif_frame_count": 12,
+      "duration_ms": 1440,
+      "loop": true,
+      "authored_tick_ms": 120,
+      "original_tick_ms": null
+    },
+    {
+      "costume": 74,
+      "slot": 36,
+      "animation": 9,
+      "facing": 270,
+      "label_candidate": "monkey-like-variant",
+      "palette_room": 20,
+      "palette_sha256": "639285ecceb2c066e2e8bda25590f7df69a58caeb5694279d982955058187bc7",
+      "canvas_origin": [
+        -40,
+        -54
+      ],
+      "canvas_size": [
+        54,
+        50
+      ],
+      "png_count": 7,
+      "gif_frame_count": 7,
+      "duration_ms": 840,
+      "loop": true,
+      "authored_tick_ms": 120,
+      "original_tick_ms": null
+    },
+    {
+      "costume": 76,
+      "slot": 26,
+      "animation": 6,
+      "facing": 180,
+      "label_candidate": "green-strand",
+      "palette_room": 29,
+      "palette_sha256": "7546235347a5a837f4c0dce51e1b9d0dbd2f341ca219571958213e1cea4e3599",
+      "canvas_origin": [
+        -14,
+        -111
+      ],
+      "canvas_size": [
+        34,
+        113
+      ],
+      "png_count": 90,
+      "gif_frame_count": 90,
+      "duration_ms": 10800,
+      "loop": true,
+      "authored_tick_ms": 120,
+      "original_tick_ms": null
+    },
+    {
+      "costume": 81,
+      "slot": 30,
+      "animation": 7,
+      "facing": 180,
+      "label_candidate": "scattered-shapes",
+      "palette_room": 19,
+      "palette_sha256": "47aec94eea9303c61bd1c0785aeebb892600c65336ce41497656282ec46aed6c",
+      "canvas_origin": [
+        -13,
+        -11
+      ],
+      "canvas_size": [
+        24,
+        18
+      ],
+      "png_count": 11,
+      "gif_frame_count": 11,
+      "duration_ms": 1320,
+      "loop": true,
+      "authored_tick_ms": 120,
+      "original_tick_ms": null
+    },
+    {
+      "costume": 82,
+      "slot": 26,
+      "animation": 6,
+      "facing": 180,
+      "label_candidate": "streak-effect",
+      "palette_room": 19,
+      "palette_sha256": "47aec94eea9303c61bd1c0785aeebb892600c65336ce41497656282ec46aed6c",
+      "canvas_origin": [
+        -16,
+        -66
+      ],
+      "canvas_size": [
+        99,
+        86
+      ],
+      "png_count": 8,
+      "gif_frame_count": 8,
+      "duration_ms": 960,
+      "loop": false,
+      "authored_tick_ms": 120,
+      "original_tick_ms": null
+    },
+    {
+      "costume": 84,
+      "slot": 26,
+      "animation": 6,
+      "facing": 180,
+      "label_candidate": "green-strand-variant",
+      "palette_room": 14,
+      "palette_sha256": "abc01a2614066b6dfae6b596c368017aa72ee84a051ae79381abfc0246160310",
+      "canvas_origin": [
+        -14,
+        -111
+      ],
+      "canvas_size": [
+        34,
+        113
+      ],
+      "png_count": 90,
+      "gif_frame_count": 90,
+      "duration_ms": 10800,
+      "loop": true,
+      "authored_tick_ms": 120,
+      "original_tick_ms": null
+    },
+    {
+      "costume": 89,
+      "slot": 54,
+      "animation": 13,
+      "facing": 180,
+      "label_candidate": "comic-lettering",
+      "palette_room": 53,
+      "palette_sha256": "8d70ebd72a8a45dac3be231fa0d4f3598d9fe815c7cf7d5c29e5e3c4c52fc5e5",
+      "canvas_origin": [
+        -22,
+        -12
+      ],
+      "canvas_size": [
+        45,
+        28
+      ],
+      "png_count": 3,
+      "gif_frame_count": 3,
+      "duration_ms": 360,
+      "loop": true,
+      "authored_tick_ms": 120,
+      "original_tick_ms": null
+    },
+    {
+      "costume": 111,
+      "slot": 10,
+      "animation": 2,
+      "facing": 180,
+      "label_candidate": "small-burst",
+      "palette_room": 10,
+      "palette_sha256": "01e14870489d51f767d832b467fa31d5234d383cc217e71614622c1c10e036c5",
+      "canvas_origin": [
+        -9,
+        -9
+      ],
+      "canvas_size": [
+        79,
+        68
+      ],
+      "png_count": 12,
+      "gif_frame_count": 12,
+      "duration_ms": 1440,
+      "loop": false,
+      "authored_tick_ms": 120,
+      "original_tick_ms": null
+    },
+    {
+      "costume": 112,
+      "slot": 26,
+      "animation": 6,
+      "facing": 180,
+      "label_candidate": "splash-particles",
+      "palette_room": 11,
+      "palette_sha256": "6448c7aca9df80dc35c7d5a73cf3ad6bba9efbceb5762b8314f79f711cbe750d",
+      "canvas_origin": [
+        -19,
+        -8
+      ],
+      "canvas_size": [
+        34,
+        10
+      ],
+      "png_count": 8,
+      "gif_frame_count": 8,
+      "duration_ms": 960,
+      "loop": false,
+      "authored_tick_ms": 120,
+      "original_tick_ms": null
+    }
+  ],
+  "duplicate_content": {
+    "costumes": [
+      76,
+      84
+    ],
+    "bytes_compared": 6203,
+    "byte_for_byte_match": true,
+    "all_27_selection_records_match_except_id": true,
+    "resource_sha256": "c33a2016121e42dfc604b4260c4bf75790fbdc4b4ed61b78f0689c43a982e6fc",
+    "palette_contexts": [
+      29,
+      14
+    ],
+    "palette_sha256": [
+      "7546235347a5a837f4c0dce51e1b9d0dbd2f341ca219571958213e1cea4e3599",
+      "abc01a2614066b6dfae6b596c368017aa72ee84a051ae79381abfc0246160310"
+    ],
+    "claim": "Verified identical decoded archive payload; not proof of shared runtime role or a reason to collapse original IDs."
+  },
+  "native_implementation": {
+    "module": "scummbucket/costume_pose_audit.py",
+    "tests": "tests/test_costume_pose_audit.py",
+    "code_checkpoint": "2d4183a0a0add5f735d27c33049e9dde742580c4",
+    "ci_run_number": 563,
+    "ci_run_id": 47621823516,
+    "ci_conclusion": "success",
+    "private_fixture_comparison": "pending; repository download inaccessible from chat container"
+  },
+  "limitations": [
+    "Priority subset only; 93 other opened costumes remain for C3 selection analysis.",
+    "Independent audit uses empty initial limbs. 85 no-drawable cold starts in this subset; original initialization variants unverified.",
+    "Preview labels provisional. Storage-room palettes and 120 ms cadence not original runtime evidence.",
+    "Pose recurrence is decoded sequence behavior, not proof that gameplay repeats or triggers a selection.",
+    "Native module added and CI passed; private-fixture comparison not executed. No production semantic overlay or private media committed."
+  ]
+}

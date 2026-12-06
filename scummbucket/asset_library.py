@@ -176,8 +176,14 @@ class AssetLibrary:
             raise ValueError(f"Invalid media reference for {asset_id} / {role}")
         reference = references[0]
         path = confined_path(catalogue.path.parent, reference["path"])
-        if digest_file(path) != reference["sha256"]:
-            raise ValueError(f"Media hash differs for {asset_id} / {role}")
+        try:
+            checksum = digest_file(path)
+        except FileNotFoundError as exc:
+            raise FileNotFoundError(f"Missing media for {asset_id.key} / {role}: {path}. "
+                                    "Restore the original file in the registered catalogue folder.") from exc
+        if checksum != reference["sha256"]:
+            raise ValueError(f"Media hash differs for {asset_id.key} / {role}: {path}. "
+                             "Restore the original file in the registered catalogue folder.")
         return path
 
     def validate(self, game, edition):

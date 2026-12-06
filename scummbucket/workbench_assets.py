@@ -1,5 +1,6 @@
 """Local Workbench preferences and portable preview selection."""
 
+from collections import Counter, defaultdict
 import json
 from pathlib import Path
 import re
@@ -158,6 +159,22 @@ def open_preview(library, asset_id, role):
         return "audio", (path, rendition)
     with Image.open(path, formats=["PNG"]) as image:
         return "image", image.convert("RGBA")
+
+
+def coverage_summary(records):
+    """Count catalogue records and packaged media independently of decoding status."""
+    counts = defaultdict(Counter)
+    statuses = defaultdict(Counter)
+    for record in records:
+        kind = record["kind"]
+        counts[kind]["records"] += 1
+        counts[kind]["with_media"] += bool(record.get("media"))
+        counts[kind]["media_references"] += len(record.get("media", ()))
+        metadata = record["metadata"]
+        status = metadata.get("status") or metadata.get("structural_status") or "unreported"
+        statuses[kind][status] += 1
+    return {kind: {**row, "statuses": dict(statuses[kind])}
+            for kind, row in sorted(counts.items())}
 
 
 def inspector_sections(asset_id, record, annotation):

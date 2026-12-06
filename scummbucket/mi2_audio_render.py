@@ -13,6 +13,7 @@ import subprocess
 import sys
 import wave
 
+from .asset_media import digest_file
 from .archive_v4 import V4Archive
 from .inspector import inspect_archive
 from .music import inventory, resources
@@ -215,6 +216,14 @@ def render(game, renderer, output, *, seconds, sound=0, room=0, save=None,
     return result
 
 
+def audition_wav(path):
+    """Describe the actual playable file and its format, independent of capture mode."""
+    with wave.open(str(path), "rb") as wav:
+        return {"sha256": digest_file(path), "frames": wav.getnframes(),
+                "sample_rate": wav.getframerate(), "channels": wav.getnchannels(),
+                "sample_width_bytes": wav.getsampwidth()}
+
+
 def render_hardware(game, renderer, output, *, sound, seconds, runtime_bin=None, rom_dir=None):
     """Extract one sound and render every supported hardware tag it contains."""
     if not 1 <= sound <= 255 or not 1 <= seconds <= 600:
@@ -248,8 +257,15 @@ def render_hardware(game, renderer, output, *, sound, seconds, runtime_bin=None,
         results["soundblaster"] = {"status": tags["SBL "]["status"], "tag": "SBL "}
     else:
         results["soundblaster"] = {"status": "absent_from_resource", "tag": "SBL "}
+    for variant in results.values():
+        tag = variant["tag"]
+        if tag in tags:
+            variant["native_rendition_sha256"] = tags[tag]["sha256"]
+        if "wav" in variant:
+            variant["audition"] = audition_wav(output / variant["wav"])
     known_tags = {row["tag"] for row in results.values()}
-    result = {"sound": sound, "archive_storage_room": cue["room"], "variants": results,
+    result = {"schema": "scummbucket-hardware-audition/1",
+              "sound": sound, "archive_storage_room": cue["room"], "variants": results,
               "unhandled_tags": sorted(tags.keys() - known_tags)}
     (output / "hardware.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     if any(row["status"] in ("failed", "unsupported_native_audio") for row in results.values()):

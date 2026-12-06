@@ -50,6 +50,24 @@ def reference(path, role=None, components=None):
     return data
 
 
+def resolve_project_package(project_path, background):
+    """Find the exact saved ZIP at its original path or next to the project."""
+    saved = Path(background["package"])
+    sibling = Path(project_path).resolve().parent / saved.name
+    candidates = dict.fromkeys((saved, sibling))
+    changed = []
+    for candidate in candidates:
+        if not candidate.is_file():
+            continue
+        if digest_file(candidate) == background["sha256"]:
+            return candidate.resolve()
+        changed.append(str(candidate))
+    instruction = f"Place the original {saved.name} beside the project and reopen it"
+    if changed:
+        raise ValueError(f"Project background ZIP has a changed fingerprint at {', '.join(changed)}. {instruction}.")
+    raise FileNotFoundError(f"Project background ZIP is missing at {saved}. {instruction}.")
+
+
 def project_document(editor):
     model = editor.model
     source_keys = {layer.source or editor.library_digest for layer in model.layers.values()}

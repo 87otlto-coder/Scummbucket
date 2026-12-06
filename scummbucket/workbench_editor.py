@@ -9,6 +9,7 @@ from tkinter import simpledialog, ttk
 
 from PIL import Image, ImageTk
 
+from .asset_library import AssetId
 from .compiled_scene import Scene, load_scene
 from .workbench_assets import DIRECTION, animation_labels, natural_key
 from .workbench_canvas import CanvasView
@@ -19,6 +20,7 @@ from .workbench_composition import (
 from .workbench_loop_ui import LoopInspector
 from .workbench_loops import LoopRegion
 from .workbench_project import History
+from .workbench_playback import hidden_room_tracks, room_component_rows
 from .workbench_tooltips import HELP, attach
 from .workbench_sources import SourceLibrary, layer_options
 
@@ -247,19 +249,20 @@ class SceneEditor(ttk.Frame):
     def open_components(self):
         if not self.model:
             return
-        configuration = self.model.base.source.get("room_configuration")
-        if not configuration:
+        rows = room_component_rows(self.model.base)
+        if not rows:
             return
         dialog = tk.Toplevel(self)
         dialog.title("Scene components")
-        ttk.Label(dialog, text="Visibility edits keep the depth mask of the verified layout.",
-                  padding=8).pack(anchor="w")
-        for row in configuration["components"]:
-            key = f"room-object-{row['object']}"
+        dialog.transient(self.winfo_toplevel())
+        panel = ttk.Frame(dialog, padding=12)
+        panel.pack(fill="both", expand=True)
+        ttk.Label(panel, text="Component visibility keeps the scene depth mask.").pack(anchor="w", pady=(0, 6))
+        for key, label in rows:
             visible = tk.BooleanVar(value=key not in self.model.hidden_room_components)
-            ttk.Checkbutton(dialog, text=f"Object {row['object']} · {row['category']}",
-                            variable=visible, command=lambda key=key, visible=visible:
-                            self.set_room_component(key, visible.get())).pack(anchor="w", padx=8)
+            ttk.Checkbutton(panel, text=label, variable=visible,
+                            command=lambda key=key, visible=visible:
+                            self.set_room_component(key, visible.get())).pack(anchor="w", fill="x")
 
     def set_room_component(self, key, visible):
         hidden = self.model.hidden_room_components
@@ -276,7 +279,7 @@ class SceneEditor(ttk.Frame):
         label = next((label for label, path in self.app.paths.items() if path == Path(catalogue_path)), "")
         self.source_picker.set(label)
         self.background_ref = background
-        self.room_components_button.configure(state="normal" if base.source.get("room_configuration") else "disabled")
+        self.room_components_button.configure(state="normal" if base.entities else "disabled")
         self.stop()
         if self.inspector and self.inspector.winfo_exists():
             self.inspector.close()
@@ -298,12 +301,9 @@ class SceneEditor(ttk.Frame):
         self.view = CanvasView()
         self.serial = 0
         self.position = 0
-        configuration = base.source.get("room_configuration")
-        hidden = frozenset()
-        if configuration and background and "components" in background:
-            flags = set(background["components"])
-            hidden = frozenset(f"room-object-{row['object']}" for row in configuration["components"]
-                               if row["category"] not in flags or f"Hide room/room-object-{row['object']}" in flags)
+        flags = set(background["components"]) if background and "components" in background else None
+        hidden = hidden_room_tracks(base, flags, lambda cost: source_library.semantics(
+            AssetId(asset.game, asset.edition, f"costume:{cost}"))["classification"])
         self.title_line.configure(text=f"{asset.game} · {asset.key} · {base.background.width} × {base.background.height}")
         model = Composition(asset, base, base.duration_ms, mask,
                             camera_points=dict(zip(base.camera_track.times, base.camera_track.positions))

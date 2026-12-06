@@ -118,6 +118,37 @@ class SourceLibrary:
                      track_provenance={"actor":(origin,)})
 
 
+def resolve_project_source(reference, identity, registered):
+    game, edition = identity
+    expected = reference["sha256"]
+    if (reference.get("game", game), reference.get("edition", edition)) != identity:
+        raise ValueError(f"Project source identity disagrees with its room or layer: expected {game}/{edition}")
+    same_game = {candidate[1] for _, _, candidate in registered if candidate[0] == game}
+    unavailable, problem = [], None
+    for catalogue, library, candidate in registered:
+        if candidate != identity or library.catalogue_digest(*identity) != expected:
+            continue
+        try:
+            binding = SourceLibrary(catalogue, library, identity)
+        except (OSError, ValueError) as exc:
+            unavailable.append(str(catalogue))
+            problem = exc
+            continue
+        if "archives" in reference and binding.descriptor()["archives"] != reference["archives"]:
+            raise ValueError(f"Archive provenance changed for {catalogue}")
+        return binding
+    if unavailable:
+        locations = ", ".join(unavailable)
+        raise ValueError(f"Registered catalogue is unavailable or changed: {locations}. "
+                         "Register the original or relocated copy and reopen the project.") from problem
+    action = f"Register the matching catalogue for {game}/{edition} (SHA-256 {expected[:12]})."
+    if edition in same_game:
+        raise ValueError(f"Registered catalogue fingerprint differs from the project. {action}")
+    if same_game:
+        raise ValueError(f"Wrong project edition. Registered: {', '.join(sorted(same_game))}. {action}")
+    raise ValueError(f"Project library is missing. {action} Saved location: {reference['path']}")
+
+
 def verified_scene_sources(scene, registered):
     """Resolve each authored playback track against the registered library it names."""
     from .asset_library import AssetId
@@ -133,9 +164,13 @@ def verified_scene_sources(scene, registered):
             if binding is None:
                 identity = ref["game"], ref["edition"]
                 for path, library, candidate in registered:
-                    if candidate == identity and library.catalogue_digest(*identity) == checksum:
+                    if candidate != identity or library.catalogue_digest(*identity) != checksum:
+                        continue
+                    try:
                         binding = SourceLibrary(path, library, identity)
-                        break
+                    except (OSError, ValueError):
+                        continue
+                    break
                 if binding is None or binding.descriptor() != ref:
                     raise ValueError(f"Missing or changed compiled scene library {identity[0]}/{identity[1]} ({checksum[:12]})")
                 bindings[checksum] = binding

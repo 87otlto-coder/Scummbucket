@@ -754,3 +754,14 @@ MI2 environmental evidence, native glyph preview and export, and hardware
 auditions. The edited Woodtick project and compiled ZIP reproduced all
 160 sampled RGBA frames after reopening. Continue C9 with broader evidence
 and usability checks across verified scenes and relocated libraries.
+
+## C9 Windows continuation checkpoint
+
+[Workbench evidence and portability acceptance](research/C9_WORKBENCH_ACCEPTANCE.md)
+records per-edition coverage and validates all 11,300 portable media
+references across both DOS catalogues. The Workbench now links related MI2
+room and object evidence in Explore, displays coverage denominators, and
+can reopen an exact sibling ZIP with a relocated registered catalogue.
+Windows checks reproduced the C8 Woodtick project, verified five native
+MI1 maze viewports, and exercised project reopen for MI1 Room 58 and MI2
+Rooms 9 and 36. The checkpoint is ready for bounded owner acceptance.

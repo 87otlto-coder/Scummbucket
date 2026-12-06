@@ -745,3 +745,12 @@ a reversible private-use default. Native-size FreeType readback matched
 Audio audition manifests link each playable WAV to its original DOS
 rendition. The Windows smoke test exercised all four hardware paths.
 C8 can surface the workflows in the Creative Workbench.
+
+## C8 Windows continuation checkpoint
+
+[Creative Workbench integration](research/C8_CREATIVE_WORKBENCH.md) records
+the Windows fixture acceptance for individual room tracks, source-scoped
+MI2 environmental evidence, native glyph preview and export, and hardware
+auditions. The edited Woodtick project and compiled ZIP reproduced all
+160 sampled RGBA frames after reopening. Continue C9 with broader evidence
+and usability checks across verified scenes and relocated libraries.

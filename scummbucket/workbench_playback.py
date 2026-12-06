@@ -139,11 +139,42 @@ def room_component(scene, name, semantic):
     return "Cast"
 
 
+def room_component_rows(scene):
+    """Describe editable base tracks without inferring their runtime role."""
+    configured = {f"room-object-{row['object']}": row
+                  for row in scene.source.get("room_configuration", {}).get("components", ())}
+    rows = []
+    for name, _, _ in scene.entities:
+        config = configured.get(name)
+        provenance = scene.track_provenance.get(name, ())
+        object_ids = {row["object_id"] for row in provenance if "object_id" in row}
+        costumes = {row["costume_id"] for row in provenance if "costume_id" in row}
+        if config:
+            label = f"Object {config['object']} · {config['category']}"
+        elif len(object_ids) == 1:
+            states = ", ".join(dict.fromkeys(row["state_tag"] for row in provenance if "state_tag" in row))
+            label = f"{name} · Object {next(iter(object_ids))}"
+            if states:
+                label += f" · {states}"
+        elif len(costumes) == 1:
+            label = f"{name} · Costume {next(iter(costumes))}"
+        else:
+            label = name
+        rows.append((name, label))
+    return rows
+
+
+def hidden_room_tracks(scene, components, semantic):
+    if components is None:
+        return frozenset()
+    return frozenset(name for name, _, _ in scene.entities
+                     if room_component(scene, name, semantic) not in components
+                     or f"Hide room/{name}" in components)
+
+
 def filter_room(scene, components, semantic):
-    return replace(scene,
-                   entities=tuple(entity for entity in scene.entities
-                                  if room_component(scene, entity[0], semantic) in components
-                                  and f"Hide room/{entity[0]}" not in components),
+    hidden = hidden_room_tracks(scene, components, semantic)
+    return replace(scene, entities=tuple(entity for entity in scene.entities if entity[0] not in hidden),
                    show_background="Background" in components,
                    freeze_palette="Palette cycling" not in components,
                    show_masks="Depth masks" in components)

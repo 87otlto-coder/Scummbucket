@@ -143,11 +143,20 @@ def outline_font(font, mapping, name, *, ttf):
 
 def export_font(source, font_id, output, *, formats=(), supplied_mapping=None, preview_codes=()):
     archive = open_archive(source)
+    return export_native_font(archive, font_id, output, formats=formats,
+                              supplied_mapping=supplied_mapping, preview_codes=preview_codes)
+
+
+def find_font(archive, font_id):
     matches = [row for row in archive.fonts() if row["id"] == font_id]
     if len(matches) != 1:
         raise ValueError(f"No unique native font {font_id}")
     row = matches[0]
-    font = archive.font(row)
+    return row, archive.font(row)
+
+
+def export_native_font(archive, font_id, output, *, formats=(), supplied_mapping=None, preview_codes=()):
+    row, font = find_font(archive, font_id)
     mapping = character_mapping(font, supplied_mapping)
     output = Path(output)
     if output.exists():

@@ -27,12 +27,13 @@ from .workbench_palette import NoVisiblePaletteChange, palette_scene
 from .workbench_room_config import (ASSEMBLED_TRACKS, available_configurations,
                                     room_configuration_scene)
 from .workbench_sources import SourceLibrary, verified_scene_sources
+from .workbench_studio import audition_dialog, checked_font, font_dialog, load_auditions, room_evidence
 from .workbench_scene_package import export_compiled_scene, scene_metadata
 from .scene_gif import export_scene_gif
 from .workbench_project import MULTI_SCHEMA, project_document, read_project, reference, restore_recipe, restore_view, write_project
 from .workbench_tooltips import tooltips
 from .workbench_errors import record_error
-from .workbench_playback import MODES, ROOM_TRACKS, filter_room
+from .workbench_playback import MODES, ROOM_TRACKS, filter_room, room_component_rows
 from .workbench_import import build_import, checked_archive, import_receipt
 from .workbench_editor import SceneEditor, load_room, load_room_mask
 from .workbench_assets import (
@@ -308,6 +309,8 @@ class Workbench:
         self.technical = ttk.Button(right, text="Source record…", command=self.show_source_record,
                                     state="disabled")
         self.technical.pack(side="bottom", anchor="w", padx=8, pady=(8, 0))
+        self.studio = ttk.Button(right, text="Studio…", command=self.open_studio, state="disabled")
+        self.studio.pack(anchor="w", padx=8, pady=(0, 4))
         self.details = tk.Text(right, width=32, wrap="word", bg=PANEL, fg=INK,
                                font=("Segoe UI", 10), bd=0, padx=13, pady=12, state="disabled")
         self.details.tag_configure("heading", font=("Segoe UI Semibold", 11),
@@ -696,6 +699,12 @@ class Workbench:
         self.title.configure(text="Select an asset")
         for button in (self.edit, self.star, self.technical):
             button.configure(state="normal" if asset_id else "disabled")
+        kind = self.records[asset_id]["kind"] if asset_id else None
+        studio = {"font": "Font Studio…", "sound": "Open hardware auditions…"}
+        if asset_id and asset_id.game == "monkey2":
+            studio.update(room="Environmental evidence…", object="Environmental evidence…")
+        self.studio.configure(text=studio.get(kind, "Studio…"),
+                              state="normal" if kind in studio else "disabled")
         if asset_id:
             record = self.records[asset_id]
             annotation = self.preferences.annotation(asset_id)
@@ -711,21 +720,49 @@ class Workbench:
             self.details.insert("end", "Select an asset to see its details.", "muted")
         self.details.configure(state="disabled")
 
+    def open_studio(self):
+        asset, library = self.asset_id, self.library
+        if asset is None:
+            return
+        record = self.records[asset]
+        if record["kind"] in {"font", "room", "object"}:
+            source = self.palette_archive(asset, library)
+            if not source:
+                return
+            if record["kind"] == "font":
+                metadata = record["metadata"]
+                self.submit(f"Open Font Studio for {asset.key}",
+                            lambda: checked_font(Path(source), asset, library, metadata),
+                            lambda result: font_dialog(self, asset, metadata, *result))
+            elif asset.game == "monkey2":
+                self.submit(f"Audit environmental evidence for {asset.key}",
+                            lambda: room_evidence(Path(source), asset, library, record),
+                            lambda result: self.record_dialog(asset, result, "Environmental evidence", source))
+        elif record["kind"] == "sound":
+            path = filedialog.askopenfilename(parent=self.root, title="Open hardware audition manifest",
+                                              filetypes=[("Hardware audition JSON", "*.json")])
+            if path:
+                self.submit(f"Verify hardware auditions for {asset.key}",
+                            lambda: load_auditions(Path(path), record),
+                            lambda rows: audition_dialog(self, asset, rows))
+
     def show_source_record(self):
         asset_id = self.asset_id
         if asset_id is None:
             return
-        record = self.records[asset_id]
+        label = self.game.get()
+        receipt = self.import_info.get(label)
+        provenance = f"Game files: {receipt['source']}" if receipt else str(self.paths[label])
+        self.record_dialog(asset_id, self.records[asset_id], "Source record", provenance)
+
+    def record_dialog(self, asset_id, record, title, provenance):
         dialog = tk.Toplevel(self.root)
-        dialog.title(f"Source record · {asset_id.game} / {asset_id.key}")
+        dialog.title(f"{title} · {asset_id.game} / {asset_id.key}")
         dialog.transient(self.root)
         dialog.geometry("780x600")
         dialog.configure(bg=BG)
         header = ttk.Frame(dialog, padding=10)
         header.pack(fill="x")
-        label = self.game.get()
-        receipt = self.import_info.get(label)
-        provenance = f"Game files: {receipt['source']}" if receipt else str(self.paths[label])
         ttk.Label(header, text=provenance,
                   wraplength=540).pack(side="left", fill="x", expand=True)
         payload = json.dumps(record, indent=2, ensure_ascii=False)
@@ -867,11 +904,12 @@ class Workbench:
                 else:
                     self.components.discard(name)
                 self.apply_room_filter()
-            ttk.Checkbutton(panel, text=name, variable=flag, command=change).pack(anchor="w")
-        if configured:
+            label = "Object layers" if name == "Animated objects" else name
+            ttk.Checkbutton(panel, text=label, variable=flag, command=change).pack(anchor="w")
+        if self.unfiltered_scene and self.unfiltered_scene.entities:
             ttk.Separator(panel).pack(fill="x", pady=6)
-            for row in configured["components"]:
-                key = f"Hide room/room-object-{row['object']}"
+            for name, label in room_component_rows(self.unfiltered_scene):
+                key = f"Hide room/{name}"
                 visible = tk.BooleanVar(value=key not in self.components)
 
                 def toggle(key=key, visible=visible):
@@ -881,8 +919,7 @@ class Workbench:
                         self.components.add(key)
                     self.apply_room_filter()
 
-                ttk.Checkbutton(panel, text=f"Object {row['object']} · {row['category']}",
-                                variable=visible, command=toggle).pack(anchor="w")
+                ttk.Checkbutton(panel, text=label, variable=visible, command=toggle).pack(anchor="w")
 
     def apply_room_filter(self):
         if self.unfiltered_scene is None:
@@ -1238,7 +1275,7 @@ class Workbench:
             if "components" in bg:
                 filtered = filter_room(base, set(bg["components"]), lambda cost:
                     library.semantics(AssetId(asset.game,asset.edition,f"costume:{cost}"))["classification"])
-                base = replace(filtered, entities=base.entities) if base.source.get("room_configuration") else filtered
+                base = replace(filtered, entities=base.entities)
             return document, asset, base, load_room_mask(library, asset, base, "zp01"), catalogue, library, bindings
 
         def complete(result):
@@ -1370,7 +1407,7 @@ class Workbench:
 
         library = self.library
         preview_scene = self.scene
-        if preview_scene and preview_scene.source.get("room_configuration"):
+        if preview_scene and self.unfiltered_scene:
             preview_scene = replace(preview_scene, entities=self.unfiltered_scene.entities)
         components = set(self.components) if self.unfiltered_scene else None
         link = self.linked_rooms.get(role)

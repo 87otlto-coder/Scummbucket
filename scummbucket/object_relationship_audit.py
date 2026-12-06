@@ -257,7 +257,7 @@ def v5_headers(data, source, item, children):
     return metadata
 
 
-def audit_v5(report, data):
+def audit_v5(report, data, *, room_ids=None):
     """Extend the inspector's room/object links with archive-backed pixel evidence."""
     source = report["sources"][1]["label"]
     groups = defaultdict(list)
@@ -268,6 +268,8 @@ def audit_v5(report, data):
     counts = Counter()
     for scene in report["scene_inventory"]["rooms"]:
         rid, start, length = (scene[k] for k in ("room_id", "room_offset", "room_size"))
+        if room_ids is not None and rid not in room_ids:
+            continue
         cycles = []
         for record in scene["palette_cycles"]:
             rate = record["rate_raw"]

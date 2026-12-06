@@ -10,8 +10,10 @@ import json
 from math import lcm
 from pathlib import Path
 from struct import pack
+from types import SimpleNamespace
 
 from .archive_v4 import V4Archive
+from .inspector import inspect_archive
 from .classic_costume import ClassicCostume, compose
 from .costume_batch import preview_canvas
 from .costume_playback import CostumePlayback, DIRECTION_SLOTS, sample_cursor
@@ -142,6 +144,72 @@ def audit_selection(costume, slot, *, tick_cap=DEFAULT_TICK_CAP):
         return dict(row, behavior="decode_failed", reason=str(exc))
 
 
+def v5_costume_archive(report, data):
+    """Adapt existing v5 inspector links; preserve all directory outcomes.
+
+    Unlinked physical COST chunks are reported by offset, never assigned IDs.
+    The edition label follows the existing MI2 catalogue; it is not a new
+    retail-edition determination.
+    """
+    if data is None or (report.get("detected_game") or {}).get("id") != "monkey2":
+        raise ValueError("Expected a readable MI2 SCUMM v5 archive")
+    entries, linked_offsets = [], set()
+    source = "MONKEY2.001"
+    inventory = report["resources"]["resource_inventory"]
+    physical = {r["offset"]: r for r in inventory if r["tag"] == "COST"}
+    for link in report["directory_links"]["entries"]:
+        if link["directory"] != "DCOS":
+            continue
+        entry = dict(kind="costume", id=link["id"],
+                     location=link["room_number_raw"],
+                     relative_offset=link["room_relative_offset"],
+                     directory_link=dict(link))
+        if link["status"] == "unused":
+            entry["status"] = "unused"
+        elif link["status"] == "linked":
+            offset, size = link["source_offset"], link["byte_length"]
+            item = physical.get(offset)
+            if (item is None or item["length"] != size
+                    or item["room_id"] != link["room_id"]
+                    or not 0 <= offset <= len(data) - size or size < 8
+                    or data[offset:offset + 4] != b"COST"
+                    or int.from_bytes(data[offset + 4:offset + 8], "big") != size):
+                entry.update(status="unresolved", reason="Linked COST bounds or tag mismatch")
+            else:
+                entry.update(status="located", source=source, offset=offset,
+                             size=size, sha256=sha256(data[offset:offset + size]).hexdigest())
+                linked_offsets.add(offset)
+        else:
+            entry.update(status="unresolved", reason="Inspector directory link failed")
+        entries.append(entry)
+    if not entries or len({e["id"] for e in entries}) != len(entries):
+        raise ValueError("Missing or duplicate DCOS directory entries")
+    if len(entries) != report["index"]["DCOS"]["slots"]:
+        raise ValueError("Incomplete DCOS directory inventory")
+    unlinked = []
+    for offset, item in sorted(physical.items()):
+        if offset in linked_offsets:
+            continue
+        size = item["length"]
+        if not 0 <= offset <= len(data) - size or size < 8:
+            raise ValueError("Unlinked COST bounds invalid")
+        unlinked.append(dict(room=item["room_id"], source=source, offset=offset,
+                             size=size, sha256=sha256(data[offset:offset + size]).hexdigest(),
+                             status="unlinked_physical_costume"))
+    return SimpleNamespace(game="monkey2", edition="dos-vga", sources=report["sources"],
+                           data={source: data}, entries=entries,
+                           unlinked_physical_costumes=unlinked,
+                           edition_confidence=(report["detected_game"].get("edition_confidence")))
+
+
+def open_costume_archive(path):
+    archive = V4Archive.open(path)
+    if archive is not None:
+        return archive
+    report, data = inspect_archive(path)
+    return v5_costume_archive(report, data)
+
+
 def audit_archive(archive, *, costume_ids=(), tick_cap=DEFAULT_TICK_CAP):
     if type(tick_cap) is not int or tick_cap < 2:
         raise ValueError("Tick cap must be an integer of at least two")
@@ -174,6 +242,8 @@ def audit_archive(archive, *, costume_ids=(), tick_cap=DEFAULT_TICK_CAP):
     return dict(schema="scummbucket-native-costume-pose-audit/1",
                 game=archive.game, edition=archive.edition, sources=archive.sources,
                 tick_cap=tick_cap, resources=resources, selections=selections,
+                unlinked_physical_costumes=getattr(archive, "unlinked_physical_costumes", []),
+                edition_confidence=getattr(archive, "edition_confidence", None),
                 counts=dict(Counter(row["behavior"] for row in selections)),
                 resource_counts=dict(Counter(row["status"] for row in resources)),
                 signature_format="sha256(le-i32 x,y,w,h + row-major indices + alpha)",
@@ -190,9 +260,7 @@ def main():
     parser.add_argument("--tick-cap", type=int, default=DEFAULT_TICK_CAP)
     args = parser.parse_args()
     try:
-        archive = V4Archive.open(args.archive)
-        if archive is None:
-            raise ValueError("Expected supported MI1 DOS VGA floppy archive")
+        archive = open_costume_archive(args.archive)
         result = audit_archive(archive, costume_ids=args.costume, tick_cap=args.tick_cap)
         payload = (json.dumps(result, indent=2, sort_keys=True) + "\n").encode()
         with args.output.open("xb") as stream:
@@ -201,7 +269,7 @@ def main():
         parser.exit(2, f"Costume pose audit failed: {exc}\n")
     print(json.dumps({key: result[key] for key in ("counts", "resource_counts")}))
     print("Manifest SHA-256:", sha256(payload).hexdigest())
-    incomplete = any(result["resource_counts"].get(key, 0)
+    incomplete = bool(result["unlinked_physical_costumes"]) or any(result["resource_counts"].get(key, 0)
                      for key in ("unresolved", "decode_failed"))
     incomplete |= any(result["counts"].get(key, 0)
                       for key in ("decode_failed", "bounded_unexamined", "recurrence_failed"))

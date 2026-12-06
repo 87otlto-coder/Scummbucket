@@ -57,14 +57,15 @@ class SourceLibrary:
         record = self.record(asset)
         recovered = recovery_options(record).get(role)
         if recovered:
-            donor_role, animation, facing = recovered
+            donor_role = recovered.donor_role
             donor, origin = self.selection(asset, donor_role)
-            cue = {**origin["selection"], "animation": animation, "facing": facing,
-                   "initialization": [{"animation": 1, "facing": 180, "ticks": 8}],
-                   "evidence": "M4 Woodtick Largo retained-limb native trace and accepted panorama schedule"}
-            if animation == 5:
-                cue["initialization"].append({"animation": 4, "facing": 180, "ticks": 24})
-            sequence, _ = with_tracks(donor, initial_player(donor, cue), facing)
+            if origin["resource_sha256"] != record["metadata"]["sha256"]:
+                raise ValueError(f"Initialization resource fingerprint differs for {asset.key}")
+            cue = {**origin["selection"], "animation": recovered.animation, "facing": recovered.facing,
+                   "initialization": [{"animation": animation, "facing": recovered.facing, "ticks": ticks}
+                                      for animation, ticks in recovered.steps],
+                   "evidence": recovered.evidence}
+            sequence, _ = with_tracks(donor, initial_player(donor, cue), recovered.facing)
             result = sequence, {**origin, "role": role, "donor_role": donor_role, "selection": cue}
             self.sequences[key] = result
             return result

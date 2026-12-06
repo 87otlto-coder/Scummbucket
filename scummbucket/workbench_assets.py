@@ -82,8 +82,8 @@ def animation_labels(record, annotation=None):
 def media_options(record, annotation=None):
     from .workbench_costume_state import recovery_options
     recovered = recovery_options(record)
-    options = [(f"Animation {animation} · Facing {facing}° · evidence-based initialization", role, ".zip")
-               for role, (_, animation, facing) in recovered.items()]
+    options = [(f"Animation {recipe.animation} · Facing {recipe.facing}° · evidence-based initialization", role, ".zip")
+               for role, recipe in recovered.items()]
     labels = animation_labels(record, annotation)
     for ref in record.get("media", []):
         role = ref["role"]
@@ -102,7 +102,11 @@ def media_options(record, annotation=None):
         elif suffix == ".png" and not role.endswith("thumbnail"):
             label = {"room_layer": "Native room background", "atlas": "Glyph atlas"}.get(role, role)
         elif suffix == ".wav":
-            label = role
+            from .mi2_audio_render import HARDWARE_NAMES
+
+            hardware, _, capture = role.removeprefix("audio_").partition("_")
+            name = HARDWARE_NAMES.get(hardware)
+            label = " · ".join(filter(None, (name[0], capture))) if name else role
         else:
             continue
         options.append((label, role, suffix))
@@ -146,7 +150,7 @@ def matches(record, annotation, category, search, exported=False):
         tags = {row["tag"] for row in record["metadata"].get("renditions", ())}
         haystack += " " + " ".join(name for name, tag in HARDWARE_NAMES.values() if tag in tags)
     # Media labels carry direction, hardware and the available preview roles.
-    haystack += " " + " ".join(label for label, _, _ in media_options(record))
+    haystack += " " + " ".join(f"{label} {role}" for label, role, _ in media_options(record))
     return all(term in haystack.casefold() for term in search.casefold().split())
 
 

@@ -4,6 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import tkinter as tk
 from tkinter import filedialog, ttk
+import wave
 import winsound
 
 from PIL import Image, ImageTk
@@ -316,6 +317,11 @@ def audio_studio(app, asset, library, record):
     ttk.Label(panel, textvariable=message, wraplength=520).grid(
         row=7, column=0, columnspan=3, sticky="w")
     panel.columnconfigure(1, weight=1)
+    dialog.update_idletasks()
+    width, height = dialog.winfo_reqwidth(), dialog.winfo_reqheight()
+    x = app.root.winfo_rootx() + max(0, (app.root.winfo_width() - width) // 2)
+    y = app.root.winfo_rooty() + max(0, (app.root.winfo_height() - height) // 2)
+    dialog.geometry(f"+{x}+{y}")
 
 
 def audition_dialog(app, asset, rows):
@@ -331,7 +337,7 @@ def audition_dialog(app, asset, rows):
                 raise ValueError("The audition WAV changed after validation")
             app.stop()
             winsound.PlaySound(str(path), winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT)
-        except (OSError, ValueError, RuntimeError) as exc:
+        except (OSError, ValueError, RuntimeError, wave.Error) as exc:
             app.report_error(f"Play audition {asset.key}", exc)
 
     for index, (name, status, path, evidence) in enumerate(rows):

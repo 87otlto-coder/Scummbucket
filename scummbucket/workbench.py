@@ -705,7 +705,9 @@ class Workbench:
                             state="readonly" if self.options else "disabled")
         self.role.set("")
         if self.options:
-            self.role.current(animated if animated is not None else 0)
+            initialized = next((index for index, (_, role, _) in enumerate(self.options)
+                                if DIRECTION.fullmatch(role) and role.endswith("_initialized")), 0)
+            self.role.current(animated if animated is not None else initialized)
         self.inspect()
         self.choose_media()
 

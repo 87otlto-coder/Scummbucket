@@ -11,7 +11,7 @@ from scummbucket.asset_library import AssetId, AssetLibrary
 from scummbucket.compiled_scene import Scene
 from scummbucket.mi2_audio_render import audition_wav
 from scummbucket.workbench_playback import filter_room, hidden_room_tracks, room_component_rows
-from scummbucket.workbench_assets import matches
+from scummbucket.workbench_assets import matches, media_options
 from scummbucket.workbench_studio import HARDWARE_NAMES, font_text_codes, load_auditions, render_auditions
 
 
@@ -38,6 +38,17 @@ class StudioIntegrationTest(unittest.TestCase):
         self.assertTrue(matches(record, {}, "Music", "main theme adlib"))
         self.assertFalse(matches(record, {}, "Music", "main theme roland"))
         self.assertFalse(matches(record, {}, "Music", "main theme", exported=True))
+        record["media"] = [{"role": "audio_adlib", "path": "theme.wav"}]
+        self.assertEqual(media_options(record), [("AdLib", "audio_adlib", ".wav")])
+        self.assertTrue(matches(record, {}, "Music", "audio_adlib"))
+
+    def test_related_music_keeps_source_edition_and_evidence_status(self):
+        library = AssetLibrary()
+        mi1_theme = library.semantics(AssetId("monkey", "dos-vga-floppy", "sound:110"))
+        mi2_laundry = library.semantics(AssetId("monkey2", "dos-vga", "sound:110"))
+        self.assertEqual((mi1_theme["classification"], mi1_theme["verification"]), ("music", "verified"))
+        self.assertEqual((mi2_laundry["display_name"], mi2_laundry["verification"]), ("Laundromat", "suggested"))
+        self.assertIn("woodtick", mi2_laundry["tags"])
 
     def test_bundled_costume_candidates_preserve_verified_identity(self):
         library = AssetLibrary()

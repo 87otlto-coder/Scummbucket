@@ -72,6 +72,23 @@ class WorkbenchPlaybackTests(unittest.TestCase):
         self.assertEqual((audit["kind"], audit["total_ticks"], audit["sampled_ticks"],
                           audit["unique_visible_poses"]), ("bounded", 667, 384, 2))
 
+    def test_mi1_initialization_requires_the_verified_resource_and_donor(self):
+        from scummbucket.workbench_assets import media_options
+        from scummbucket.workbench_costume_state import recovery_options
+
+        record = {
+            "kind": "costume", "key": "costume:1",
+            "metadata": {"sha256": "845ee38d9d396673dcbd5dc95343ced8046d3e7d12e63c85a99c6586eca9dd69"},
+            "media": [{"role": "scene_costume_1_180", "path": "initializer.zip"},
+                      {"role": "scene_costume_4_180", "path": "cold.zip"}],
+        }
+        role = "scene_costume_4_180_initialized"
+        recipe = recovery_options(record)[role]
+        self.assertEqual((recipe.donor_role, recipe.steps), ("scene_costume_1_180", ((1, 0),)))
+        self.assertIn(role, [item[1] for item in media_options(record)])
+        self.assertEqual(recovery_options(dict(record, metadata={"sha256": "other"})), {})
+        self.assertEqual(recovery_options(dict(record, media=record["media"][1:])), {})
+
     def test_evidence_is_scoped_and_user_labels_take_precedence(self):
         from scummbucket.workbench_assets import ACTOR_DEFAULT_COSTUMES, animation_labels
 

@@ -1,6 +1,12 @@
 {
   "schema": "scummbucket-semantic-overlay/1",
   "assets": [
+    {"game": "monkey2", "edition": "dos-vga", "key": "sound:103", "classification": "music", "display_name": "Bloody Lip Bar", "verification": "verified", "tags": ["music", "woodtick", "imuse"], "evidence": ["M2 native doorway traces from Woodtick started sound 103 in the bar. See docs/MI2_DOS_MUSIC_P1.md."]},
+    {"game": "monkey2", "edition": "dos-vga", "key": "sound:108", "classification": "music", "display_name": "At the Campfire", "verification": "verified", "tags": ["music"], "evidence": ["Native room 5 entry starts sound 108. See docs/MI2_DOS_ADLIB_RENDERER.md."]},
+    {"game": "monkey2", "edition": "dos-vga", "key": "sound:104", "classification": "music", "display_name": "Wally's Shop", "verification": "suggested", "tags": ["music", "woodtick", "imuse"], "evidence": ["Original DOS Woodtick suite: location and sound 104 candidate supported by track pitch alignment and hook-0 cycle."]},
+    {"game": "monkey2", "edition": "dos-vga", "key": "sound:110", "classification": "music", "display_name": "Laundromat", "verification": "suggested", "tags": ["music", "woodtick", "imuse"], "evidence": ["Original DOS Woodtick suite: location and sound 110 candidate supported by track pitch alignment and hook-0 cycle."]},
+    {"game": "monkey2", "edition": "dos-vga", "key": "sound:111", "classification": "music", "display_name": "Carpenter's Shop", "verification": "suggested", "tags": ["music", "woodtick", "imuse"], "evidence": ["Original DOS Woodtick suite: location and sound 111 candidate supported by track pitch alignment and hook-0 cycle."]},
+    {"game": "monkey2", "edition": "dos-vga", "key": "sound:152", "classification": "music", "display_name": "Swamp Rot Inn", "verification": "suggested", "tags": ["music", "woodtick", "imuse"], "evidence": ["Original DOS Woodtick suite: location and sound 152 candidate supported by track pitch alignment and hook-0 cycle."]},
   {
     "game": "monkey2",
     "edition": "dos-vga",
@@ -288,6 +294,7 @@
       "game": "monkey",
       "edition": "dos-vga-floppy",
       "key": "sound:110",
+      "classification": "music",
       "display_name": "Main theme — opening credits",
       "tags": [
         "main-theme",
@@ -302,6 +309,7 @@
       "game": "monkey",
       "edition": "dos-vga-floppy",
       "key": "sound:160",
+      "classification": "music",
       "display_name": "Main theme — opening credits",
       "tags": [
         "main-theme",

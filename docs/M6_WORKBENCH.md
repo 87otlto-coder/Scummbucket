@@ -38,6 +38,25 @@ costume fingerprints must match the selected library. A portable library
 works with its own provenance records and media when the original game
 installation has moved.
 
+## Quick start
+
+1. Choose **Import or register** and select your original DOS game files.
+   Wait for the new library to appear in the top selector.
+2. In **Explore**, choose a category or search for a room, character, or cue.
+   Choose an animation and facing in the media list. Known initialized
+   variants are preferred when opening a costume. The raw selections remain
+   available alongside them.
+3. For MI2 music, choose **Music**, search for **Main Theme** or **Woodtick**,
+   and play the packaged rendition when available. **Audio Studio** creates
+   a new hardware audition from the original game files.
+4. Choose **Fonts** and open **Font Studio** to preview mapped text and
+   export the glyph preview or installable outlines.
+5. Select a room or open a verified compiled scene ZIP. Choose **Use in
+   Create**, add a costume or object from the Create picker, and position it.
+   Save an editable `.scummscene` from **Create**.
+6. In **Export**, enable GIF repeat for an animated wallpaper. Use **Loop
+   Inspector** and **Export loop GIF** for a verified repeating interval.
+
 ## Explore
 
 - Search by asset key, name, tags, group, verification status, facing angle,
@@ -49,7 +68,8 @@ installation has moved.
 - Open a costume group or search for a costume key. The media menu lists
   packaged animation selections with their original facing angles. Use Play,
   Restart, the frame step buttons, or the scrub bar. Select an initialized
-  role when the menu offers one. **Original sequence** repeats verified
+  role when the menu offers one. MI1 initialization recipes and Largo
+  recovery use the verified costume resource fingerprints. **Original sequence** repeats verified
   repeating sections and holds genuine one-shots. **Repeat complete action**
   restarts the selected action with authored repetition. Explore shows the
   measured visible period alongside the cursor period when both are known.

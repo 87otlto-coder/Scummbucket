@@ -141,3 +141,7 @@ As of 12 November 2026, historical P0 evidence from [closed PR #2](https://githu
 Commercial game files and extracted copyrighted game assets must not be committed to this repository. Use authorized local copies for integration testing; favor synthetic fixtures in version control.
 
 Repository: https://github.com/87otlto-coder/Scummbucket
+
+## DOS music rendering
+
+Use `scummbucket render-music` to produce the verified Woodtick AdLib suite, standalone themes and bridge stems from the original DOS VGA game files. The optional Windows backend and exact fixture requirements are documented in the [Woodtick render guide](docs/MI2_DOS_WOODTICK_RENDER.md).

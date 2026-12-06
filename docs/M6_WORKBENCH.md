@@ -85,6 +85,24 @@ installation has moved.
   **Coverage** for the installed catalogue's diagnostics, and **Export media**
   to copy the selected portable file with hash verification.
 
+## Review unknowns
+
+Choose **Unknown costume roles**, **Unknown object roles**, or **Unknown
+audio roles** in Explore. **Classified, identity unknown** finds assets
+with a role and no name or character group. The Inspector shows the
+underlying resource type and the recorded classification evidence. Object
+rows can show the physical room and stored states. Audio rows show the
+native renditions recorded by the catalogue.
+
+**Review classifications** opens a thumbnail queue for unknown costume
+roles. Change the queue using its filter and choose **Open in Explore** to
+inspect the selected asset or audition its audio. Personal edits apply to
+the selected game, edition and asset. **Props or components** includes
+suggested C5 visual candidates. **Sampled audio** lists records with a
+Sound Blaster rendition. An audio rendition identifies the hardware
+format, and stored object states identify available images. Assign
+specific cue roles and animation behavior when the evidence supports them.
+
 ## Current coverage
 
 Imported libraries contain native room and object images, masks, fonts,

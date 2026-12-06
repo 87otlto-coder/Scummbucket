@@ -15,10 +15,33 @@ EDITIONS = {"dos-vga": "DOS VGA", "dos-vga-floppy": "DOS VGA floppy"}
 DIRECTION = re.compile(r"scene_costume_(\d+)_(\d+)(?:_initialized)?")
 CATEGORIES = {
     "Unclassified": "unclassified", "Rooms": "room", "Objects": "object", "Fonts": "font", "Audio": "sound",
-    "Music": "music", "Sound effects": "sound effect",
+    "Music": "music", "Sound effects": "sound_effect", "Sampled audio": "sampled_audio",
+    "Props": "prop", "Character components": "character_component",
+    "Props or components": "prop_or_component", "Interactive scenery": "interactive_scenery",
+    "Room variant components": "room_variant_component",
     "Characters": "character", "Creatures": "creature", "Animated props": "animated_prop",
     "Environmental effects": "environmental_effect", "Special-purpose sprites": "special_purpose_sprite",
 }
+
+
+UNKNOWN_KINDS = {
+    "Unknown costume roles": "costume",
+    "Unknown object roles": "object",
+    "Unknown audio roles": "sound",
+}
+
+
+def classification_status(record, annotation):
+    semantic = record["semantics"]
+    classification = annotation.get("classification") or semantic["classification"]
+    group = semantic.get("character_group", {})
+    has_identity = bool(annotation.get("name") or annotation.get("group")
+                        or semantic.get("display_name") or group.get("name"))
+    return classification, has_identity
+
+
+def native_audio_tags(record):
+    return {row["tag"] for row in record["metadata"].get("renditions", ())}
 
 
 def identity_key(asset_id):
@@ -117,12 +140,14 @@ def media_options(record, annotation=None):
 def matches(record, annotation, category, search, exported=False):
     semantic = record["semantics"]
     group = semantic.get("character_group", {})
-    classification = annotation.get("classification") or semantic["classification"]
+    classification, has_identity = classification_status(record, annotation)
     media = record.get("media", [])
     tags = set(semantic["tags"]) | {tag.casefold() for tag in annotation.get("tags", [])}
     categories = {record["kind"], classification}
     if record["kind"] == "sound":
-        categories.update(tags & {"music", "sound effect"})
+        categories.update(tag.replace(" ", "_") for tag in tags & {"music", "sound effect"})
+        if "SBL " in native_audio_tags(record):
+            categories.add("sampled_audio")
     if any(ref["role"] == "inventory_art" for ref in media):
         categories.add("Inventory")
     if category == "Favourites" and not annotation.get("favourite"):
@@ -130,7 +155,13 @@ def matches(record, annotation, category, search, exported=False):
     if category.startswith("Collection · ") and category.removeprefix("Collection · ") not in annotation.get("collections", []):
         return False
     if category not in {"All assets", "Favourites"} and not category.startswith("Collection · "):
-        if CATEGORIES.get(category, category) not in categories:
+        if category in UNKNOWN_KINDS:
+            if record["kind"] != UNKNOWN_KINDS[category] or classification != "unclassified":
+                return False
+        elif category == "Classified, identity unknown":
+            if classification == "unclassified" or has_identity:
+                return False
+        elif CATEGORIES.get(category, category) not in categories:
             return False
     if exported and not media:
         return False
@@ -147,7 +178,7 @@ def matches(record, annotation, category, search, exported=False):
     if record["kind"] == "sound":
         from .mi2_audio_render import HARDWARE_NAMES
 
-        tags = {row["tag"] for row in record["metadata"].get("renditions", ())}
+        tags = native_audio_tags(record)
         haystack += " " + " ".join(name for name, tag in HARDWARE_NAMES.values() if tag in tags)
     # Media labels carry direction, hardware and the available preview roles.
     haystack += " " + " ".join(f"{label} {role}" for label, role, _ in media_options(record))
@@ -212,10 +243,30 @@ def inspector_sections(asset_id, record, annotation):
         source.append(("Character group", group["name"]))
     if semantic.get("tags"):
         source.append(("Tags", ", ".join(semantic["tags"])))
+    if semantic.get("evidence"):
+        source.append(("Evidence", " ".join(semantic["evidence"])))
     if semantic.get("description"):
         source.append(("Description", semantic["description"]))
     if metadata.get("status"):
         source.append(("Catalogue status", metadata["status"].replace("_", " ").capitalize()))
+    classification, has_identity = classification_status(record, annotation)
+    if record["kind"] in UNKNOWN_KINDS.values():
+        if classification == "unclassified":
+            overview.append(("Role review", "Unknown"))
+        if not has_identity:
+            overview.append(("Identity", "Unknown"))
+    if record["kind"] == "sound":
+        from .mi2_audio_render import HARDWARE_NAMES
+
+        tags = native_audio_tags(record)
+        names = {tag: name for name, tag in HARDWARE_NAMES.values()}
+        source.append(("Native renditions", ", ".join(names.get(tag, tag.strip()) for tag in sorted(tags))
+                       if tags else "None listed in this catalogue"))
+    if record["kind"] == "object":
+        if metadata.get("room") is not None:
+            source.append(("Physical room", str(metadata["room"])))
+        if "states" in metadata:
+            source.append(("Stored image states", str(len(metadata["states"]))))
     sections = [("Asset", overview), ("Catalogue", source)]
     if record["kind"] == "room":
         from .workbench_room_config import available_configurations

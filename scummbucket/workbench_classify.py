@@ -13,7 +13,8 @@ from .asset_library import AssetId
 from .asset_media import digest_file, publish_file
 from .asset_semantics import CLASSIFICATIONS, SCHEMA, parse_overlay
 from .compiled_scene import load_scene
-from .workbench_assets import DIRECTION, identity_key, media_options, natural_key
+from .workbench_assets import (DIRECTION, UNKNOWN_KINDS, classification_status, identity_key,
+                               matches, media_options, native_audio_tags, natural_key)
 from .workbench_composition import read_image
 from .workbench_playback import MODES, costume_playback
 from .workbench_project import write_project
@@ -62,11 +63,15 @@ def suggestion(record):
         return (f"{semantics['verification'].capitalize()} catalogue classification: "
                 f"{semantics['classification'].replace('_',' ')}. "
                 + " ".join(semantics.get("evidence", [])[:1]))
-    roles = [role for _, role, suffix in media_options(record)
-             if suffix == ".png" and role.startswith("im") and "_zp" not in role]
-    if record["kind"] == "object" and len(roles) > 1:
-        return f"Suggested review: animated prop candidate. {len(roles)} alternate image states; usage is unverified."
-    return "Unclassified. Review the image and source record before confirming."
+    if record["kind"] == "object":
+        count = sum(suffix == ".png" and role.startswith("im") and "_zp" not in role
+                    for _, role, suffix in media_options(record))
+        return f"Object role unknown. {count} packaged image states; original usage is unverified."
+    if record["kind"] == "sound":
+        tags = ", ".join(tag.strip() for tag in sorted(native_audio_tags(record)))
+        return (f"Audio role unknown. Native renditions: {tags or 'none listed'}. "
+                "Open in Explore to inspect or audition available media.")
+    return "Role unknown. Review the preview and evidence before assigning a classification."
 
 
 class ClassificationReview(tk.Toplevel):
@@ -85,7 +90,8 @@ class ClassificationReview(tk.Toplevel):
         self.generation = 0
         self.photos = {}
         self.tiles = {}
-        self.only = tk.BooleanVar(value=True)
+        self.scope = tk.StringVar(value="Unknown costume roles")
+        self.focus_asset = None
         self.thumb_size = tk.StringVar(value="80")
         self.search = tk.StringVar()
         self.page_note = tk.StringVar()
@@ -100,7 +106,10 @@ class ClassificationReview(tk.Toplevel):
     def build(self):
         bar = ttk.Frame(self, padding=8)
         bar.pack(fill="x")
-        ttk.Checkbutton(bar, text="Unclassified only", variable=self.only, command=self.reset_page).pack(side="left")
+        scope = ttk.Combobox(bar, textvariable=self.scope, state="readonly", width=25,
+                             values=(*UNKNOWN_KINDS, "Classified, identity unknown", "Unclassified", "All assets"))
+        scope.pack(side="left")
+        scope.bind("<<ComboboxSelected>>", lambda _: self.reset_page())
         search = ttk.Entry(bar, textvariable=self.search, width=20)
         search.pack(side="left", padx=5)
         search.bind("<Return>", lambda _: self.reset_page())
@@ -137,7 +146,13 @@ class ClassificationReview(tk.Toplevel):
         ttk.Combobox(animations, values=ANIMATION_TYPES, textvariable=self.animation_type, state="readonly",
                      width=14).pack(side="left")
         ttk.Button(animations, text="Label directional set", command=self.label_animation).pack(side="left", padx=4)
+        ttk.Button(animations, text="Open in Explore", command=self.open_in_explore).pack(side="right")
         tooltips(self)
+
+    def open_in_explore(self):
+        if self.focus_asset is not None:
+            self.app.reveal_related_asset(self.focus_asset)
+            self.close()
 
     def close(self):
         self.destroy()
@@ -156,18 +171,16 @@ class ClassificationReview(tk.Toplevel):
         self.filtered = []
         for asset, record in sorted(self.records.items(), key=lambda item: natural_key(item[0].key)):
             annotation = self.app.preferences.annotation(asset)
-            semantic = record["semantics"]
-            classification = annotation.get("classification") or semantic["classification"]
-            if self.only.get() and classification != "unclassified":
-                continue
-            name = annotation.get("name") or semantic.get("display_name") or asset.key
-            if self.search.get().casefold() not in f"{name} {asset.key}".casefold():
+            if not matches(record, annotation, self.scope.get(), self.search.get()):
                 continue
             self.filtered.append(asset)
         self.page = min(self.page,max(0,(len(self.filtered)-1)//PAGE))
         self.visible = self.filtered[self.page*PAGE:(self.page+1)*PAGE]
         self.page_note.set(f"Page {self.page+1} · {len(self.filtered):,} assets")
         self.tiles = {}
+        self.focus_asset = None
+        self.animation.configure(values=())
+        self.animation.set("")
         for child in self.grid_panel.winfo_children():
             child.destroy()
         pending=[]
@@ -177,7 +190,11 @@ class ClassificationReview(tk.Toplevel):
             name = self.app.preferences.annotation(asset).get("name") or record["semantics"].get("display_name") or asset.key
             card = ttk.Frame(self.grid_panel, padding=3)
             card.grid(row=index//4,column=index%4,sticky="nsew",padx=4,pady=3)
-            label = ttk.Label(card, anchor="center", text="Preview unavailable")
+            preview_note = "Preview unavailable"
+            if record["kind"] == "sound":
+                playable = any(suffix == ".wav" for _, _, suffix in media_options(record))
+                preview_note = "Packaged WAV available" if playable else "Audio resource"
+            label = ttk.Label(card, anchor="center", text=preview_note)
             label.pack(expand=True)
             checkbox = ttk.Checkbutton(card, text=name, command=lambda a=asset: self.toggle(a))
             checkbox.pack()
@@ -232,7 +249,10 @@ class ClassificationReview(tk.Toplevel):
     def update_checks(self):
         for asset,(_,checkbox) in self.tiles.items():
             checkbox.state(["selected"] if asset in self.selected else ["!selected"])
-        self.summary.set(f"{len(self.selected)} selected. Space toggles an asset; arrow keys move between tiles.")
+        if self.visible:
+            self.summary.set(f"{len(self.selected)} selected. Space toggles an asset; arrow keys move between tiles.")
+        else:
+            self.summary.set("No assets match the selected review filter.")
 
     def toggle(self, asset):
         self.selected.symmetric_difference_update({asset})
@@ -241,7 +261,13 @@ class ClassificationReview(tk.Toplevel):
 
     def describe(self, asset):
         self.focus_asset=asset
-        self.summary.set(f"{len(self.selected)} selected · {asset.key} · {suggestion(self.records[asset])}")
+        record = self.records[asset]
+        annotation = self.app.preferences.annotation(asset)
+        role, _ = classification_status(record, annotation)
+        detail = suggestion(record)
+        if annotation.get("classification"):
+            detail = f"Your classification: {role.replace('_', ' ')}. " + detail
+        self.summary.set(f"{len(self.selected)} selected | {asset.key} | {detail}")
         self.options=[(label, role) for label,role,_ in media_options(self.records[asset]) if DIRECTION.fullmatch(role)]
         self.animation.configure(values=[label for label,_ in self.options])
         self.animation.set("")

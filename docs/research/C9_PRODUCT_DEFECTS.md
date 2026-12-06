@@ -76,3 +76,34 @@ Review the two original DOS editions in a private Windows preview using the
 and the verified MI1 lava excerpt. Keep the master register open for audible
 owner validation, the remaining visible workflows, long-running resource
 measurements, native behavior gaps and unsupported authoring options.
+
+## Classification follow-up
+
+The portable catalogue retest used the existing MI1 DOS VGA floppy and MI2
+DOS VGA deliveries. These counts describe role review in those editions.
+
+| Review filter | MI1 | MI2 |
+| --- | ---: | ---: |
+| Unknown costume roles | 30 | 9 |
+| Unknown object roles | 938 | 1,142 |
+| Unknown audio roles | 122 | 191 |
+| Classified, identity unknown | 60 | 69 |
+| Suggested props or components | 0 | 11 |
+| Sampled audio, regardless of cue identity | 0 | 8 |
+
+Each of the 30 MI1 unknown costumes and eight of the nine MI2 unknown
+costumes has a Workbench preview. The ninth MI2 record remains in the
+review queue with its ID. The two unknown-object queues include 605 and 594
+records with Workbench previews. Empty or missing media remain visible for
+diagnosis. The audio counts include hardware variants of unidentified cues,
+and the sampled filter uses the native Sound Blaster tag independently of
+cue classification.
+
+Existing script evidence establishes object 539 as an MI1 Room 39 variant
+component. The MI2 Gamblers' Club number display, pump and path now appear
+under Interactive scenery. Eleven MI2 C5 costumes carry a suggested broad
+prop-or-component role. Exact identities and runtime usage remain open for
+those candidates. The private classification inventory contains record IDs
+for reproducible follow-up. The Tk review callback checked both portable
+libraries and handed an unknown audio record from the queue to Explore in
+each edition.

@@ -37,7 +37,7 @@ from .workbench_playback import MODES, ROOM_TRACKS, filter_room, room_component_
 from .workbench_import import build_import, checked_archive, import_receipt
 from .workbench_editor import SceneEditor, load_room, load_room_mask
 from .workbench_assets import (
-    CATEGORIES, DIRECTION, GAMES, Preferences, coverage_summary, inspector_sections, matches, media_options, natural_key, open_preview,
+    CATEGORIES, DIRECTION, GAMES, UNKNOWN_KINDS, Preferences, coverage_summary, inspector_sections, matches, media_options, natural_key, open_preview,
 )
 
 BG = "#191a1e"
@@ -621,7 +621,7 @@ class Workbench:
             self.refresh_after = None
         collections = sorted({name for item in self.preferences.data["annotations"].values()
                               for name in item.get("collections", [])}, key=str.casefold)
-        categories = ("All assets", *CATEGORIES, "Inventory", "Favourites",
+        categories = ("All assets", *CATEGORIES, *UNKNOWN_KINDS, "Classified, identity unknown", "Inventory", "Favourites",
                       *(f"Collection · {name}" for name in collections))
         self.categories.configure(values=categories)
         if self.category.get() not in categories:

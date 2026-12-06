@@ -155,3 +155,22 @@ Not run here: Windows Tkinter tests, the Woodtick AdLib render (needs the
 instrumented ScummVM build and save), and the MI2SE PowerShell exports
 (need vgmstream and the Special Edition files). These remain owner-side
 checks on Windows.
+
+### Phase 2 Windows validation (7 December 2026)
+
+Validation used the clean integration revision `824de01`, Windows Python
+with Tkinter 9.0, and original private fixtures. Logs and media are under
+`FIXTURE` in new folders named for this revision.
+
+| Check | Result |
+| --- | --- |
+| `python -B -m unittest discover -s tests` | 719 run, 694 passed, 25 skipped, 0 failures or errors. The independent Linux run reported 712 run, 23 skipped and four Tkinter import errors. |
+| `python -B -m unittest discover -s tools -p "test_*.py"` | 3 run, 3 passed, 0 skipped, 0 failures or errors. |
+| Workbench launch, playback and exports | Standalone window launched. Private Windows Tk smoke checks observed advancing playheads in Woodtick and MI1 Room 48. Reopened the 20-frame Room 48 PNG sequence and the 40-frame Woodtick GIF (784 × 144). The harness used predetermined private paths for file dialogs. MI1 Scumm Bar and MI2 Room 23 controls also passed. |
+| `render-music` Woodtick preset | Passed using the instrumented ScummVM build, original DOS archive and verified Room 7 save. The master WAV has 24,897,184 stereo 16-bit PCM frames at 48 kHz (518.691333 s). SHA-256 `8cfbcfe93a6e13f3e4d4bf42dc34efda3ceebeb8648778a72fc40604973000c1`. |
+| `tools/mi2se_music_export.ps1` | **FAILED.** vgmstream, both banks and the cue inventory were available. The tracked script failed PowerShell parsing before decode. The first malformed block is the numeric token check around line 74. A separate historical-script diagnostic at `a66401d` exported three remaster cues. All three original-bank cues failed stream-name validation, including with the XSB companions present. |
+| Local `c9-product-audit` | Four commits absent from the integration branch, `5972ec4`, `31aca10`, `b002ef9`, `8635844`. Its side of the divergence changes 23 files (1,906 insertions, 116 deletions) covering classification and unknown roles, DOS audio, costume initialization and action playback, palettes, loop exports, docs and tests. The full path list is in the private Windows report folder. |
+
+The [Phase 3 proposal](../PHASE3_WORKBENCH_WIRING_PLAN.md) is for owner
+review. The MI2SE exporter failure and four Room 7 scale-phase frames
+(128, 129, 332 and 1273) remain open.

@@ -60,3 +60,18 @@ def hidden_by_default(inventory, room_id):
 def multi_state_objects(inventory, room_id):
     room = (inventory or {}).get("rooms", {}).get(str(room_id), {})
     return [item for item in room.get("objects", ()) if item["has_image"] and item["image_states"] > 1]
+
+
+def click_areas(inventory, room_id):
+    """Interactive rectangles (decoded CDHD box) of a room: (x, y, width, height, label)."""
+    room = (inventory or {}).get("rooms", {}).get(str(room_id), {})
+    boxes = []
+    for item in room.get("objects", ()):
+        if item["role"] not in ("object", "click_area") or not item.get("size"):
+            continue
+        width, height = item["size"]
+        if width <= 0 or height <= 0:
+            continue
+        label = item["name"] or f"object {item['object']}"
+        boxes.append((item["position"][0], item["position"][1], width, height, label))
+    return boxes

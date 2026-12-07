@@ -15,6 +15,7 @@ from .workbench_assets import DIRECTION, animation_labels, natural_key
 from .workbench_canvas import CanvasView
 from .workbench_classify import thumbnail_frame
 from .workbench_composition import (
+    HIDDEN_ROLE,
     Composition, Layer, Waypoint, circulation_route, read_image, seeded_route,
 )
 from .workbench_loop_ui import LoopInspector
@@ -432,6 +433,34 @@ class SceneEditor(ttk.Frame):
         key = f"layer-{self.serial}"
         layers = dict(self.model.layers, **{key: Layer(name, asset, [Waypoint(0, position, role)], source=binding.digest)})
         self.update_model(replace(self.model, layers=layers), key)
+
+    def add_room_objects(self, room, configuration, hidden_names=()):
+        """Turn a room-object kit into one editable layer per object, at its decoded position.
+
+        Each layer starts in the kit's chosen state (or hidden), so state changes can be keyframed
+        with ordinary waypoints. The backdrop's own copies of these objects are switched off.
+        """
+        if self.model is None:
+            raise ValueError("Open a room in Create before adding room objects")
+        binding = self.sources[self.library_digest]
+        layers = dict(self.model.layers)
+        hidden_tracks = set(self.model.hidden_room_components)
+        added = skipped = 0
+        for component in configuration["components"]:
+            track = f"room-object-{component['object']}"
+            hidden_tracks.add(track)
+            asset = AssetId(room.game, room.edition, f"object:{configuration['physical_room']}:{component['object']}")
+            role = HIDDEN_ROLE if track in hidden_names else component["image"].casefold()
+            if not binding.has_role(asset, role):
+                skipped += 1
+                continue
+            self.serial += 1
+            layers[f"layer-{self.serial}"] = Layer(component.get("label") or asset.key, asset,
+                                                   [Waypoint(0, tuple(component["position"]), role)],
+                                                   source=binding.digest)
+            added += 1
+        self.update_model(replace(self.model, layers=layers, hidden_room_components=frozenset(hidden_tracks)))
+        return added, skipped
 
     def start_asset_drag(self, event):
         self.drag_asset = self.assets.identify_row(event.y)

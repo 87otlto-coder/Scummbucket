@@ -37,7 +37,7 @@ from .workbench_music import MidiPlayer, MusicLibrary
 from .workbench_playback import MODES, ROOM_TRACKS, filter_room, room_component_rows
 from .room_objects import load_inventory as load_room_objects, semantic_overlay as room_object_overlay
 from .workbench_tree import VIEWS as TREE_VIEWS, layout as tree_layout
-from .workbench_room_kit import KIT_ROLE, hidden_by_default, kit_configuration, multi_state_objects
+from .workbench_room_kit import KIT_ROLE, click_areas, hidden_by_default, kit_configuration, multi_state_objects
 from .workbench_import import OutdatedImport, build_import, checked_archive, import_receipt
 from .workbench_editor import SceneEditor, load_room, load_room_mask
 from .workbench_assets import (
@@ -318,6 +318,10 @@ class Workbench:
                            "Foreground", *ASSEMBLED_TRACKS}
         self.layer_button = ttk.Button(modes, text="Room layers…", command=self.room_layers, state="disabled")
         self.layer_button.pack(side="left")
+        self.show_click_areas = tk.BooleanVar(value=False)
+        self.click_area_toggle = ttk.Checkbutton(modes, text="Click areas", variable=self.show_click_areas,
+                                                 command=self.draw, state="disabled")
+        self.click_area_toggle.pack(side="left", padx=(8, 0))
         self.link_button = ttk.Button(modes, text="Link room ZIP…", command=self.link_room, state="disabled")
         self.link_button.pack(side="left", padx=5)
         self.timing_note = tk.StringVar()
@@ -829,6 +833,9 @@ class Workbench:
         self.room_mode.configure(values=modes)
         self.room_mode.set(mode if animated is not None else "Static" if room else "")
         self.link_button.configure(state="normal" if room else "disabled")
+        self.click_area_toggle.configure(
+            state="normal" if room and click_areas(self.current_room_objects(),
+                                                   self.records[asset_id]["metadata"].get("id")) else "disabled")
         self.role.configure(values=[label for label, _, _ in self.options],
                             state="readonly" if self.options else "disabled")
         self.role.set("")
@@ -1706,9 +1713,17 @@ class Workbench:
                         verified_scene_sources(preview_scene, available))
             return (*load_room(library, asset, role, mask), library, path, bg)
 
+        kit = self.room_variants.get(role) if role == KIT_ROLE else None
+        hidden_objects = {name[len("Hide room/"):] for name in self.components if name.startswith("Hide room/")}
+
         def finished(result):
             editor = self.editor if not self.editor.model else self.new_document()
             editor.start_room(asset, *result)
+            if kit:
+                added, skipped = editor.add_room_objects(asset, kit, hidden_objects)
+                self.status.set(f"Opened {asset.key} with {added} object layers"
+                                + (f" ({skipped} without a packaged image skipped)" if skipped else "")
+                                + ". Add waypoints to change object states over time.")
             self.tabs.select(self.create_tab)
 
         self.submit(f"Open room {asset.key} in Create", prepare_room, finished)
@@ -1819,6 +1834,23 @@ class Workbench:
         sw, sh = max(width, size[0]), max(height, size[1])
         self.canvas.configure(scrollregion=(0, 0, sw, sh))
         self.canvas.coords(self.canvas_image, sw // 2, sh // 2)
+        self.draw_click_areas((sw - size[0]) // 2, (sh - size[1]) // 2, ratio)
+
+    def draw_click_areas(self, left, top, ratio):
+        """Outline decoded interactive boxes over a room preview (room coordinates, camera-aware)."""
+        self.canvas.delete("click-area")
+        asset = self.asset_id
+        if (not self.show_click_areas.get() or asset is None or self.image is None
+                or self.records[asset]["kind"] != "room"):
+            return
+        room_id = self.records[asset]["metadata"].get("id")
+        camera = self.scene.camera_at(int(self.position)) if self.scene is not None else (0, 0)
+        for x, y, w, h, label in click_areas(self.current_room_objects(), room_id):
+            x0, y0 = left + (x - camera[0]) * ratio, top + (y - camera[1]) * ratio
+            self.canvas.create_rectangle(x0, y0, x0 + w * ratio, y0 + h * ratio, outline="#ffd75e",
+                                         width=1, tags="click-area")
+            self.canvas.create_text(x0 + 3, y0 + 2, text=label, anchor="nw", fill="#ffd75e",
+                                    font=("Segoe UI", 8), tags="click-area")
 
     def registered_sources(self):
         return [(self.paths[key], library, self.editions[key]) for key, library in self.libraries.items()]

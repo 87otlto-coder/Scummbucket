@@ -8,13 +8,19 @@ from .asset_media import digest_file
 from .compiled_scene import CostumeSequence, Scene
 from .workbench_costume_state import initial_player, recovery_options, with_tracks
 from .workbench_assets import DIRECTION, media_options
+from .workbench_composition import HIDDEN_ROLE
+
+
 
 
 def layer_options(record, annotation=None):
     kind = record["kind"]
-    return [(label, role) for label, role, suffix in media_options(record, annotation)
-            if (kind == "costume" and DIRECTION.fullmatch(role)) or
-            (kind == "object" and suffix == ".png" and role.startswith("im") and "_zp" not in role)]
+    options = [(label, role) for label, role, suffix in media_options(record, annotation)
+               if (kind == "costume" and DIRECTION.fullmatch(role)) or
+               (kind == "object" and suffix == ".png" and role.startswith("im") and "_zp" not in role)]
+    if kind == "object" and options:
+        options.append(("Hidden (state 0)", HIDDEN_ROLE))
+    return options
 
 
 @dataclass
@@ -55,6 +61,14 @@ class SourceLibrary:
         if not self.has_role(asset, role):
             raise ValueError(f"Missing supported selection {asset.game}/{asset.edition}/{asset.key} / {role}")
         record = self.record(asset)
+        if role == HIDDEN_ROLE:
+            from PIL import Image
+            from .workbench_composition import still_sequence
+            result = still_sequence(Image.new("RGBA", (1, 1))), {
+                "asset": {"game": asset.game, "edition": asset.edition, "key": asset.key},
+                "library": self.descriptor(), "role": role, "hidden": True}
+            self.sequences[key] = result
+            return result
         recovered = recovery_options(record).get(role)
         if recovered:
             donor_role = recovered.donor_role

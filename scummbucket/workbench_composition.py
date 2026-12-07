@@ -11,6 +11,10 @@ from .workbench_assets import DIRECTION
 from .workbench_costume_state import CostumeTimeline
 
 
+# An object layer keyframed to draw nothing (SCUMM object state 0).
+HIDDEN_ROLE = "object_hidden"
+
+
 @dataclass(frozen=True)
 class Waypoint:
     time: int
@@ -119,7 +123,7 @@ class Composition:
                 else:
                     sequence = sequence_for(layer.asset, role)
                 states.append((point.time, sequence, point.position, layer.depth, layer.scale, phase,
-                               not isinstance(sequence, CostumeSequence), layer.visible,
+                               not isinstance(sequence, CostumeSequence), layer.visible and role != HIDDEN_ROLE,
                                self.mask if layer.occlude else None, order))
                 previous_role = role
             entities.append((key, tuple(state[0] for state in states), tuple(states)))

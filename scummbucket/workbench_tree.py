@@ -97,11 +97,21 @@ def layout(rows, inventory, view, *, character_group):
     return nodes
 
 
+def state_number(role):
+    """Image state of an object role. Tags count in hexadecimal: 'im0a' is state 10, 'im10' is 16."""
+    if not role.startswith("im") or len(role) < 4:
+        return None
+    try:
+        return int(role[2:4], 16)
+    except ValueError:
+        return None
+
+
 def state_label(role):
     """'im02' -> 'State 2'; 'im02_zp01' -> 'State 2 · depth mask 1'; None for other roles."""
-    if not role.startswith("im") or not role[2:4].isdigit():
+    state = state_number(role)
+    if state is None:
         return None
-    state = int(role[2:4])
     if role[4:].startswith("_zp") and role[7:].isdigit():
         return f"State {state} · depth mask {int(role[7:])}"
     return f"State {state}" if len(role) == 4 else None

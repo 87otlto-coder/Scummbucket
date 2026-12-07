@@ -3,7 +3,7 @@ import unittest
 from scummbucket.asset_library import AssetId
 from scummbucket.asset_semantics import parse_overlay
 from scummbucket.room_objects import clean_name, decode_room_names, role, semantic_overlay
-from scummbucket.workbench_room_kit import hidden_by_default, kit_configuration, state_tag
+from scummbucket.workbench_room_kit import click_areas, hidden_by_default, kit_configuration, state_tag
 from scummbucket.workbench_tree import layout, state_label
 
 
@@ -61,6 +61,8 @@ class RoomObjectTests(unittest.TestCase):
         self.assertEqual(state_label("im02"), "State 2")
         self.assertEqual(state_label("im02_zp01"), "State 2 · depth mask 1")
         self.assertIsNone(state_label("room_layer"))
+        self.assertEqual([state_label(r) for r in ("im09", "im0a", "im0f", "im10")],
+                         ["State 9", "State 10", "State 15", "State 16"])
 
 
 class TreeLayoutTests(unittest.TestCase):
@@ -125,6 +127,15 @@ class RoomKitTests(unittest.TestCase):
         self.assertIsNone(kit_configuration(asset, {"kind": "room", "metadata": {"id": 8, "source_sha256": "x"}},
                                             self.inventory()))
 
+    def test_click_areas_cover_interactive_objects_only(self):
+        inventory = self.inventory()
+        for item in inventory["rooms"]["7"]["objects"]:
+            item["size"] = [24, 32]
+        boxes = click_areas(inventory, 7)
+        self.assertEqual([box[4] for box in boxes], ["door", "shovel", "sign"])
+        self.assertEqual(boxes[0][:4], (328, 16, 24, 32))
+        self.assertEqual(click_areas(inventory, 99), [])
+
     def test_placeholders_start_hidden_and_tags_are_hex(self):
         self.assertEqual(hidden_by_default(self.inventory(), 7), {"room-object-41"})
         self.assertEqual([state_tag(n) for n in (1, 9, 10, 16)], ["IM01", "IM09", "IM0A", "IM10"])
@@ -132,3 +143,35 @@ class RoomKitTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ObjectStateKeyframeTests(unittest.TestCase):
+    def test_object_layer_can_be_keyframed_hidden_and_back(self):
+        from PIL import Image
+        from scummbucket.compiled_scene import Frame, Scene, Sequence
+        from scummbucket.workbench_composition import HIDDEN_ROLE, Composition, Layer, Waypoint
+
+        room = AssetId("test", "dos-vga", "room:1")
+        door = AssetId("test", "dos-vga", "object:1:5")
+        base = Scene(Image.new("RGBA", (8, 8)), (0, 0), (8, 8), 1000, ())
+        colours = {"im01": "red", "im02": "blue", HIDDEN_ROLE: (0, 0, 0, 0)}
+        sequences = {role: Sequence((Frame(Image.new("RGBA", (1, 1), colour), (0, 0), 1),), (1,))
+                     for role, colour in colours.items()}
+        points = [Waypoint(0, (2, 2), "im01"), Waypoint(300, (2, 2), HIDDEN_ROLE, jump=True),
+                  Waypoint(600, (2, 2), "im02", jump=True)]
+        model = Composition(room, base, 1000, layers={"door": Layer("door", door, points)})
+        scene = model.compile(lambda asset, role: sequences[role], lambda asset, role: True)
+        _, times, states = scene.entities[0]
+        self.assertEqual(times, (0, 300, 600))
+        self.assertEqual([state[7] for state in states], [True, False, True])
+        self.assertEqual(scene.frame_at(100).getpixel((2, 2)), (255, 0, 0, 255))
+        self.assertEqual(scene.frame_at(400).getpixel((2, 2))[3], 0)
+        self.assertEqual(scene.frame_at(700).getpixel((2, 2)), (0, 0, 255, 255))
+
+    def test_object_layers_offer_a_hidden_state(self):
+        from scummbucket.workbench_sources import layer_options
+
+        record = {"kind": "object", "metadata": {}, "semantics": {}, "media": [
+            {"role": "im01", "path": "a.png", "sha256": "0" * 64},
+            {"role": "im01_zp01", "path": "b.png", "sha256": "0" * 64}]}
+        self.assertEqual(layer_options(record), [("State 1", "im01"), ("Hidden (state 0)", "object_hidden")])

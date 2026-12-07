@@ -214,6 +214,8 @@ def matches(record, annotation, category, search, exported=False):
 
     # Rooms, fonts and scripts have no role classification, so they never count as "unclassified".
     categories = {record["kind"]} | ({classification} if record["kind"] not in NOT_CLASSIFIED_KINDS else set())
+    if "missing resource" in semantic["tags"]:
+        categories.discard("unclassified")  # an absent resource has nothing to classify
     if record["kind"] == "sound":
         categories.update(tag.replace(" ", "_") for tag in tags & {"music", "sound effect"})
         if native_audio_tags(record) & {"ADL ", "ROL ", "SPK "}:

@@ -107,8 +107,62 @@ def script_overlay(catalogue, evidence, inventory):
     return rows
 
 
+# MI1 (v4) stores each music piece twice: an AdLib + PC-speaker sound (100-118) whose AdLib part is
+# 1.6-8.7 KB, and an MT-32-only sound 50 numbers higher (150-168); sizes track pair by pair and the
+# curated main theme is 110 / 160. Effects (1-71) have AdLib parts of at most ~300 bytes.
+MI1_MUSIC_ADLIB_BYTES = 1000
+MI1_PAIR_OFFSET = 50
+
+
+def mi1_sound_overlay(catalogue):
+    sounds = {asset["metadata"].get("id"): asset for asset in _assets(catalogue, "sound")}
+
+    def parts(asset):
+        return {row["tag"].strip(): row.get("size", 0) for row in asset["metadata"].get("renditions", ())}
+
+    def adlib_music(number):
+        asset = sounds.get(number)
+        return bool(asset) and parts(asset).get("ADL", 0) >= MI1_MUSIC_ADLIB_BYTES
+
+    rows = []
+    for number, asset in sorted(sounds.items()):
+        found = parts(asset)
+        source = asset["metadata"].get("source", {})
+        if not found:
+            if source.get("status") == "unresolved":
+                rows.append(_row(catalogue, asset["key"], name=f"Missing sound slot {number}",
+                                 tags=["missing resource"], verification="verified",
+                                 evidence=["ARCHIVE DECODED: the index entry points to no resource in these game files"],
+                                 description="Nothing to classify: the index lists this slot but the data is absent."))
+            continue
+        sizes = ", ".join(f"{tag} {size} bytes" for tag, size in sorted(found.items()))
+        evidence = [f"ARCHIVE DECODED: renditions {sizes}"]
+        if set(found) == {"ROL"}:
+            pair = number - MI1_PAIR_OFFSET
+            piece = pair - 99 if adlib_music(pair) else None
+            evidence.append("MT-32-only sound in the 150+ range; MI1 music pieces pair an AdLib sound 50 lower "
+                            "(sizes track pair by pair; curated main theme 110 / 160)")
+            rows.append(_row(catalogue, asset["key"], classification="music", tags=["music", "MT-32 version"],
+                             name=f"Music piece {piece} · MT-32" if piece else None, evidence=evidence,
+                             description=f"Likely the MT-32 version of sound {pair}." if piece else None))
+        elif found.get("ADL", 0) >= MI1_MUSIC_ADLIB_BYTES:
+            piece = number - 99
+            paired = number + MI1_PAIR_OFFSET in sounds
+            evidence.append(f"AdLib part of {found['ADL']} bytes; effects stay under ~300 bytes")
+            rows.append(_row(catalogue, asset["key"], classification="music", tags=["music", "AdLib version"],
+                             name=f"Music piece {piece} · AdLib + PC speaker", evidence=evidence,
+                             description=f"Likely paired with the MT-32 sound {number + MI1_PAIR_OFFSET}." if paired else None))
+        else:
+            evidence.append("Small AdLib part (effects are at most ~300 bytes; music parts start at 1.6 KB)")
+            rows.append(_row(catalogue, asset["key"], classification="sound_effect", tags=["sound effect"],
+                             evidence=evidence))
+    return rows
+
+
 def sound_overlay(catalogue, labels):
-    """MI2 sound roles from renditions, Special Edition naming and MIDI length (rule validated on MI2)."""
+    """Sound roles: MI2 from renditions, Special Edition naming and MIDI length; MI1 from its renditions."""
+    if catalogue.get("game") == "monkey":
+        return mi1_sound_overlay(catalogue)
     if catalogue.get("game") != "monkey2":
         return []
     sounds = (labels or {}).get("sounds", {})

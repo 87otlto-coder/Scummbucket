@@ -75,8 +75,28 @@ class DescriptionTests(unittest.TestCase):
         self.assertEqual(rows["object:32:324"]["classification"], "prop")
         self.assertEqual(rows["object:32:324"]["display_name"], "Inventory item 324")
 
+    def test_mi1_sounds_follow_rendition_sizes_and_pairs(self):
+        def mi1(number, status="located", **parts):
+            return asset("sound", number, source={"status": status},
+                         renditions=[{"tag": f"{tag:<4}", "size": size} for tag, size in parts.items()])
+        catalogue = {"game": "monkey", "edition": "dos-vga-floppy", "assets": [
+            mi1(1, ADL=35, SPK=102), mi1(72, status="unresolved"), mi1(100, ADL=6241, SPK=3393),
+            mi1(150, ROL=6956), mi1(153, ROL=1999)]}
+        document = overlays(catalogue)
+        parse_overlay(document)
+        rows = {row["key"]: row for row in document["assets"] if row["key"].startswith("sound:")}
+        self.assertEqual(rows["sound:1"]["classification"], "sound_effect")
+        self.assertEqual(rows["sound:72"]["display_name"], "Missing sound slot 72")
+        self.assertEqual(rows["sound:100"]["display_name"], "Music piece 1 · AdLib + PC speaker")
+        self.assertEqual(rows["sound:150"]["display_name"], "Music piece 1 · MT-32")
+        self.assertEqual(rows["sound:153"]["classification"], "music")
+        self.assertNotIn("display_name", rows["sound:153"])  # no AdLib partner at 103
+        record = {"kind": "sound", "key": "sound:72", "metadata": {"id": 72},
+                  "semantics": {"classification": "unclassified", "tags": ["missing resource"]}}
+        self.assertFalse(matches(record, {}, "Unclassified", ""))
+
     def test_other_games_get_no_sound_rule(self):
-        document = overlays(dict(CATALOGUE, game="monkey"), labels=LABELS)
+        document = overlays(dict(CATALOGUE, game="samnmax"), labels=LABELS)
         self.assertFalse([row for row in document["assets"] if row["key"].startswith("sound:")])
 
     def test_rooms_fonts_and_scripts_never_count_as_unclassified(self):

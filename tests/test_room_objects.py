@@ -3,6 +3,7 @@ import unittest
 from scummbucket.asset_library import AssetId
 from scummbucket.asset_semantics import parse_overlay
 from scummbucket.room_objects import clean_name, decode_room_names, role, semantic_overlay
+from scummbucket.workbench_room_kit import hidden_by_default, kit_configuration, state_tag
 from scummbucket.workbench_tree import layout, state_label
 
 
@@ -96,6 +97,37 @@ class TreeLayoutTests(unittest.TestCase):
         self.assertEqual(tree["asset:costume:136"][0], "")
         self.assertEqual(tree["asset:room:18"][0], "")
         self.assertTrue(tree["asset:object:18:182"][0].startswith("room-group:18"))
+
+
+class RoomKitTests(unittest.TestCase):
+    def inventory(self):
+        def item(number, name, kind, states, **extra):
+            return {"object": number, "name": name, "role": kind, "has_image": kind in ("object", "scenery"),
+                    "image_states": states, "position": [8 * number, 16], "image_sha256": "ab" * 32, **extra}
+        return {"rooms": {"7": {"name": "woodtick", "objects": [
+            item(41, "door", "object", 1, flat_fill=True), item(45, "shovel", "object", 16),
+            item(57, None, "scenery", 1), item(60, "sign", "click_area", 0)]}}}
+
+    def test_kit_places_image_objects_with_chosen_states(self):
+        asset = AssetId("monkey2", "dos-vga", "room:7")
+        room = {"kind": "room", "metadata": {"id": 7, "source_sha256": "cd" * 32}}
+        kit = kit_configuration(asset, room, self.inventory(), {45: 10})
+        self.assertEqual(kit["physical_room"], 7)
+        self.assertEqual(kit["room_sha256"], "cd" * 32)
+        parts = {row["object"]: row for row in kit["components"]}
+        self.assertEqual(sorted(parts), [41, 45, 57])
+        self.assertEqual(parts[45]["image"], "IM0A")
+        self.assertEqual(parts[45]["label"], "shovel · state 10 of 16")
+        self.assertEqual(parts[57]["category"], "Decorative scenery")
+        self.assertIn("flat fill", parts[41]["label"])
+        clamped = kit_configuration(asset, room, self.inventory(), {45: 99})
+        self.assertEqual({row["object"]: row["image"] for row in clamped["components"]}[45], "IM10")
+        self.assertIsNone(kit_configuration(asset, {"kind": "room", "metadata": {"id": 8, "source_sha256": "x"}},
+                                            self.inventory()))
+
+    def test_placeholders_start_hidden_and_tags_are_hex(self):
+        self.assertEqual(hidden_by_default(self.inventory(), 7), {"room-object-41"})
+        self.assertEqual([state_tag(n) for n in (1, 9, 10, 16)], ["IM01", "IM09", "IM0A", "IM10"])
 
 
 if __name__ == "__main__":

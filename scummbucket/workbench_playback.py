@@ -163,7 +163,8 @@ def room_component_rows(scene):
         object_ids = {row["object_id"] for row in provenance if "object_id" in row}
         costumes = {row["costume_id"] for row in provenance if "costume_id" in row}
         if config:
-            label = f"Object {config['object']} · {config['category']}"
+            label = (f"{config['label']} · object {config['object']}" if config.get("label")
+                     else f"Object {config['object']} · {config['category']}")
         elif len(object_ids) == 1:
             states = ", ".join(dict.fromkeys(row["state_tag"] for row in provenance if "state_tag" in row))
             label = f"{name} · Object {next(iter(object_ids))}"

@@ -37,6 +37,7 @@ from .workbench_music import MidiPlayer, MusicLibrary
 from .workbench_playback import MODES, ROOM_TRACKS, filter_room, room_component_rows
 from .room_objects import load_inventory as load_room_objects, semantic_overlay as room_object_overlay
 from .workbench_tree import VIEWS as TREE_VIEWS, layout as tree_layout
+from .workbench_room_kit import KIT_ROLE, hidden_by_default, kit_configuration, multi_state_objects
 from .workbench_import import OutdatedImport, build_import, checked_archive, import_receipt
 from .workbench_editor import SceneEditor, load_room, load_room_mask
 from .workbench_assets import (
@@ -61,6 +62,7 @@ class Workbench:
         self.midi = MidiPlayer()
         self.audio_midi = None
         self.room_objects = {}
+        self.object_states = {}
         self.library = self.new_library()
         self.paths = {}
         self.libraries = {}
@@ -790,6 +792,15 @@ class Workbench:
         room = bool(asset_id and self.records[asset_id]["kind"] == "room")
         if room:
             self.room_variants = available_configurations(asset_id, self.records[asset_id])
+            inventory = self.current_room_objects()
+            kit = kit_configuration(asset_id, self.records[asset_id], inventory,
+                                    self.object_states.get(asset_id))
+            if kit:
+                self.room_variants[KIT_ROLE] = kit
+                room_id = self.records[asset_id]["metadata"].get("id")
+                for name in hidden_by_default(inventory, room_id):
+                    if ("Show room/" + name) not in self.components:
+                        self.components.add("Hide room/" + name)
             for role, config in self.room_variants.items():
                 self.options.append((f"Assembled · {config['label']}", role, ".zip"))
             for link in self.preferences.data.get("room_scenes", {}).get(self.room_link_key(), []):
@@ -800,7 +811,8 @@ class Workbench:
             self.options.append(("Palette cycle · archive-only preview", "archive_palette_preview", ".zip"))
         animated = None
         if room:
-            can_compile = ((self.room_variants or self.records[asset_id]["metadata"].get("palette_cycles")) and
+            curated = {role: row for role, row in self.room_variants.items() if role != KIT_ROLE}
+            can_compile = ((curated or self.records[asset_id]["metadata"].get("palette_cycles")) and
                            self.palette_archive(asset_id, self.library, prompt=False))
             animated = self.animated_room_index(allow_archive=bool(can_compile))
         self.room_mode.configure(state="readonly" if room else "disabled")
@@ -1040,7 +1052,7 @@ class Workbench:
 
     def animated_room_index(self, allow_archive=False):
         packaged = next((i for i, (_, role, suffix) in enumerate(self.options)
-                         if suffix == ".zip" and role != "archive_palette_preview" and
+                         if suffix == ".zip" and role not in ("archive_palette_preview", KIT_ROLE) and
                          (allow_archive or not role.startswith("room_configuration_"))), None)
         if packaged is not None or not allow_archive:
             return packaged
@@ -1119,14 +1131,43 @@ class Workbench:
                 key = f"Hide room/{name}"
                 visible = tk.BooleanVar(value=key not in self.components)
 
-                def toggle(key=key, visible=visible):
+                def toggle(key=key, visible=visible, name=name):
                     if visible.get():
                         self.components.discard(key)
+                        self.components.add("Show room/" + name)
                     else:
                         self.components.add(key)
+                        self.components.discard("Show room/" + name)
                     self.apply_room_filter()
 
                 ttk.Checkbutton(panel, text=label, variable=visible, command=toggle).pack(anchor="w")
+        index = self.role.current()
+        if index >= 0 and self.options[index][1] == KIT_ROLE and self.asset_id is not None:
+            asset = self.asset_id
+            room_id = self.records[asset]["metadata"].get("id")
+            choices = self.object_states.setdefault(asset, {})
+            rows = multi_state_objects(self.current_room_objects(), room_id)
+            if rows:
+                ttk.Separator(panel).pack(fill="x", pady=6)
+                ttk.Label(panel, text="Object states (decoded images; which one the game shows depends on scripts)",
+                          foreground=MUTED).pack(anchor="w")
+            for item in rows:
+                line = ttk.Frame(panel)
+                line.pack(anchor="w", fill="x")
+                ttk.Label(line, text=(item["name"] or f"Scenery piece {item['object']}")
+                          + f" · object {item['object']}").pack(side="left")
+                state = tk.StringVar(value=str(choices.get(item["object"], 1)))
+                picker = ttk.Combobox(line, textvariable=state, width=4, state="readonly",
+                                      values=[str(n) for n in range(1, item["image_states"] + 1)])
+                picker.pack(side="left", padx=6)
+
+                def pick(event=None, item=item, state=state):
+                    choices[item["object"]] = int(state.get())
+                    self.room_variants[KIT_ROLE] = kit_configuration(
+                        asset, self.records[asset], self.current_room_objects(), choices)
+                    self.choose_media()
+
+                picker.bind("<<ComboboxSelected>>", pick)
 
     def apply_room_filter(self):
         if self.unfiltered_scene is None:

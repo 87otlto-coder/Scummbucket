@@ -77,7 +77,9 @@ def _v4_code_details(raw, verb_entries):
 def _record(game_key, row, name, verbs, *, position, size, parent, states, has_image, walk=None):
     kind = role(has_image, name, verbs)
     initial = row.get("global_initial") or {}
+    image = row.get("image") or [{}]
     return {
+        "image_sha256": image[0].get("sha256") if has_image else None,
         "key": game_key, "room": row["room"], "object": row["object_id"], "name": name,
         "role": kind, "position": position, "size": size, "walk_position": walk, "parent": parent,
         "image_states": states, "has_image": has_image, "verbs": verbs,
@@ -119,6 +121,8 @@ def object_inventory(archive, source=None):
                                 parent=header["parent"], walk=header.get("walk_position"),
                                 states=image.get("declared_image_count", 0) if has_image else 0,
                                 has_image=has_image))
+    if not isinstance(archive, V4Archive):
+        _flag_flat_fills(archive.report, archive.data, rows)
     rooms = {}
     for row in rows:
         room = rooms.setdefault(str(row["room"]), {"name": room_names.get(row["room"]), "objects": []})
@@ -132,6 +136,51 @@ def object_inventory(archive, source=None):
             "sources": archive.sources, "rooms": rooms,
             "room_names": {str(number): name for number, name in sorted(room_names.items())},
             "summary": dict(Counter(row["role"] for row in rows), objects=len(rows))}
+
+
+def _flag_flat_fills(report, data, rows):
+    """Mark images whose visible pixels are one colour the room background never uses.
+
+    Woodtick's door and hatch (MI2 objects 41 and 42) are solid blocks of an otherwise unused
+    palette entry, so they are likely placeholders or covering masks rather than artwork.
+    """
+    from .object_images import decode_object_state_indexed
+    from .scene_compile import decode_room_background_indexed
+
+    by_room = {}
+    for row in rows:
+        if row["has_image"]:
+            by_room.setdefault(row["room"], {})[row["object"]] = row
+    for room in report["scene_inventory"]["rooms"]:
+        wanted = by_room.get(room["room_id"])
+        if not wanted:
+            continue
+        offset, size = room["room_offset"], room["room_size"]
+        trns = [chunk for chunk in chunks(data, offset + 8, offset + size, "ROOM") if chunk.tag == "TRNS"]
+        if not trns:
+            continue
+        transparent, background = data[trns[0].offset + 8], None
+        for entry in room["objects"]:
+            row = wanted.get(entry["object_id"])
+            if row is None or not entry.get("image"):
+                continue
+            try:
+                _, pixels, alpha, _ = decode_object_state_indexed(
+                    data, obim_offset=entry["image"]["source_offset"], state_tag="IM01",
+                    transparent_color=transparent)
+            except ValueError:
+                continue
+            visible = Counter(value for value, shown in zip(pixels, alpha) if shown)
+            if not visible:
+                continue
+            colour, count = visible.most_common(1)[0]
+            if count / sum(visible.values()) < 0.9:
+                continue
+            if background is None:
+                background = set(decode_room_background_indexed(
+                    data, room_offset=offset, room_length=size, allow_transparency=True)["indexed_pixels"])
+            if colour not in background:
+                row["flat_fill"] = True
 
 
 def _v5_index(source):

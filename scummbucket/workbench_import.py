@@ -17,7 +17,7 @@ from .game_archive import open_archive
 from .music import parse_sbl, pcm_wave, sound_rendition_chunks
 from .room_delivery import export_rooms
 
-IMPORT_SCHEMA = "scummbucket-game-import/3"
+IMPORT_SCHEMA = "scummbucket-game-import/4"
 MI2_MEMBER = re.compile(r"MONKEY2\.00[01]", re.I)
 
 
@@ -176,6 +176,13 @@ def build_import(path, cache, progress=lambda message: None):
             "asset_count": len(catalogue["assets"]), **validation,
             "decode_failures": failures, "unavailable_costume_selections": len(failed_costumes),
         }
+        motion = {}
+        for row in costumes["selections"]:
+            if row["status"] == "playable":
+                role = f"scene_costume_{row['animation']}_{row['facing']}"
+                motion.setdefault(f"costume:{row['costume']}", {})[role] = row["motion"]
+        (library / "costume-motion.json").write_text(json.dumps(
+            {"schema": "scummbucket-costume-motion/1", "costumes": motion}, indent=1, sort_keys=True), encoding="utf-8")
         (library / "import-coverage.json").write_text(json.dumps({
             "unavailable_costume_selections": failed_costumes,
             "coverage": catalogue.get("coverage", {}),

@@ -118,17 +118,43 @@ def animation_labels(record, annotation=None):
 PREFERRED_COSTUME_VIEWS = (("2", "90"), ("2", "270"), ("4", "180"), ("4", "90"), ("3", "180"))
 
 
-def default_option(options):
-    """Index of the option the Workbench opens first for a record."""
+MOTION_LABELS = {"loop": "loops", "play-once": "plays once", "still": "still pose"}
+
+
+def default_option(options, motion=None):
+    """Index of the option the Workbench opens first for a record.
+
+    `motion` maps preview roles to "loop", "play-once" or "still" when the import recorded it.
+    """
     roles = [role for _, role, _ in options]
+    motion = motion or {}
     for index, role in enumerate(roles):
         if DIRECTION.fullmatch(role) and role.endswith("_initialized"):
             return index
-    for view in PREFERRED_COSTUME_VIEWS:
-        role = "scene_costume_{}_{}".format(*view)
+    preferred = ["scene_costume_{}_{}".format(*view) for view in PREFERRED_COSTUME_VIEWS]
+    for role in preferred:
+        if role in roles and motion.get(role, "loop") != "still":
+            return roles.index(role)
+    for wanted in ("loop", "play-once"):
+        for index, role in enumerate(roles):
+            if motion.get(role) == wanted:
+                return index
+    for role in preferred:
         if role in roles:
             return roles.index(role)
     return 0
+
+
+def load_costume_motion(catalogue_path):
+    """Per-costume motion recorded by the game import, or {} for older or portable libraries."""
+    path = Path(catalogue_path).with_name("costume-motion.json")
+    try:
+        document = json.loads(path.read_bytes())
+    except (OSError, ValueError):
+        return {}
+    if document.get("schema") != "scummbucket-costume-motion/1":
+        return {}
+    return document.get("costumes", {})
 
 
 def has_engine_actor_frames(record):
@@ -138,7 +164,7 @@ def has_engine_actor_frames(record):
     return {"2", "4"} <= animations
 
 
-def media_options(record, annotation=None):
+def media_options(record, annotation=None, motion=None):
     recovered = recovery_options(record)
     options = [(f"Animation {recipe.animation} · Facing {recipe.facing}° · evidence-based initialization", role, ".zip")
                for role, recipe in recovered.items()]
@@ -155,6 +181,8 @@ def media_options(record, annotation=None):
             classified = labels.get(animation)
             if classified and classified.get("facing", facing) == facing:
                 label += f" · {classified['name'] or classified['type']} ({classified.get('status', 'user-confirmed')})"
+            if motion and role in motion:
+                label += f" · {MOTION_LABELS.get(motion[role], motion[role])}"
         elif record["kind"] == "room" and suffix == ".zip" and role.startswith("scene_"):
             label = "Compiled room animation · " + role.removeprefix("scene_")
         elif suffix == ".png" and not role.endswith("thumbnail"):

@@ -1,9 +1,14 @@
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 from unittest import mock
 
 from scummbucket.costume_batch import engine_base_layers
-from scummbucket.workbench_assets import animation_labels, default_option, has_engine_actor_frames
+from scummbucket.workbench_assets import (
+    animation_labels, default_option, has_engine_actor_frames, load_costume_motion, media_options,
+)
 
 
 def plans(table):
@@ -62,6 +67,26 @@ class DefaultViewTests(unittest.TestCase):
         self.assertEqual(default_option(self.options("scene_costume_1_0", "scene_costume_4_180")), 1)
         self.assertEqual(default_option(self.options("scene_costume_6_0", "scene_costume_7_0")), 0)
         self.assertEqual(default_option([]), 0)
+
+    def test_recorded_motion_skips_still_poses(self):
+        options = self.options("scene_costume_1_0", "scene_costume_6_0", "scene_costume_7_0")
+        motion = {"scene_costume_1_0": "still", "scene_costume_6_0": "play-once", "scene_costume_7_0": "loop"}
+        self.assertEqual(default_option(options, motion), 2)
+        motion["scene_costume_7_0"] = "still"
+        self.assertEqual(default_option(options, motion), 1)
+        walk = self.options("scene_costume_2_90", "scene_costume_6_0")
+        self.assertEqual(default_option(walk, {"scene_costume_2_90": "still", "scene_costume_6_0": "loop"}), 1)
+
+    def test_motion_appears_in_option_labels_and_loads_from_the_import(self):
+        record = costume_record("scene_costume_6_0")
+        label, = [label for label, _, _ in media_options(record, motion={"scene_costume_6_0": "play-once"})]
+        self.assertTrue(label.endswith("· plays once"))
+        with TemporaryDirectory() as folder:
+            catalogue = Path(folder) / "catalogue.json"
+            self.assertEqual(load_costume_motion(catalogue), {})
+            catalogue.with_name("costume-motion.json").write_text(json.dumps(
+                {"schema": "scummbucket-costume-motion/1", "costumes": {"costume:99": {"scene_costume_6_0": "loop"}}}))
+            self.assertEqual(load_costume_motion(catalogue)["costume:99"], {"scene_costume_6_0": "loop"})
 
     def test_costumes_with_walk_and_talk_get_engine_default_labels(self):
         record = costume_record("scene_costume_2_90", "scene_costume_4_180")

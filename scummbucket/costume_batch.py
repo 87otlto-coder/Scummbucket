@@ -145,6 +145,8 @@ def costume_package(costume, raw, source, palette, provenance_source, animation,
                 **({"archive_member": source["source"]} if "source" in source else {}),
                 "initialization": initialization,
                 "layering": layering,
+                "motion": ("loop" if lcm(*(len(draw) - repeat for _, draw, repeat in tracks)) > 1
+                           else "play-once" if any(len(set(draw)) > 1 for _, draw, _ in tracks) else "still"),
                 "intro_ticks": max(repeat for _, _, repeat in tracks),
                 "period_ticks": lcm(*(len(draw) - repeat for _, draw, repeat in tracks)),
             },
@@ -268,7 +270,7 @@ def export_costumes(archive, output, *, palette_room, tick_ms=100, preview_ms=60
             else:
                 relative = path.relative_to(output).as_posix()
                 row.update(status="playable", path=relative, period_ticks=provenance["period_ticks"],
-                           layering=layering)
+                           layering=layering, motion=provenance["motion"])
                 media.append({"key": f"costume:{costume_id}", "role": f"scene_costume_{animation}_{facing}",
                               "path": relative, "sha256": digest})
     for costume_id, animation, facing in sorted(overrides):

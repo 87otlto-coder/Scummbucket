@@ -38,7 +38,7 @@ from .workbench_playback import MODES, ROOM_TRACKS, filter_room, room_component_
 from .workbench_import import OutdatedImport, build_import, checked_archive, import_receipt
 from .workbench_editor import SceneEditor, load_room, load_room_mask
 from .workbench_assets import (
-    CATEGORIES, DIRECTION, GAMES, UNKNOWN_KINDS, Preferences, asset_name, coverage_summary, default_option, functional_coverage, inspector_sections, matches, media_options, natural_key, open_preview,
+    CATEGORIES, DIRECTION, GAMES, UNKNOWN_KINDS, Preferences, asset_name, coverage_summary, default_option, load_costume_motion, functional_coverage, inspector_sections, matches, media_options, natural_key, open_preview,
 )
 
 BG = "#191a1e"
@@ -405,6 +405,18 @@ class Workbench:
             self.restore_future = None
         self.restore_future = self.submit("Restore saved libraries", prepare, complete, failed=failed)
 
+    def costume_motion(self, asset_id):
+        """Recorded motion of a costume's previews in the current game import."""
+        if asset_id is None or self.records[asset_id]["kind"] != "costume":
+            return {}
+        catalogue = self.paths.get(self.game.get())
+        if catalogue is None:
+            return {}
+        cache = self.__dict__.setdefault("_motion_cache", {})
+        if catalogue not in cache:
+            cache[catalogue] = load_costume_motion(catalogue)
+        return cache[catalogue].get(asset_id.key, {})
+
     def new_library(self):
         # Local music labels fill gaps; curated semantics still take precedence.
         return AssetLibrary(generated_overlays=self.music.overlays())
@@ -741,7 +753,9 @@ class Workbench:
         if asset_id == self.asset_id and event is not None:
             return
         self.asset_id = asset_id
-        self.options = media_options(self.records[asset_id], self.preferences.annotation(asset_id)) if asset_id else []
+        motion = self.costume_motion(asset_id)
+        self.options = (media_options(self.records[asset_id], self.preferences.annotation(asset_id), motion)
+                        if asset_id else [])
         if asset_id and self.records[asset_id]["kind"] == "sound":
             self.options.extend(self.music.options(asset_id))
         self.linked_rooms = {}
@@ -782,7 +796,7 @@ class Workbench:
                             state="readonly" if self.options else "disabled")
         self.role.set("")
         if self.options:
-            self.role.current(animated if animated is not None else default_option(self.options))
+            self.role.current(animated if animated is not None else default_option(self.options, motion))
         self.inspect()
         self.choose_media()
 

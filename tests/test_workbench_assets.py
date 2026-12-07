@@ -33,6 +33,21 @@ class WorkbenchAssetTests(unittest.TestCase):
         self.assertFalse(matches(record, annotation, "Rooms", "lead"))
         self.assertEqual(media_options(record)[0][1:], ("scene_costume_2_270", ".zip"))
 
+    def test_unknown_review_filters_distinguish_roles_identities_and_hardware(self):
+        sound = {
+            "key": "sound:11", "kind": "sound", "metadata": {"id": 11, "renditions": [{"tag": "SBL "}]},
+            "semantics": {"classification": "unclassified", "verification": "unverified", "tags": []},
+        }
+        self.assertTrue(matches(sound, {}, "Unknown audio roles", "sound blaster"))
+        self.assertTrue(matches(sound, {}, "Sampled audio", ""))
+        self.assertFalse(matches(sound, {}, "Sound effects", ""))
+        self.assertFalse(matches(sound, {}, "Unknown object roles", ""))
+        edited = {"classification": "sound_effect"}
+        self.assertFalse(matches(sound, edited, "Unknown audio roles", ""))
+        self.assertTrue(matches(sound, edited, "Sound effects", ""))
+        self.assertTrue(matches(sound, edited, "Classified, identity unknown", ""))
+        self.assertFalse(matches(sound, dict(edited, name="My cue"), "Classified, identity unknown", ""))
+
     def test_room_preview_defaults_to_native_background(self):
         record = {"kind": "room", "media": [
             {"role": "scene_example", "path": "room.zip"},

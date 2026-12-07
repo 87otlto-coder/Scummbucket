@@ -57,14 +57,15 @@ class SourceLibrary:
         record = self.record(asset)
         recovered = recovery_options(record).get(role)
         if recovered:
-            donor_role, animation, facing = recovered
+            donor_role = recovered.donor_role
             donor, origin = self.selection(asset, donor_role)
-            cue = {**origin["selection"], "animation": animation, "facing": facing,
-                   "initialization": [{"animation": 1, "facing": 180, "ticks": 8}],
-                   "evidence": "M4 Woodtick Largo retained-limb native trace and accepted panorama schedule"}
-            if animation == 5:
-                cue["initialization"].append({"animation": 4, "facing": 180, "ticks": 24})
-            sequence, _ = with_tracks(donor, initial_player(donor, cue), facing)
+            if origin["resource_sha256"] != record["metadata"]["sha256"]:
+                raise ValueError(f"Initialization resource fingerprint differs for {asset.key}")
+            cue = {**origin["selection"], "animation": recovered.animation, "facing": recovered.facing,
+                   "initialization": [{"animation": animation, "facing": recovered.facing, "ticks": ticks}
+                                      for animation, ticks in recovered.steps],
+                   "evidence": recovered.evidence}
+            sequence, _ = with_tracks(donor, initial_player(donor, cue), recovered.facing)
             result = sequence, {**origin, "role": role, "donor_role": donor_role, "selection": cue}
             self.sequences[key] = result
             return result
@@ -106,11 +107,23 @@ class SourceLibrary:
         return self.sequences[key]
 
 
-    def preview_selection(self, asset, role):
+    def preview_selection(self, asset, role, *, palette_context=None, initialize_with=None):
         from PIL import Image
         from .costume_batch import preview_canvas
 
         sequence, origin = self.selection(asset, role)
+        if initialize_with is not None:
+            animation, ticks = initialize_with
+            cue = {**origin["selection"], "initialization": [
+                {"animation": animation, "facing": sequence.facing, "ticks": ticks}],
+                "evidence": "Owner-authored preview initialization"}
+            sequence, _ = with_tracks(sequence, initial_player(sequence, cue), sequence.facing)
+            origin = {**origin, "selection": cue}
+        if palette_context is not None:
+            room, palette = palette_context
+            sequence = replace(sequence, palette=palette)
+            origin = {**origin, "palette": {"context": "owner-selected archive CLUT",
+                                           "room": room, "sha256": sha256(palette).hexdigest()}}
         size, anchor = preview_canvas(sequence.costume, sequence.facing,
                                      [([], cursors, loop) for cursors, loop in sequence.tracks])
         state = (0,sequence,tuple(anchor),0,100,0,False,True,None,0)

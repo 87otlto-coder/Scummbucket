@@ -3,7 +3,11 @@
 import json
 
 SCHEMA = "scummbucket-semantic-overlay/1"
-CLASSIFICATIONS = frozenset({"character", "creature", "animated_prop", "environmental_effect", "special_purpose_sprite", "unclassified"})
+CLASSIFICATIONS = frozenset({
+    "character", "character_component", "creature", "prop", "prop_or_component",
+    "interactive_scenery", "room_variant_component",
+    "animated_prop", "environmental_effect", "special_purpose_sprite", "music", "sound_effect", "unclassified",
+})
 VERIFICATION = frozenset({"unverified", "suggested", "verified"})
 
 

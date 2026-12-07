@@ -1,21 +1,56 @@
 """Seeded and continuous COST selections using the shared limb player."""
 
-from dataclasses import replace
+from dataclasses import dataclass, replace
 
 from .costume_playback import CostumePlayback
 
 LARGO_SHA256 = "057370672d6d7c4db00b6425219f80c3b7eeedff7592cb2380123050fd563a15"
-RECOVERY = {
-    "scene_costume_4_180_initialized": ("scene_costume_1_180", 4, 180),
-    "scene_costume_5_180_initialized": ("scene_costume_1_180", 5, 180),
+LARGO_INITIALIZATION = "M4 Woodtick Largo retained-limb native trace and accepted panorama schedule"
+MI1_INITIALIZATION = "C3 verified native limb initialization, MI1_C3_CHARACTER_RECIPE_SUMMARY.json"
+
+
+@dataclass(frozen=True)
+class InitializationRecipe:
+    animation: int
+    facing: int
+    steps: tuple
+    evidence: str
+
+    @property
+    def donor_role(self):
+        return f"scene_costume_{self.steps[0][0]}_{self.facing}"
+
+    @property
+    def role(self):
+        return f"scene_costume_{self.animation}_{self.facing}_initialized"
+
+
+INITIALIZATIONS = {
+    ("costume:16", LARGO_SHA256): (
+        InitializationRecipe(4, 180, ((1, 8),), LARGO_INITIALIZATION),
+        InitializationRecipe(5, 180, ((1, 8), (4, 24)), LARGO_INITIALIZATION),
+    ),
+    ("costume:1", "845ee38d9d396673dcbd5dc95343ced8046d3e7d12e63c85a99c6586eca9dd69"): (
+        InitializationRecipe(4, 180, ((1, 0),), MI1_INITIALIZATION),),
+    ("costume:21", "4936c20a4e2a82f5c25dfc2fd8e1ad004e1291cf9dfb266350b0f42c11d48d1a"): (
+        InitializationRecipe(8, 0, ((1, 0),), MI1_INITIALIZATION),),
+    ("costume:25", "368446449b747886bc322e238a1297a2072214158b9e169801dfecc461acf795"): (
+        InitializationRecipe(4, 180, ((2, 0),), MI1_INITIALIZATION),),
+    ("costume:44", "c19b1fb176eba99f2c5e1d548915b87b2513af591db41d12aac4bf8cad70eb1d"): (
+        InitializationRecipe(4, 270, ((1, 0),), MI1_INITIALIZATION),),
+    ("costume:45", "cf878d111bfa1dffa037a54b69741b531311db0051e194ca2cfc537328ae64a5"): (
+        InitializationRecipe(4, 270, ((1, 0),), MI1_INITIALIZATION),),
 }
 
 
 def recovery_options(record):
-    if record.get("key") != "costume:16" or record.get("metadata", {}).get("sha256") != LARGO_SHA256:
+    identity = record.get("key"), record.get("metadata", {}).get("sha256")
+    recipes = INITIALIZATIONS.get(identity)
+    if not recipes:
         return {}
     roles = {ref["role"] for ref in record.get("media", [])}
-    return {role: row for role, row in RECOVERY.items() if row[0] in roles}
+    return {recipe.role: recipe for recipe in recipes
+            if recipe.donor_role in roles}
 
 
 def cursor_tracks(player):

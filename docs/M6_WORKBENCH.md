@@ -1,10 +1,10 @@
 # Creative Workbench on Windows
 
-From the M6 checkout, install the desktop extra using a Windows Python
+From the current ScummBucket checkout, install the desktop extra using a Windows Python
 installation with Tcl/Tk enabled.
 
 ```powershell
-python -m pip install -e '.[workbench]'
+python -m pip install -e '.[workbench,fontstudio]'
 python -m scummbucket.workbench
 ```
 
@@ -38,6 +38,25 @@ costume fingerprints must match the selected library. A portable library
 works with its own provenance records and media when the original game
 installation has moved.
 
+## Quick start
+
+1. Choose **Import or register** and select your original DOS game files.
+   Wait for the new library to appear in the top selector.
+2. In **Explore**, choose a category or search for a room, character, or cue.
+   Choose an animation and facing in the media list. Known initialized
+   variants are preferred when opening a costume. The raw selections remain
+   available alongside them.
+3. For MI2 music, choose **Music**, search for **Main Theme** or **Woodtick**,
+   and play the packaged rendition when available. **Audio Studio** creates
+   a new hardware audition from the original game files.
+4. Choose **Fonts** and open **Font Studio** to preview mapped text and
+   export the glyph preview or installable outlines.
+5. Select a room or open a verified compiled scene ZIP. Choose **Use in
+   Create**, add a costume or object from the Create picker, and position it.
+   Save an editable `.scummscene` from **Create**.
+6. In **Export**, enable GIF repeat for an animated wallpaper. Use **Loop
+   Inspector** and **Export loop GIF** for a verified repeating interval.
+
 ## Explore
 
 - Search by asset key, name, tags, group, verification status, facing angle,
@@ -48,8 +67,20 @@ installation has moved.
   is packaged. Woodtick is MI2 `room:7`.
 - Open a costume group or search for a costume key. The media menu lists
   packaged animation selections with their original facing angles. Use Play,
-  Restart, the 30 Hz preview step buttons, or the scrub bar. The existing
-  compiled scene renderer supplies the frame for the selected time.
+  Restart, the frame step buttons, or the scrub bar. Select an initialized
+  role when the menu offers one. MI1 initialization recipes and Largo
+  recovery use the verified costume resource fingerprints. **Original sequence** repeats verified
+  repeating sections and holds genuine one-shots. **Repeat complete action**
+  restarts the selected action with authored repetition. Explore shows the
+  measured visible period alongside the cursor period when both are known.
+  Search for **Walking**, **Standing** or **Talking** to find available
+  directional selections with supporting labels. Engine-default candidates
+  use the DOS actor defaults. Scripts can assign other actions.
+- In the costume Inspector, **Costume palette** chooses a physical room's
+  CLUT from the matching archive for Explore. The packaged palette is
+  provisional. **Preview initialization** seeds the selected action with
+  another selection in the same direction as an authored experiment.
+  These two controls affect Explore only.
 - Choose object states, depth-mask images, a font atlas, or individual glyph
   PNGs from the media menu. Select a WAV rendition and use Play and Stop.
 - Edit a display name, description, classification, tags, group, or
@@ -60,7 +91,28 @@ installation has moved.
   category. Use **Audio** to browse all sound resources.
 - Use **Validate library** to verify packaged media hashes in the background,
   **Coverage** for the installed catalogue's diagnostics, and **Export media**
-  to copy the selected portable file with hash verification.
+  to copy the selected portable file with hash verification. Coverage also
+  counts classifications by evidence level and shows available preview and
+  WAV references. **Audit native costume selections** runs the cold-start
+  decoder audit against the matching original archive.
+
+## Review unknowns
+
+Choose **Unknown costume roles**, **Unknown object roles**, or **Unknown
+audio roles** in Explore. **Classified, identity unknown** finds assets
+with a role and no name or character group. The Inspector shows the
+underlying resource type and the recorded classification evidence. Object
+rows can show the physical room and stored states. Audio rows show the
+native renditions recorded by the catalogue.
+
+**Review classifications** opens a thumbnail queue for unknown costume
+roles. Change the queue using its filter and choose **Open in Explore** to
+inspect the selected asset or audition its audio. Personal edits apply to
+the selected game, edition and asset. **Props or components** includes
+suggested C5 visual candidates. **Sampled audio** lists records with a
+Sound Blaster rendition. An audio rendition identifies the hardware
+format, and stored object states identify available images. Assign
+specific cue roles and animation behavior when the evidence supports them.
 
 ## Current coverage
 
@@ -69,8 +121,36 @@ and supported standalone costume selections. Room scripts are outside
 the importer's playback scope. Costume packages use their decoded cursor
 tracks and a preview palette. The importer also indexes audio resources
 and exports playable WAVs for supported embedded MI2 Sound Blaster
-samples. AdLib, Roland MT-32 and PC Speaker music need the separate
-hardware-rendering pipeline.
+samples. Audio Studio uses an optional game-compatible DOS renderer for
+AdLib, Roland MT-32, and PC Speaker auditions in either edition.
+
+## Audio and Font Studio
+
+- In Explore select **Music** and search for **Main Theme** or **Woodtick**.
+  Select the sound and open **Audio Studio** in the Inspector. Leave **Has
+  packaged media** clear when searching for native sounds without bundled WAVs.
+- On the first render, select the supported ScummVM audio renderer executable.
+  Supply the matching DOS game folder or ZIP. If the backend needs runtime
+  DLLs, supply their folder. For MT-32, supply the matching ROM directory
+  when the ROMs are outside the game folder or the input is a ZIP.
+- Set the audition duration and choose **Render and export**. Enter a new
+  folder name. Select **Play** by the rendered hardware variant. The new
+  directory holds the WAVs and their provenance. Standalone auditions play
+  one sound resource. Woodtick's gameplay transitions and suite remain
+  separate from the single cue. **Open existing audition** accepts earlier
+  C7 manifests for the selected sound.
+- Choose **Audio** for all sound records, or **Synthesized audio candidates**
+  to find resources with a supported synthesizer rendition. Search by its
+  displayed name or generic **Audio cue** number. For a packaged WAV, choose its
+  rendition in the Explore media selector and use **Play** or **Export
+  media**. An archive rendition may be present even when there is no playable
+  local WAV. Audio Studio exposes absent and failed hardware variants.
+- Choose **Fonts**, select a font and open **Font Studio**. Choose a Unicode
+  JSON map such as `{"83":"S","99":"c","117":"u","109":"m"}` if those codes
+  match the selected font, enter `Scumm`, and choose **Preview glyphs**.
+  The decimal-code field is available for native slots. **Export glyph
+  package** writes the transparent preview PNG and glyph data. Select TTF
+  or OTF to include an installable font using FontTools.
 
 ## Error reporting
 
@@ -111,7 +191,13 @@ audio and text tracks, and movie export come in later checkpoints.
 
 ## Inspect and export a loop
 
-Open **Loop Inspector** from Create. The start and end define the repeating
+Open **Loop Inspector** from Create. **Export loop GIF** writes the inspected
+interval as a continuously repeating GIF. It applies the selected boundary
+mode and excludes the scene introduction. PNG loop export supports an
+introduction and multiple exported repetitions. The separate GIF command
+in Export uses the entire scene timeline.
+
+The start and end define the repeating
 region. With **Repeat** enabled, playback plays the introduction once and
 then repeats that region. **Preview seam** repeatedly plays the cut between
 the end and start. The inspector shows the last sampled frame and the
@@ -365,3 +451,5 @@ Room 36 marks the pump separately under **Scripted interaction**. Its
 palette preview remains available as an environmental effect. A failed
 preview makes **Retry preview** available next to the media selector.
 An obsolete load releases its result when a newer selection takes over.
+
+See the [generalization report](research/C9_GENERALIZATION.md) for native and Workbench coverage.

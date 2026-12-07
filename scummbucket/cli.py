@@ -1,5 +1,6 @@
 """Command-line tools for read-only inspection and selective raw chunk export."""
 import argparse
+import os
 from pathlib import Path
 import json
 import sys
@@ -111,6 +112,17 @@ def main(argv=None) -> int:
     music.add_argument("--export", type=int, nargs="+", default=[], metavar="SOUND_ID")
     music.add_argument("--woodtick-trace", action="store_true",
                        help="Include the original archive's static Woodtick-to-Bar trace")
+    labels = sub.add_parser("music-labels",
+                            help="Name MI2 sounds from Special Edition cue tables and DOS scripts for the Workbench")
+    labels.add_argument("input", help="MI2 DOS game folder or ZIP")
+    labels.add_argument("--output-dir", help="Index folder (default: the Workbench settings folder)")
+    labels.add_argument("--edition", default="dos-vga", help="Catalogue edition the labels apply to")
+    labels.add_argument("--cue-map", help="Special Edition cue map CSV (Bank, Stream, CueName)")
+    labels.add_argument("--implementation", help="Special Edition MI2_MUSIC_IMPLEMENTATION.csv")
+    labels.add_argument("--scripts", help="Script relationship catalogue JSON (for example the M4 room-script catalogue)")
+    labels.add_argument("--descumm", help="descumm executable, to disassemble scripts instead of --scripts")
+    labels.add_argument("--remaster-folder", help="Folder holding MusicOriginal.xwb and MusicNew.xwb")
+    labels.add_argument("--vgmstream", help="vgmstream-cli executable for Special Edition playback")
     render_music = sub.add_parser("render-music", help="Render music-only MI2 DOS AdLib WAVs")
     render_music.add_argument("input", help="Directory containing MONKEY2.000 and MONKEY2.001")
     render_music.add_argument("--preset", choices=("woodtick",), default="woodtick")
@@ -349,6 +361,30 @@ def main(argv=None) -> int:
             print(f"Music rendering failed: {exc}", file=sys.stderr)
             return 1
         print(f"Rendered {report['seconds']:.2f}s of music-only AdLib audio to {args.output_dir}")
+        return 0
+
+    if args.command == "music-labels":
+        from .music_labels import audit_script_starts, build_labels
+
+        output = args.output_dir
+        if output is None:
+            root = os.environ.get("LOCALAPPDATA")
+            if not root:
+                print("Pass --output-dir (no Workbench settings folder on this system)", file=sys.stderr)
+                return 1
+            output = Path(root) / "ScummBucket" / "music-labels" / f"monkey2-{args.edition}"
+        try:
+            starts = (audit_script_starts(args.input, args.descumm)
+                      if args.scripts is None and args.descumm else None)
+            document = build_labels(args.input, output, cue_map=args.cue_map, implementation=args.implementation,
+                                    scripts=args.scripts, script_starts=starts, edition=args.edition,
+                                    remaster_folder=args.remaster_folder, vgmstream=args.vgmstream)
+        except (ValueError, OSError, KeyError) as exc:
+            print(f"Music labels failed: {exc}", file=sys.stderr)
+            return 1
+        summary = document["summary"]
+        print(f"Wrote {output}: {summary.get('named', 0)} named cues, {summary.get('script_context', 0)} "
+              f"with script context, {summary.get('midi_files', 0)} MIDI previews")
         return 0
 
     if args.command == "music":

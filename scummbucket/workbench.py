@@ -33,6 +33,7 @@ from .scene_gif import export_scene_gif
 from .workbench_project import MULTI_SCHEMA, project_document, read_project, reference, resolve_project_package, restore_recipe, restore_view, write_project
 from .workbench_tooltips import tooltips
 from .workbench_errors import record_error
+from .workbench_music import MidiPlayer, MusicLibrary
 from .workbench_playback import MODES, ROOM_TRACKS, filter_room, room_component_rows
 from .workbench_import import build_import, checked_archive, import_receipt
 from .workbench_editor import SceneEditor, load_room, load_room_mask
@@ -54,7 +55,10 @@ class Workbench:
     def __init__(self, root, preferences, catalogues=()):
         self.root = root
         self.preferences = preferences
-        self.library = AssetLibrary()
+        self.music = MusicLibrary(preferences.path.parent / "music-labels")
+        self.midi = MidiPlayer()
+        self.audio_midi = None
+        self.library = self.new_library()
         self.paths = {}
         self.libraries = {}
         self.import_info = {}
@@ -387,10 +391,14 @@ class Workbench:
             self.restore_future = None
         self.restore_future = self.submit("Restore saved libraries", prepare, complete, failed=failed)
 
+    def new_library(self):
+        # Local music labels fill gaps; curated semantics still take precedence.
+        return AssetLibrary(generated_overlays=self.music.overlays())
+
     def prepare_library(self, path, edition=None, *, verify=False):
         document = json.loads(Path(path).read_bytes())
         edition = edition or document.get("edition") or LEGACY_EDITIONS.get(document.get("game"))
-        library = AssetLibrary()
+        library = self.new_library()
         identity = library.register(path, edition=edition, verify=verify)
         return library, identity
 
@@ -654,7 +662,7 @@ class Workbench:
                 sources = json.loads(path.read_bytes())["sources"]
                 if checked_archive(Path(receipt["source"])).sources != sources:
                     raise ValueError("Original game files differ from this library. Import the current files again.")
-            library = AssetLibrary()
+            library = self.new_library()
             library.register(path, edition=identity[1])
             return library.validate(*identity)
 
@@ -720,6 +728,8 @@ class Workbench:
             return
         self.asset_id = asset_id
         self.options = media_options(self.records[asset_id], self.preferences.annotation(asset_id)) if asset_id else []
+        if asset_id and self.records[asset_id]["kind"] == "sound":
+            self.options.extend(self.music.options(asset_id))
         self.linked_rooms = {}
         self.room_variants = {}
         self.archive_preview = None
@@ -1120,7 +1130,7 @@ class Workbench:
         self.generation += 1
         generation = self.generation
         self.stop()
-        self.scene = self.image = self.audio = None
+        self.scene = self.image = self.audio = self.audio_midi = None
         self.timing = self.unfiltered_scene = None
         self.archive_preview = None
         self.position = 0.0
@@ -1178,6 +1188,8 @@ class Workbench:
                 return "costume", costume_playback(source.preview_selection(asset_id, role,
                                                                            palette_context=palette_context,
                                                                            initialize_with=initializer))
+            if self.music.handles(role):
+                return self.music.prepare(asset_id, role, self.preferences.path.parent / "music-cache")
             return open_preview(library, asset_id, role)
         def current():
             return generation == self.generation
@@ -1290,13 +1302,23 @@ class Workbench:
                         "Static preview · choose Animated to compile the indexed palette cycles." if partial else
                         "Static-only room · no reconstructed scene linked.")
                 self.timing_note.set(note)
+        elif kind == "midi":
+            path, seconds, row = payload
+            self.audio, self.audio_midi = path, seconds
+            sequences = row.get("sequences", 1)
+            self.preview_note.set(
+                f"DOS MIDI · {seconds:.1f} s · Windows General MIDI playback (instrument sounds approximate)"
+                + (f" · first of {sequences} sequences" if sequences > 1 else ""))
         else:
             self.audio, rendition = payload
             provenance = "Verified native rendition" if rendition else "Packaged WAV"
+            if self.music.handles(self.options[self.role.current()][1]):
+                provenance = "Special Edition recording decoded from your local banks"
             self.preview_note.set(provenance + " · Windows audio playback")
         self.set_transport()
         _, role, suffix = self.options[self.role.current()]
-        if role not in self.linked_rooms and not role.endswith("_initialized") and not self.archive_preview:
+        if (role not in self.linked_rooms and not role.endswith("_initialized") and not self.archive_preview
+                and not self.music.handles(role)):
             self.export.configure(state="normal")
         record = self.records[self.asset_id]
         if ((record["kind"] == "room" and (role == "room_layer" or suffix == ".zip"))
@@ -1626,7 +1648,14 @@ class Workbench:
         if self.playing:
             self.stop()
             return
-        if self.audio:
+        if self.audio and self.audio_midi is not None:
+            try:
+                self.midi.play(self.audio)
+            except ValueError as exc:
+                self.preview_note.set(str(exc))
+                return
+            self.audio_end = time.monotonic() + self.audio_midi
+        elif self.audio:
             with wave.open(str(self.audio), "rb") as audio:
                 duration = audio.getnframes() / audio.getframerate()
             winsound.PlaySound(str(self.audio), winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT)
@@ -1643,7 +1672,10 @@ class Workbench:
 
     def stop(self):
         if self.audio and self.playing:
-            winsound.PlaySound(None, 0)
+            if self.audio_midi is not None:
+                self.midi.stop()
+            else:
+                winsound.PlaySound(None, 0)
         self.playing = False
         self.play.configure(text="Play")
         if self.timing:

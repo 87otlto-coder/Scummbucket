@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 
 from .asset_catalogue import query_catalogue, validate_catalogue
-from .asset_semantics import CLASSIFICATIONS, read_overlay
+from .asset_semantics import CLASSIFICATIONS, parse_overlay, read_overlay
 from .asset_media import (
     DIGEST, confined_path, digest_file, publish_file, sound_rendition_inventory, validate_media,
 )
@@ -30,9 +30,14 @@ class InstalledCatalogue:
 
 
 class AssetLibrary:
-    def __init__(self, *, semantic_overlay=None):
+    def __init__(self, *, semantic_overlay=None, generated_overlays=()):
         self._catalogues = {}
-        self._semantics = read_overlay(Path(__file__).with_name("curated_semantics.json"))
+        # Generated overlays (for example local music labels) fill gaps only:
+        # curated and explicitly supplied overlays take precedence.
+        self._semantics = {}
+        for document in generated_overlays:
+            self._semantics.update(parse_overlay(document))
+        self._semantics.update(read_overlay(Path(__file__).with_name("curated_semantics.json")))
         if semantic_overlay is not None:
             self._semantics.update(read_overlay(Path(semantic_overlay)))
 

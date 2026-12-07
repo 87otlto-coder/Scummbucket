@@ -103,13 +103,39 @@ def animation_labels(record, annotation=None):
     semantics = record.get("semantics", {})
     role = (annotation or {}).get("classification") or semantics.get("classification")
     tags = " ".join(semantics.get("tags", ()))
-    if digest in ACTOR_DEFAULT_COSTUMES or (role == "character" and "compound" not in tags and "component" not in tags):
+    if (digest in ACTOR_DEFAULT_COSTUMES
+            or (role == "character" and "compound" not in tags and "component" not in tags)
+            or (record.get("kind") == "costume" and has_engine_actor_frames(record))):
         labels = {number: {"type": kind, "name": "", "status": "suggested" if digest in ACTOR_DEFAULT_COSTUMES else "engine-default candidate"}
                   for number, kind in (("1", "Initialization"), ("2", "Walking"), ("3", "Standing / Idle"),
                                        ("4", "Talking / Talk start"), ("5", "Talk stop"))}
     if digest == "168a044f89ad02ff00f5d536d0648a6326b493efaebd2b03771c2565f2bc2683":
         labels["6"] = {"type": "Interaction", "name": "Piano", "status": "verified", "facing": "0"}
     return {**labels, **(annotation or {}).get("animations", {})}
+
+
+# Walk to the side, then talk facing the viewer, then stand: the engine's usual moving frames first.
+PREFERRED_COSTUME_VIEWS = (("2", "90"), ("2", "270"), ("4", "180"), ("4", "90"), ("3", "180"))
+
+
+def default_option(options):
+    """Index of the option the Workbench opens first for a record."""
+    roles = [role for _, role, _ in options]
+    for index, role in enumerate(roles):
+        if DIRECTION.fullmatch(role) and role.endswith("_initialized"):
+            return index
+    for view in PREFERRED_COSTUME_VIEWS:
+        role = "scene_costume_{}_{}".format(*view)
+        if role in roles:
+            return roles.index(role)
+    return 0
+
+
+def has_engine_actor_frames(record):
+    """True when the costume packages the engine's walk and talk frames (2 and 4)."""
+    animations = {match.group(1) for ref in record.get("media", ())
+                  if (match := DIRECTION.fullmatch(ref["role"]))}
+    return {"2", "4"} <= animations
 
 
 def media_options(record, annotation=None):
@@ -125,7 +151,7 @@ def media_options(record, annotation=None):
             animation, facing = match.groups()
             label = f"Animation {animation} · Facing {facing}°"
             if f"{role}_initialized" in recovered:
-                label += " · cold start (inherited limb absent)"
+                label += " · traced initialization also available"
             classified = labels.get(animation)
             if classified and classified.get("facing", facing) == facing:
                 label += f" · {classified['name'] or classified['type']} ({classified.get('status', 'user-confirmed')})"

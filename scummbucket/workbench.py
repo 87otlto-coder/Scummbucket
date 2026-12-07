@@ -38,7 +38,7 @@ from .workbench_playback import MODES, ROOM_TRACKS, filter_room, room_component_
 from .workbench_import import build_import, checked_archive, import_receipt
 from .workbench_editor import SceneEditor, load_room, load_room_mask
 from .workbench_assets import (
-    CATEGORIES, DIRECTION, GAMES, UNKNOWN_KINDS, Preferences, asset_name, coverage_summary, functional_coverage, inspector_sections, matches, media_options, natural_key, open_preview,
+    CATEGORIES, DIRECTION, GAMES, UNKNOWN_KINDS, Preferences, asset_name, coverage_summary, default_option, functional_coverage, inspector_sections, matches, media_options, natural_key, open_preview,
 )
 
 BG = "#191a1e"
@@ -768,9 +768,7 @@ class Workbench:
                             state="readonly" if self.options else "disabled")
         self.role.set("")
         if self.options:
-            initialized = next((index for index, (_, role, _) in enumerate(self.options)
-                                if DIRECTION.fullmatch(role) and role.endswith("_initialized")), 0)
-            self.role.current(animated if animated is not None else initialized)
+            self.role.current(animated if animated is not None else default_option(self.options))
         self.inspect()
         self.choose_media()
 

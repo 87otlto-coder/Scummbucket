@@ -98,6 +98,7 @@ def costume_audit(scene):
             "omitted_selection_limbs":omitted, "active_inherited_limbs":inherited,
             "inactive_limbs": [i for i, (track, _) in enumerate(sequence.tracks) if all(c == 65535 for c in track)],
             "initialization":cue.get("initialization", []),
+            "layering":cue.get("layering", "explicit" if cue.get("initialization") else "none"),
             "terminal_hold_ticks_in_sample":count-finish if finish is not None else None,
             "action_ticks":finish}
 
@@ -108,7 +109,9 @@ def costume_playback(scene):
         return scene, Playback("Packaged playback", scene.duration_ms, 33)
     tick, kind = audit["tick_ms"], audit["kind"]
     count, intro, period = audit["total_ticks"], audit["intro_ticks"], audit["period_ticks"]
-    suffix = " · authored tick timing" + (" · initialized" if audit["initialization"] else "")
+    layered = {"engine-default": " · over engine init + stand frames (default layering)",
+               "explicit": " · initialized"}
+    suffix = " · authored tick timing" + (layered.get(audit["layering"], "") if audit["initialization"] else "")
     if kind == "bounded":
         sampled = audit["sampled_ticks"]
         poses = audit["unique_visible_poses"]

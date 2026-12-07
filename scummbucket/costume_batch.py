@@ -53,8 +53,28 @@ def preview_canvas(costume, facing, tracks):
     return size, (-left, -top)
 
 
+# ScummVM Actor::initActor: init frame 1, stand frame 3. Walk and talk frames only rewrite
+# the limbs they name, so the rest of the body comes from these.
+ENGINE_BASE_FRAMES = (1, 3)
+
+
+def engine_base_layers(costume, animation, facing):
+    """Init/stand frames the engine has already applied when this animation starts."""
+    steps = []
+    for frame in ENGINE_BASE_FRAMES:
+        if frame >= animation and animation in ENGINE_BASE_FRAMES:
+            break
+        slot = 4 * frame + DIRECTION_SLOTS[facing]
+        if slot > costume.max_animation_slot:
+            continue
+        pointer = costume.table_start + 34 + 2 * slot
+        if costume.data[pointer:pointer + 2] != b"\0\0":
+            steps.append({"animation": frame, "ticks": 0})
+    return steps
+
+
 def costume_package(costume, raw, source, palette, provenance_source, animation, facing,
-                    tick_ms, preview_ms, initialization):
+                    tick_ms, preview_ms, initialization, layering="explicit"):
     player = CostumePlayback(costume)
     for step in initialization:
         player.select(step["animation"], facing)
@@ -91,6 +111,7 @@ def costume_package(costume, raw, source, palette, provenance_source, animation,
                 "animation": animation, "facing": facing, "palette_room": provenance_source["room_id"],
                 **({"archive_member": source["source"]} if "source" in source else {}),
                 "initialization": initialization,
+                "layering": layering,
                 "intro_ticks": max(repeat for _, _, repeat in tracks),
                 "period_ticks": lcm(*(len(draw) - repeat for _, draw, repeat in tracks)),
             },
@@ -107,7 +128,7 @@ def costume_package(costume, raw, source, palette, provenance_source, animation,
 
 
 def export_costumes(archive, output, *, palette_room, tick_ms=100, preview_ms=6000,
-                    costume_ids=(), initializers=()):
+                    costume_ids=(), initializers=(), engine_layers=True):
     if type(tick_ms) is not int or tick_ms < 1 or not 1 <= preview_ms <= 600_000:
         raise ValueError("Use a positive tick and a preview of at most 600000 ms")
     v4 = V4Archive.open(archive)
@@ -157,18 +178,22 @@ def export_costumes(archive, output, *, palette_room, tick_ms=100, preview_ms=60
             continue
         for slot in range(costume.max_animation_slot + 1):
             animation, facing = slot // 4, tuple(DIRECTION_SLOTS)[slot % 4]
-            init = overrides.pop((costume_id, animation, facing), [])
+            init = overrides.pop((costume_id, animation, facing), None)
+            layering = "explicit"
+            if init is None:
+                init = engine_base_layers(costume, animation, facing) if engine_layers else []
+                layering = "engine-default" if init else "none"
             row = {"costume": costume_id, "animation": animation, "facing": facing}
             rows.append(row)
             pointer = costume.table_start + 34 + 2 * slot
             if costume.data[pointer:pointer + 2] == b"\0\0":
                 row["status"] = "empty"
-                if init:
+                if layering == "explicit" and init:
                     row.update(status="failed", reason="Initializer targets an empty animation slot")
                 continue
             try:
                 package, provenance = costume_package(costume, raw, source, palette, provenance_source,
-                                                       animation, facing, tick_ms, preview_ms, init)
+                                                       animation, facing, tick_ms, preview_ms, init, layering)
                 digest = sha256(package).hexdigest()
                 path = folder / f"{costume_id}-{animation}-{facing}-{digest}.zip"
                 publish_file(path, BytesIO(package), digest)
@@ -176,7 +201,8 @@ def export_costumes(archive, output, *, palette_room, tick_ms=100, preview_ms=60
                 row.update(status="failed", reason=str(exc))
             else:
                 relative = path.relative_to(output).as_posix()
-                row.update(status="playable", path=relative, period_ticks=provenance["period_ticks"])
+                row.update(status="playable", path=relative, period_ticks=provenance["period_ticks"],
+                           layering=layering)
                 media.append({"key": f"costume:{costume_id}", "role": f"scene_costume_{animation}_{facing}",
                               "path": relative, "sha256": digest})
     for costume_id, animation, facing in sorted(overrides):
@@ -198,12 +224,15 @@ def main():
     parser.add_argument("--tick-ms", type=int, default=100)
     parser.add_argument("--preview-ms", type=int, default=6000)
     parser.add_argument("--initializers", type=Path)
+    parser.add_argument("--no-engine-layers", action="store_true",
+                        help="Package each animation alone instead of over init (1) and stand (3)")
     args = parser.parse_args()
     try:
         initializers = json.loads(args.initializers.read_bytes()) if args.initializers else ()
         result = export_costumes(args.archive, args.output_dir, palette_room=args.palette_room,
                                  tick_ms=args.tick_ms, preview_ms=args.preview_ms,
-                                 costume_ids=args.costume, initializers=initializers)
+                                 costume_ids=args.costume, initializers=initializers,
+                                 engine_layers=not args.no_engine_layers)
     except (KeyError, OSError, TypeError, ValueError) as exc:
         parser.exit(2, f"Costume batch failed: {exc}\n")
     counts = {status: sum(row["status"] == status for row in result["selections"])

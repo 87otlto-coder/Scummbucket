@@ -36,6 +36,7 @@ from .workbench_errors import record_error
 from .workbench_music import MidiPlayer, MusicLibrary
 from .workbench_playback import MODES, ROOM_TRACKS, filter_room, room_component_rows
 from .room_objects import load_inventory as load_room_objects, semantic_overlay as room_object_overlay
+from .workbench_descriptions import overlays as generated_descriptions
 from .workbench_tree import VIEWS as TREE_VIEWS, layout as tree_layout
 from .workbench_room_kit import (ARRANGEMENTS, KIT_ROLE, click_areas, hidden_by_default, kit_configuration,
                                  multi_state_objects, suggested_keyframes)
@@ -475,6 +476,16 @@ class Workbench:
         edition = edition or document.get("edition") or LEGACY_EDITIONS.get(document.get("game"))
         inventory = load_room_objects(path)
         extra = (room_object_overlay(inventory),) if inventory else ()
+        game, labels = document.get("game"), None
+        found = self.music.indexes.get((game, edition))
+        if found:
+            labels = found[1]
+        evidence = self.object_evidence.document(game, edition)
+        try:
+            extra += (generated_descriptions(dict(document, edition=edition), inventory=inventory,
+                                             labels=labels, evidence=evidence),)
+        except (KeyError, TypeError, ValueError):
+            pass  # descriptions are optional; the catalogue itself was already validated
         library = self.new_library(extra)
         self.room_objects[Path(path).resolve()] = inventory
         identity = library.register(path, edition=edition, verify=verify)

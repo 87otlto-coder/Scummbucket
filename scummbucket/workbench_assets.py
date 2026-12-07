@@ -210,7 +210,10 @@ def matches(record, annotation, category, search, exported=False):
     classification, has_identity = classification_status(record, annotation)
     media = record.get("media", [])
     tags = set(semantic["tags"]) | {tag.casefold() for tag in annotation.get("tags", [])}
-    categories = {record["kind"], classification}
+    from .workbench_descriptions import NOT_CLASSIFIED_KINDS
+
+    # Rooms, fonts and scripts have no role classification, so they never count as "unclassified".
+    categories = {record["kind"]} | ({classification} if record["kind"] not in NOT_CLASSIFIED_KINDS else set())
     if record["kind"] == "sound":
         categories.update(tag.replace(" ", "_") for tag in tags & {"music", "sound effect"})
         if native_audio_tags(record) & {"ADL ", "ROL ", "SPK "}:

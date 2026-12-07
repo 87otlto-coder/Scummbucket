@@ -30,10 +30,22 @@ def source_path(path):
     raise ValueError("Choose a game folder, a DOS game resource file, or a ZIP containing the DOS files")
 
 
+class OutdatedImport(ValueError):
+    """A game-file import made by an earlier Workbench; rebuild it from its recorded source."""
+
+    def __init__(self, source):
+        super().__init__(f"Import was made by an earlier Workbench version; rebuild it from {source}")
+        self.source = source
+
+
 def import_receipt(catalogue_path):
     catalogue_path = Path(catalogue_path)
     receipt = json.loads(catalogue_path.with_name("game-import.json").read_bytes())
-    if receipt.get("schema") != IMPORT_SCHEMA:
+    schema = receipt.get("schema")
+    if schema != IMPORT_SCHEMA:
+        if (isinstance(schema, str) and schema.startswith("scummbucket-game-import/")
+                and isinstance(receipt.get("source"), str)):
+            raise OutdatedImport(receipt["source"])
         raise ValueError("Expected a Workbench game-file import receipt")
     if sha256(catalogue_path.read_bytes()).hexdigest() != receipt.get("catalogue_sha256"):
         raise ValueError("Imported catalogue differs from the recorded import")

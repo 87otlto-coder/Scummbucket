@@ -35,7 +35,7 @@ from .workbench_tooltips import tooltips
 from .workbench_errors import record_error
 from .workbench_music import MidiPlayer, MusicLibrary
 from .workbench_playback import MODES, ROOM_TRACKS, filter_room, room_component_rows
-from .workbench_import import build_import, checked_archive, import_receipt
+from .workbench_import import OutdatedImport, build_import, checked_archive, import_receipt
 from .workbench_editor import SceneEditor, load_room, load_room_mask
 from .workbench_assets import (
     CATEGORIES, DIRECTION, GAMES, UNKNOWN_KINDS, Preferences, asset_name, coverage_summary, default_option, functional_coverage, inspector_sections, matches, media_options, natural_key, open_preview,
@@ -355,7 +355,7 @@ class Workbench:
         cache = self.import_cache.resolve()
 
         def prepare():
-            verified, errors = [], []
+            verified, errors, rebuilt = [], [], {}
             for row in rows:
                 try:
                     path = Path(row["path"]).resolve()
@@ -363,21 +363,28 @@ class Workbench:
                     if row.get("origin") == "game-files":
                         if not path.is_relative_to(cache):
                             raise ValueError("Imported catalogue is outside the local game-library cache")
-                        receipt = import_receipt(path)
+                        try:
+                            receipt = import_receipt(path)
+                        except OutdatedImport as outdated:
+                            # Rebuild once from the recorded original game files.
+                            new_path, receipt = build_import(outdated.source, cache, self.import_progress.put)
+                            rebuilt[str(path)] = new_path = Path(new_path).resolve()
+                            path = new_path
                     prepared = self.prepare_library(path, row["edition"], verify=receipt is None)
                     verified.append((path, receipt, prepared))
                 except (ValueError, OSError, TypeError, KeyError, BadZipFile) as exc:
                     errors.append((row.get("path", "settings entry") if isinstance(row, dict) else "settings entry", exc))
-            return verified, errors
+            return verified, errors, rebuilt
 
         def complete(result):
             self.restore_future = None
-            verified, errors = result
+            verified, errors, rebuilt = result
             prior = self.paths.get(self.game.get())
             for path, receipt, prepared in verified:
                 if path not in self.paths.values():
                     self.mount(path, receipt=receipt, prepared=prepared)
-            preferred = prior or (Path(active).resolve() if active else None)
+            chosen = str(rebuilt.get(active, active)) if active else active
+            preferred = prior or (Path(chosen).resolve() if chosen else None)
             label = next((label for label, path in self.paths.items() if path == preferred),
                          next(iter(self.editions), ""))
             if self.game.get() != label:
@@ -385,6 +392,13 @@ class Workbench:
                 self.change_library()
             for path, error in errors:
                 self.report_error(f"Restore local library {path}", error)
+            if rebuilt:
+                # Forget the outdated entries; the rebuilt libraries are saved in their place.
+                libraries = {key: row for key, row in self.preferences.data["libraries"].items()
+                             if str(Path(row.get("path", "")).resolve()) not in rebuilt}
+                self.preferences.save(dict(self.preferences.data, libraries=libraries))
+                self.save_settings()
+                self.status.set(f"Rebuilt {len(rebuilt)} game import(s) for this Workbench version.")
 
         self.status.set("Checking saved local libraries in the background…")
         def failed(error):

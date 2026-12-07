@@ -163,7 +163,7 @@ def costume_package(costume, raw, source, palette, provenance_source, animation,
 
 
 def export_costumes(archive, output, *, palette_room, tick_ms=100, preview_ms=6000,
-                    costume_ids=(), initializers=(), engine_layers=True, storage_palettes=True):
+                    costume_ids=(), initializers=(), engine_layers=True, storage_palettes=True, progress=None):
     if type(tick_ms) is not int or tick_ms < 1 or not 1 <= preview_ms <= 600_000:
         raise ValueError("Use a positive tick and a preview of at most 600000 ms")
     v4 = V4Archive.open(archive)
@@ -230,7 +230,9 @@ def export_costumes(archive, output, *, palette_room, tick_ms=100, preview_ms=60
     folder = confined_path(output, "costumes")
     folder.mkdir(parents=True, exist_ok=True)
     rows, media = [], []
-    for costume_id in selected:
+    for position, costume_id in enumerate(selected):
+        if progress is not None:
+            progress(position, len(selected))
         source = links[costume_id]
         start = source["source_offset"]
         source_data = v4.data[source["source"]] if v4 is not None else data

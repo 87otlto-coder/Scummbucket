@@ -19,7 +19,8 @@ from .room_delivery import export_rooms
 
 # /6: MI1 sounds whose strict parse fails (sound 110) are catalogued by the bounded-prefix
 # recovery, recorded on each rendition and in coverage.sound_recoveries.
-IMPORT_SCHEMA = "scummbucket-game-import/6"
+# /7: room objects record solid covers and placeholders for both games (typical kit view).
+IMPORT_SCHEMA = "scummbucket-game-import/7"
 MI2_MEMBER = re.compile(r"MONKEY2\.00[01]", re.I)
 
 
@@ -93,11 +94,25 @@ def native_samples(catalogue, inspection, workspace):
     return output / rendered["media_manifest"], issues
 
 
-def import_mi2(source, archive, workspace, library, costume_manifest):
+class Step(str):
+    """A progress message that also carries how far the import is (0.0-1.0).
+
+    It is still a plain string, so callers that only show text keep working.
+    """
+
+    def __new__(cls, text, fraction):
+        step = super().__new__(cls, text)
+        step.fraction = max(0.0, min(1.0, fraction))
+        return step
+
+
+def import_mi2(source, archive, workspace, library, costume_manifest, report=lambda text, fraction: None):
     inspection = archive.report, archive.data
     rooms, objects, fonts = (workspace / kind for kind in ("rooms", "objects", "fonts"))
+    report("Decoding MI2 rooms, objects and fonts…", 0.31)
     coverage = sweep(source, rooms, object_images=objects, room_masks=True, font_images=fonts,
                      individual_glyphs=True, inspection=inspection, analyze_costumes=False)
+    report("Cataloguing decoded MI2 assets…", 0.64)
     catalogue = build_catalogue(coverage)
     catalogue["edition"] = archive.edition
     exports = list(requested_exports(coverage, rooms, objects, fonts, True))
@@ -105,6 +120,7 @@ def import_mi2(source, archive, workspace, library, costume_manifest):
     graphics["sources"] = archive.sources
     manifest = json.loads(costume_manifest.read_bytes())
     manifests = [(graphics, workspace), (manifest, costume_manifest.parent)]
+    report("Rendering MI2 sound samples…", 0.66)
     samples, failures = native_samples(catalogue, inspection, workspace)
     if samples:
         manifests.append((json.loads(samples.read_bytes()), samples.parent))
@@ -113,6 +129,7 @@ def import_mi2(source, archive, workspace, library, costume_manifest):
          "reason": row.get("reason") if row else "Asset decoder did not produce this image"}
         for key, _, row in exports if row is None or row["status"] != "verified"
     ] + failures
+    report("Packing MI2 media…", 0.68)
     packed = pack_media_manifests(catalogue, manifests, library)
     if packed["status"] != "success":
         failures = [row for row in packed["media"] if row["status"] == "failed"]
@@ -128,18 +145,22 @@ def build_import(path, cache, progress=lambda message: None):
     if any((folder / ".git").exists() for folder in (cache, *cache.parents)):
         raise ValueError("Game-derived libraries need a local cache outside Git worktrees")
 
-    progress("Checking original game files…")
+    def report(text, fraction):
+        progress(Step(text, fraction))
+
+    report("Checking original game files…", 0.0)
     archive = checked_archive(source)
     key = sha256(json.dumps([IMPORT_SCHEMA, str(source), archive.sources], sort_keys=True).encode()).hexdigest()
     target = cache / key
     final = target / "catalogue.json"
     if target.exists():
-        progress("Checking the existing local import…")
+        report("Checking the existing local import…", 0.5)
         receipt = import_receipt(final)
         catalogue = json.loads(final.read_bytes())
         if catalogue["sources"] != archive.sources:
             raise ValueError("Cached library provenance differs from the selected game files")
         validate_media(catalogue, target)
+        report("Using the existing local import.", 1.0)
         return final, dict(receipt, reused=True)
 
     cache.mkdir(parents=True, exist_ok=True)
@@ -147,25 +168,28 @@ def build_import(path, cache, progress=lambda message: None):
         workspace = Path(folder)
         library = workspace / "library"
         costume_dir = workspace / "costume-build"
-        progress("Decoding standalone costume selections from the source archive…")
+        report("Decoding costume animations…", 0.02)
         # The preview palette follows the package pipeline's existing defaults for these editions.
         palette_room = 7 if 7 in archive.rooms else min(archive.rooms, default=None)
         if palette_room is None:
             raise ValueError("No rooms found for the costume preview palette")
-        costumes = export_costumes(source, costume_dir, palette_room=palette_room)
+        costumes = export_costumes(source, costume_dir, palette_room=palette_room, progress=lambda done, total: report(
+            f"Decoding costume animations… {done} of {total} costumes", 0.02 + 0.28 * done / max(1, total)))
         costume_manifest = costume_dir / costumes["media_manifest"]
 
-        progress("Decoding room, object and font media and cataloguing sounds…")
+        report("Decoding rooms, objects and fonts and cataloguing sounds…", 0.30)
         if isinstance(archive, V4Archive):
             result = export_rooms(source, library, include_fonts=True, include_objects=True,
-                                  include_sounds=True, costume_manifest=costume_manifest)
+                                  include_sounds=True, costume_manifest=costume_manifest,
+                                  progress=lambda done, total: report(
+                                      f"Decoding rooms and objects… {done} of {total} rooms", 0.30 + 0.40 * done / max(1, total)))
             failures = len(result["failures"])
         else:
-            failures = import_mi2(source, archive, workspace, library, costume_manifest)
+            failures = import_mi2(source, archive, workspace, library, costume_manifest, report)
 
         path = library / "catalogue.json"
         catalogue = json.loads(path.read_bytes())
-        progress("Validating the source provenance and media hashes…")
+        report("Validating the source provenance and media hashes…", 0.70)
         if catalogue["sources"] != archive.sources or checked_archive(source).sources != archive.sources:
             raise ValueError("Game files changed during import. Run the import again with a stable source.")
         validation = validate_media(catalogue, library)
@@ -183,7 +207,7 @@ def build_import(path, cache, progress=lambda message: None):
             if row["status"] == "playable":
                 role = f"scene_costume_{row['animation']}_{row['facing']}"
                 motion.setdefault(f"costume:{row['costume']}", {})[role] = row["motion"]
-        progress("Decoding room object names, positions and actions…")
+        report("Decoding room object names, positions and actions…", 0.73)
         from .room_objects import FILENAME as ROOM_OBJECTS, object_inventory
         (library / ROOM_OBJECTS).write_text(json.dumps(object_inventory(archive, source), indent=1),
                                             encoding="utf-8")
@@ -193,6 +217,7 @@ def build_import(path, cache, progress=lambda message: None):
             "unavailable_costume_selections": failed_costumes,
             "coverage": catalogue.get("coverage", {}),
         }, indent=2), encoding="utf-8")
+        report("Saving the local import…", 0.97)
         (library / "game-import.json").write_text(json.dumps(receipt, indent=2), encoding="utf-8")
         try:
             library.rename(target)

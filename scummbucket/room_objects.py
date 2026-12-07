@@ -24,10 +24,23 @@ ROLES = {
 }
 
 
+RUNTIME_TEXT = " (amount shown in game)"
+
+
+def readable_name(text):
+    """Drop '@' rename padding; MI1 marks text the game fills in at runtime with '#' runs
+    ('##### pieces of eight' shows the amount Guybrush carries)."""
+    if not text:
+        return None
+    text = text.rstrip("@").strip()
+    if "#" in text:
+        text = " ".join(part for part in text.split() if part.strip("#")) + RUNTIME_TEXT
+    return text.strip() or None
+
+
 def clean_name(raw):
     """Object names reserve rename space with '@'; drop it and surrounding blanks."""
-    text = raw.split(b"\0")[0].decode("latin-1").rstrip("@").strip()
-    return text or None
+    return readable_name(raw.split(b"\0")[0].decode("latin-1"))
 
 
 def decode_room_names(index, key):
@@ -126,7 +139,9 @@ def object_inventory(archive, source=None):
                                 parent=header["parent"], walk=header.get("walk_position"),
                                 states=image.get("declared_image_count", 0) if has_image else 0,
                                 has_image=has_image))
-    if not isinstance(archive, V4Archive):
+    if isinstance(archive, V4Archive):
+        _flag_solid_v4(archive, rows)
+    else:
         _flag_flat_fills(archive.report, archive.data, rows)
     rooms = {}
     for row in rows:
@@ -143,13 +158,43 @@ def object_inventory(archive, source=None):
             "summary": dict(Counter(row["role"] for row in rows), objects=len(rows))}
 
 
+# An image whose visible pixels are (almost) one colour is a cover or patch rather than artwork:
+# MI1 room 29's black covers, the 8x8 patches painted over taken items (dusty book, small key),
+# the forest "path" blocks, and magenta placeholders such as MI1 object 897 (97 %).
+SOLID_SHARE = 0.95
+
+
+def _flag_solid_v4(archive, rows):
+    """v4 object images are opaque rectangles; flag those that are almost one colour."""
+    from io import BytesIO
+
+    from PIL import Image
+
+    palettes = {}
+    for row in rows:
+        if not row["has_image"]:
+            continue
+        room = row["room"]
+        try:
+            if room not in palettes:
+                palettes[room] = archive.background(room)["initial_palette"]
+            _, png, _ = archive.object_image(room, row["object"], palettes[room])
+            image = Image.open(BytesIO(png)).convert("RGBA")
+        except (KeyError, ValueError, OSError):
+            continue
+        pixels = image.get_flattened_data() if hasattr(image, "get_flattened_data") else image.getdata()
+        visible = Counter(pixel for pixel in pixels if pixel[3])
+        if visible and visible.most_common(1)[0][1] / sum(visible.values()) >= SOLID_SHARE:
+            row["solid"] = True
+
+
 def _flag_flat_fills(report, data, rows):
     """Mark images whose visible pixels are one colour the room background never uses.
 
     Woodtick's door and hatch (MI2 objects 41 and 42) are solid blocks of an otherwise unused
     palette entry, so they are likely placeholders or covering masks rather than artwork.
     """
-    from .object_images import decode_object_state_indexed
+    from .object_images import ImageDecodeError, decode_object_state_indexed
     from .scene_compile import decode_room_background_indexed
 
     by_room = {}
@@ -173,13 +218,16 @@ def _flag_flat_fills(report, data, rows):
                 _, pixels, alpha, _ = decode_object_state_indexed(
                     data, obim_offset=entry["image"]["source_offset"], state_tag="IM01",
                     transparent_color=transparent)
-            except ValueError:
+            except (ValueError, ImageDecodeError):
                 continue
             visible = Counter(value for value, shown in zip(pixels, alpha) if shown)
             if not visible:
                 continue
             colour, count = visible.most_common(1)[0]
-            if count / sum(visible.values()) < 0.9:
+            share = count / sum(visible.values())
+            if share >= SOLID_SHARE:
+                row["solid"] = True
+            if share < 0.9:
                 continue
             if background is None:
                 background = set(decode_room_background_indexed(
@@ -229,5 +277,6 @@ def load_inventory(catalogue_path):
     # Roles are re-derived on load so refinements apply to existing imports without a rebuild.
     for room in document.get("rooms", {}).values():
         for item in room["objects"]:
+            item["name"] = readable_name(item["name"])
             item["role"] = role(item["has_image"], item["name"], item["verbs"], item.get("size"))
     return document

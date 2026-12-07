@@ -15,7 +15,7 @@ import tkinter as tk
 from tkinter import simpledialog, filedialog, messagebox, ttk
 import wave
 import winsound
-from zipfile import BadZipFile
+from zipfile import BadZipFile, ZipFile
 
 from PIL import Image, ImageTk
 
@@ -38,12 +38,14 @@ from .workbench_playback import MODES, ROOM_TRACKS, filter_room, room_component_
 from .room_objects import load_inventory as load_room_objects, semantic_overlay as room_object_overlay
 from .workbench_descriptions import overlays as generated_descriptions
 from .workbench_tree import VIEWS as TREE_VIEWS, layout as tree_layout
-from .workbench_room_kit import (ARRANGEMENTS, KIT_ROLE, click_areas, hidden_by_default, kit_configuration,
+from .workbench_room_kit import (ARRANGEMENTS, DEFAULT_ARRANGEMENT, KIT_ROLE, click_areas, hidden_by_default,
+                                 kit_configuration, shared_boxes, typical_arrangement,
                                  multi_state_objects, suggested_keyframes)
 from .object_states import FOLDER as OBJECT_STATES_FOLDER, ObjectStateLibrary, entered_arrangement
 from .workbench_import import OutdatedImport, build_import, checked_archive, import_receipt
 from .workbench_editor import SceneEditor, load_room, load_room_mask
 from .workbench_assets import (
+    no_media_note,
     CATEGORIES, DIRECTION, GAMES, UNKNOWN_KINDS, Preferences, asset_name, coverage_summary, default_option, load_costume_motion, functional_coverage, inspector_sections, matches, media_options, natural_key, open_preview,
 )
 
@@ -369,7 +371,11 @@ class Workbench:
         ttk.Button(self.error_banner, text="Error details", command=self.show_errors).pack(side="left", padx=4)
         ttk.Button(self.error_banner, text="Dismiss", command=self.error_banner.pack_forget).pack(side="left")
         self.status = tk.StringVar()
-        ttk.Label(root, textvariable=self.status, foreground=MUTED, padding=(18, 8)).pack(before=self.tabs, side="bottom", fill="x")
+        self.status_label = ttk.Label(root, textvariable=self.status, foreground=MUTED, padding=(18, 8))
+        self.status_label.pack(before=self.tabs, side="bottom", fill="x")
+        # Determinate import progress; shown only while an import reports how far it is.
+        self.progress = ttk.Progressbar(root, mode="determinate", maximum=100)
+        self.progress_shown = False
         self.refresh_after = None
 
     def restore_libraries(self, rows, active):
@@ -458,12 +464,16 @@ class Workbench:
         inventory = self.current_room_objects()
         room_id = self.records[asset_id]["metadata"].get("id")
         states = dict(self.object_states.get(asset_id, {}))
-        hidden = hidden_by_default(inventory, room_id)
         entered, suggestions = self.object_state_evidence(asset_id)
-        if self.object_arrangement.get(asset_id) == "entered" and entered is not None:
-            chosen, gone, _ = entered_arrangement(inventory, room_id, entered)
-            states = {**chosen, **states}
-            hidden = {f"room-object-{obj}" for obj in gone if obj not in states}
+        arrangement = self.object_arrangement.get(asset_id, DEFAULT_ARRANGEMENT)
+        if arrangement == "start":
+            chosen, gone, _ = entered_arrangement(inventory, room_id, entered or {})
+        elif arrangement == "typical":
+            chosen, gone = typical_arrangement(inventory, room_id, entered)
+        else:
+            chosen, gone = {}, set()
+        hidden = {f"room-object-{obj}" for obj in gone if obj not in states}
+        states = {**chosen, **states}
         keyframes = suggestions if self.object_sequences.get(asset_id) else None
         return kit_configuration(asset_id, self.records[asset_id], inventory, states, keyframes), hidden
 
@@ -640,12 +650,27 @@ class Workbench:
         self.jobs.append((future, operation, completed, current, failed))
         return future
 
+    def show_progress(self, message):
+        """Status text plus a percentage bar for import steps that say how far they are."""
+        fraction = getattr(message, "fraction", None)
+        if fraction is None:
+            self.status.set(message)
+            return
+        self.status.set(f"{message}  ({round(fraction * 100)}%)")
+        self.progress["value"] = fraction * 100
+        if not self.progress_shown:
+            self.progress.pack(before=self.status_label, side="bottom", fill="x", padx=18)
+            self.progress_shown = True
+
     def poll(self):
         while True:
             try:
-                self.status.set(self.import_progress.get_nowait())
+                self.show_progress(self.import_progress.get_nowait())
             except Empty:
                 break
+        if self.progress_shown and not self.jobs and getattr(self, "restore_future", None) is None:
+            self.progress.pack_forget()
+            self.progress_shown = False
         for job in self.jobs[:]:
             future, operation, completed, current, failed = job
             if not future.done():
@@ -1112,6 +1137,14 @@ class Workbench:
         path = Path(path).resolve()
         library, asset, key = self.library, self.asset_id, self.room_link_key()
         def prepare():
+            try:
+                with ZipFile(path) as package:
+                    compiled = "scene.json" in package.namelist()
+            except BadZipFile:
+                compiled = False
+            if not compiled:
+                raise ValueError("That file isn't a compiled room scene (it has no scene.json). Game files are "
+                                 "added with Import or register…, and assembled rooms are built in the Workbench.")
             checksum = digest_file(path)
             room, _ = library.open_scene_package(asset.game, asset.edition, path)
             if room != asset or digest_file(path) != checksum:
@@ -1193,22 +1226,24 @@ class Workbench:
             choices = self.object_states.setdefault(asset, {})
             rows = multi_state_objects(self.current_room_objects(), room_id)
             entered, suggestions = self.object_state_evidence(asset)
-            if entered is not None or suggestions:
+            if self.current_room_objects():
                 ttk.Separator(panel).pack(fill="x", pady=6)
                 line = ttk.Frame(panel)
                 line.pack(anchor="w", fill="x")
                 ttk.Label(line, text="Arrangement").pack(side="left")
-                arrangement = tk.StringVar(value=ARRANGEMENTS[self.object_arrangement.get(asset, "first")])
-                chooser = ttk.Combobox(line, textvariable=arrangement, state="readonly", width=46,
-                                       values=[ARRANGEMENTS["first"]] + ([ARRANGEMENTS["entered"]] if entered is not None else []))
+                arrangement = tk.StringVar(value=ARRANGEMENTS[self.object_arrangement.get(asset, DEFAULT_ARRANGEMENT)])
+                chooser = ttk.Combobox(line, textvariable=arrangement, state="readonly", width=52,
+                                       values=list(ARRANGEMENTS.values()))
                 chooser.pack(side="left", padx=6)
                 settled = len(entered or {})
+                shared = sum(len(group) - 1 for group in shared_boxes(self.current_room_objects(), room_id))
                 ttk.Label(panel, foreground=MUTED, wraplength=520, justify="left",
-                          text=(f"As entered: {settled} object state(s) the entry script sets unconditionally "
-                                "(descumm-aligned, SCRIPT-STATIC ALIGNED); other objects use the index's initial "
-                                "state (ARCHIVE DECODED). Not runtime-verified: game progress and branches "
-                                "can change what is shown.") if entered is not None else
-                          "No entry-script evidence for this room.").pack(anchor="w")
+                          text=(f"Typical view: {settled} state(s) the entry script sets unconditionally "
+                                "(SCRIPT-STATIC ALIGNED), otherwise each object's first state; "
+                                f"{shared} alternative(s) sharing a box hidden (the engine shows one per box); "
+                                "solid covers and placeholders hidden. As the game starts: the index's initial "
+                                "states (ARCHIVE DECODED) plus the entry script; most objects start hidden. "
+                                "None of this is runtime-verified.")).pack(anchor="w")
 
                 def arrange(event=None):
                     key = next(name for name, label in ARRANGEMENTS.items() if label == arrangement.get())
@@ -1332,8 +1367,7 @@ class Workbench:
         self.export.configure(state="disabled")
         self.compose.configure(state="disabled")
         if index < 0:
-            self.preview_note.set("No playable media. Inspect coverage for unsupported or initialization-dependent selections."
-                                  if self.asset_id else "")
+            self.preview_note.set(no_media_note(self.records[self.asset_id]) if self.asset_id else "")
             return
         self.preview_note.set("Loading and checking media…")
         asset_id, (_, role, _) = self.asset_id, self.options[index]

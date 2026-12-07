@@ -35,7 +35,7 @@ def catalogue_renditions(archive, entry):
 
 
 def export_rooms(source, output, rooms=None, *, include_fonts=False, include_objects=False,
-                 costume_manifest=None, include_sounds=False):
+                 costume_manifest=None, include_sounds=False, progress=None):
     archive = open_archive(source)
     if (include_objects or costume_manifest or include_sounds) and not isinstance(archive, V4Archive):
         raise ValueError("This delivery path currently adds object and costume media for v4 archives")
@@ -57,7 +57,10 @@ def export_rooms(source, output, rooms=None, *, include_fonts=False, include_obj
         name = f"{prefix}-{role}-{sha256(buffer.getvalue()).hexdigest()}.png"
         return publish(name, buffer.getvalue(), role)
 
-    for room in sorted(archive.rooms if rooms is None else set(rooms)):
+    ordered = sorted(archive.rooms if rooms is None else set(rooms))
+    for position, room in enumerate(ordered):
+        if progress is not None:
+            progress(position, len(ordered))
         try:
             bg = archive.background(room)
             size = bg["width"], bg["height"]

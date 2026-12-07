@@ -35,3 +35,15 @@ class ImportUpgradeTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ProgressStepTests(unittest.TestCase):
+    def test_steps_are_strings_that_carry_a_bounded_fraction(self):
+        from scummbucket.workbench_import import Step
+
+        step = Step("Decoding costume animations… 3 of 10 costumes", 0.12)
+        self.assertEqual(step, "Decoding costume animations… 3 of 10 costumes")
+        self.assertIsInstance(step, str)
+        self.assertEqual(step.fraction, 0.12)
+        self.assertEqual(Step("done", 1.4).fraction, 1.0)
+        self.assertEqual(Step("start", -1).fraction, 0.0)

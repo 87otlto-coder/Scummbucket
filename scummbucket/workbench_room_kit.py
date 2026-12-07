@@ -2,8 +2,9 @@
 
 A kit is an ordinary room configuration, so Explore's assembled mode, its layer toggles and the
 shared scene compiler all apply. Positions, images and states are decoded from the archive;
-which objects the game shows at a given moment is NOT established, so every object is shown in
-its first state except likely placeholders, which start hidden.
+which objects the game shows at a given moment is NOT established. The default "typical view"
+applies entry-script states where known, shows one object per shared box and hides solid covers;
+"As the game starts" and "Everything" are the strict and the unfiltered alternatives.
 """
 
 KIT_ROLE = "room_configuration_objects"
@@ -15,8 +16,10 @@ def state_tag(state):
     return f"IM{state:02X}"
 
 
-ARRANGEMENTS = {"first": "First state (decoded default)",
-                "entered": "As entered (script-backed · SCRIPT-STATIC ALIGNED)"}
+ARRANGEMENTS = {"typical": "Typical view (one object per spot, covers hidden)",
+                "start": "As the game starts (index states + entry scripts)",
+                "first": "Everything (first state of every object)"}
+DEFAULT_ARRANGEMENT = "typical"
 SEQUENCE_LABEL = "suggested sequence (script-backed, timing partly AUTHORED)"
 
 
@@ -63,9 +66,53 @@ def kit_configuration(asset, record, inventory, states=None, keyframes=None):
 
 
 def hidden_by_default(inventory, room_id):
-    """Entity names of likely placeholders that a kit starts with hidden."""
+    """Entity names of likely placeholders and solid covers that a kit starts with hidden."""
     room = (inventory or {}).get("rooms", {}).get(str(room_id), {})
-    return {f"room-object-{item['object']}" for item in room.get("objects", ()) if item.get("flat_fill")}
+    return {f"room-object-{item['object']}" for item in room.get("objects", ())
+            if item.get("flat_fill") or item.get("solid")}
+
+
+def shared_boxes(inventory, room_id):
+    """Groups of image objects drawn in exactly the same box: alternatives the engine swaps.
+
+    drawObject sets every other object with the same position and size to state 0 (ScummVM
+    o5_drawObject), so only one member of a group is ever shown at a time.
+    """
+    room = (inventory or {}).get("rooms", {}).get(str(room_id), {})
+    groups = {}
+    for item in room.get("objects", ()):
+        if item["has_image"] and item.get("size"):
+            groups.setdefault((tuple(item["position"]), tuple(item["size"])), []).append(item)
+    return [sorted(group, key=lambda item: item["object"]) for group in groups.values() if len(group) > 1]
+
+
+def typical_arrangement(inventory, room_id, entered=None):
+    """(states, hidden objects) for the default kit view.
+
+    Entry-script states apply where the script settles them; otherwise each object shows its
+    first state. Solid covers and placeholders are hidden, and only one object per shared box is
+    shown: the one the entry script turns on, else the lowest-numbered visible member.
+    """
+    entered = entered or {}
+    room = (inventory or {}).get("rooms", {}).get(str(room_id), {})
+    by_number = {item["object"]: item for item in room.get("objects", ()) if item["has_image"]}
+    states, hidden = {}, set()
+    for number, item in by_number.items():
+        if item.get("flat_fill") or item.get("solid"):
+            hidden.add(number)
+        if number in entered:
+            state = entered[number]["state"]
+            if state <= 0:
+                hidden.add(number)
+            elif state <= max(1, item["image_states"]):
+                states[number] = state
+                hidden.discard(number)
+    for group in shared_boxes(inventory, room_id):
+        numbers = [item["object"] for item in group]
+        chosen = next((n for n in numbers if n in states), None)
+        chosen = chosen or next((n for n in numbers if n not in hidden), None)
+        hidden.update(n for n in numbers if n != chosen)
+    return states, hidden
 
 
 def multi_state_objects(inventory, room_id):

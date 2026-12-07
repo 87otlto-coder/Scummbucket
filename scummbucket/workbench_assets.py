@@ -395,3 +395,24 @@ def inspector_sections(asset_id, record, annotation):
     if personal:
         sections.append(("Your annotation", personal))
     return sections
+
+
+def no_media_note(record):
+    """Why an asset has nothing to preview, in plain words."""
+    kind = record["kind"]
+    tags = set(record["semantics"].get("tags", ()))
+    if kind == "object":
+        if "inventory item" in tags:
+            return ("No image: this is an inventory item. MI1's inventory is text-only, and MI2 items picked "
+                    "up from a click area use their inventory icon, which is a separate object.")
+        return "No image: this object is a click area or script hotspot, painted into the room background."
+    if kind == "sound":
+        if "missing resource" in tags:
+            return "No preview: the game files have no data for this sound slot."
+        if (record["metadata"].get("source", {}).get("tag") == "SO"
+                and record["semantics"].get("classification") != "music"):
+            return ("No preview yet: MI1 sound effects are AdLib effect programs and PC-speaker beeps, "
+                    "which the Workbench can't play yet. Music plays as MIDI once music labels are built.")
+        return "No preview: build music labels (music-labels command) to get MIDI previews for this sound."
+    return "No playable media. Inspect coverage for unsupported or initialization-dependent selections."
+

@@ -3,7 +3,9 @@ import unittest
 from scummbucket.asset_library import AssetId
 from scummbucket.asset_semantics import parse_overlay
 from scummbucket.room_objects import clean_name, decode_room_names, role, semantic_overlay
-from scummbucket.workbench_room_kit import click_areas, hidden_by_default, kit_configuration, state_tag
+from scummbucket.workbench_room_kit import (
+    click_areas, hidden_by_default, kit_configuration, shared_boxes, state_tag, typical_arrangement,
+)
 from scummbucket.workbench_tree import layout, state_label
 
 
@@ -39,6 +41,22 @@ class RoomObjectTests(unittest.TestCase):
     def test_names_drop_rename_padding(self):
         self.assertEqual(clean_name(b"bowl@@@@@@@@\0junk"), "bowl")
         self.assertIsNone(clean_name(b"@@@@\0"))
+
+    def test_runtime_text_names_are_readable(self):
+        from scummbucket.room_objects import readable_name
+        self.assertEqual(readable_name("##### pieces of eight"), "pieces of eight (amount shown in game)")
+        self.assertEqual(readable_name("bowl@@@"), "bowl")
+
+    def test_no_media_notes_explain_why(self):
+        from scummbucket.workbench_assets import no_media_note
+        def rec(kind, tags=(), classification="unclassified", **metadata):
+            return {"kind": kind, "key": f"{kind}:1", "metadata": metadata,
+                    "semantics": {"tags": list(tags), "classification": classification}}
+        self.assertIn("text-only", no_media_note(rec("object", ["inventory item"])))
+        self.assertIn("click area", no_media_note(rec("object")))
+        self.assertIn("MI1 sound effects", no_media_note(rec("sound", source={"tag": "SO"})))
+        self.assertIn("music labels", no_media_note(rec("sound", classification="music", source={"tag": "SO"})))
+        self.assertIn("no data", no_media_note(rec("sound", ["missing resource"])))
 
     def test_room_names_decode_for_both_index_formats(self):
         self.assertEqual(decode_room_names(rnam([(18, "cemetery")]), 0x69), {18: "cemetery"})
@@ -141,6 +159,34 @@ class RoomKitTests(unittest.TestCase):
     def test_placeholders_start_hidden_and_tags_are_hex(self):
         self.assertEqual(hidden_by_default(self.inventory(), 7), {"room-object-41"})
         self.assertEqual([state_tag(n) for n in (1, 9, 10, 16)], ["IM01", "IM09", "IM0A", "IM10"])
+
+
+class TypicalArrangementTests(unittest.TestCase):
+    def inventory(self):
+        def item(number, position, size=(48, 24), **extra):
+            return {"object": number, "name": None, "role": "scenery", "has_image": True, "image_states": 2,
+                    "position": list(position), "size": list(size), **extra}
+        return {"rooms": {"81": {"objects": [
+            item(849, (176, 40), (80, 88)), item(850, (184, 48)), item(851, (184, 48)), item(852, (184, 48)),
+            item(897, (192, 56), solid=True), item(900, (0, 0), flat_fill=True),
+            {"object": 901, "name": "door", "role": "click_area", "has_image": False, "position": [0, 0],
+             "size": [8, 8]}]}}}
+
+    def test_one_object_per_shared_box_and_covers_hidden(self):
+        inventory = self.inventory()
+        self.assertEqual([[item["object"] for item in group] for group in shared_boxes(inventory, 81)],
+                         [[850, 851, 852]])
+        states, hidden = typical_arrangement(inventory, 81)
+        self.assertEqual(states, {})
+        self.assertEqual(hidden, {851, 852, 897, 900})
+        self.assertEqual(hidden_by_default(inventory, 81), {"room-object-897", "room-object-900"})
+
+    def test_entry_script_choices_win(self):
+        entered = {852: {"state": 2, "script": "room 81 entry"}, 849: {"state": 0, "script": "room 81 entry"},
+                   897: {"state": 1, "script": "room 81 entry"}}
+        states, hidden = typical_arrangement(self.inventory(), 81, entered)
+        self.assertEqual(states, {852: 2, 897: 1})
+        self.assertEqual(hidden, {849, 850, 851, 900})
 
 
 if __name__ == "__main__":

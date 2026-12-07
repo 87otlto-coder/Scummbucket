@@ -15,10 +15,16 @@ def state_tag(state):
     return f"IM{state:02X}"
 
 
-def kit_configuration(asset, record, inventory, states=None):
+ARRANGEMENTS = {"first": "First state (decoded default)",
+                "entered": "As entered (script-backed · SCRIPT-STATIC ALIGNED)"}
+SEQUENCE_LABEL = "suggested sequence (script-backed, timing partly AUTHORED)"
+
+
+def kit_configuration(asset, record, inventory, states=None, keyframes=None):
     """Configuration for a room asset, or None when the room has no image objects.
 
     `states` maps object id -> chosen image state (1-based); missing objects use state 1.
+    `keyframes` maps object id -> suggested_keyframes() entry, carried to Create as keyframes.
     """
     if not inventory or record.get("kind") != "room":
         return None
@@ -42,6 +48,11 @@ def kit_configuration(asset, record, inventory, states=None):
                      "category": CATEGORIES[item["role"]], "label": label}
         if item.get("image_sha256"):
             component["sha256"] = item["image_sha256"]
+        if keyframes and item["object"] in keyframes:
+            suggestion = keyframes[item["object"]]
+            component["keyframes"] = [[time, state] for time, state in suggestion["keyframes"]]
+            component["repeat_ms"] = suggestion.get("repeat_ms")
+            component["label"] += f" · {SEQUENCE_LABEL}"
         components.append(component)
     if not components:
         return None
@@ -75,3 +86,44 @@ def click_areas(inventory, room_id):
         label = item["name"] or f"object {item['object']}"
         boxes.append((item["position"][0], item["position"][1], width, height, label))
     return boxes
+
+
+def suggested_keyframes(runs, inventory, room_id):
+    """object id -> (keyframes, description) for image objects with a script-backed sequence.
+
+    `runs` are evidence-file sequences for the room. The first run per object whose states all
+    have decoded images (or are 0, hidden) is used; identical runs from other blocks are skipped.
+    """
+    room = (inventory or {}).get("rooms", {}).get(str(room_id), {})
+    images = {item["object"]: item["image_states"] for item in room.get("objects", ())
+              if item["has_image"] and item["role"] in CATEGORIES}
+    chosen = {}
+    for run in runs or ():
+        obj = run.get("object")
+        if obj not in images or obj in chosen:
+            continue
+        states = [step["state"] for step in run["steps"]]
+        if any(not 0 <= state <= max(1, images[obj]) for state in states):
+            continue
+        frames = list(zip(run["times_ms"], states))
+        description = (" → ".join(str(state) for state in states)
+                       + f" over {run['times_ms'][-1]} ms · {run['script']}"
+                       + (f" · repeats every {run['block_ms']} ms" if run.get("repeats") else ""))
+        chosen[obj] = {"keyframes": frames, "repeat_ms": run["block_ms"] if run.get("repeats") else None,
+                       "description": description, "timing_evidence": run.get("timing_evidence", [])}
+    return chosen
+
+
+def repeated(keyframes, repeat_ms, duration):
+    """Keyframes, repeated every repeat_ms while they fit inside duration."""
+    out = [(time, state) for time, state in keyframes if time <= duration]
+    if not repeat_ms or repeat_ms <= keyframes[-1][0]:
+        return out
+    cycle = 1
+    while True:
+        shifted = [(time + cycle * repeat_ms, state) for time, state in keyframes]
+        fitting = [frame for frame in shifted if frame[0] <= duration]
+        out += fitting
+        if len(fitting) < len(shifted) or cycle >= 500:
+            return out
+        cycle += 1

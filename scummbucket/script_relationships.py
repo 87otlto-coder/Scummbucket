@@ -75,7 +75,8 @@ def actor_ops(body, offset, limit, opcode):
     raise ValueError(f"Missing ActorOps terminator at {offset:#x}")
 
 
-def verified_operands(body, output, *, minimum_offset=0, required_offsets=()):
+def verified_starts(body, output, *, minimum_offset=0, required_offsets=()):
+    """descumm instruction starts, checked against the original bytes."""
     if len(output) > 4 * 1024 * 1024 or not output.strip().endswith("END"):
         raise ValueError("Incomplete or oversized descumm output")
     if re.search(r"(?im)^\s*(?:error:|unknown opcode|invalid opcode)", output):
@@ -88,6 +89,11 @@ def verified_operands(body, output, *, minimum_offset=0, required_offsets=()):
         raise ValueError("descumm instruction boundary disagrees with source bytes")
     if not set(required_offsets).issubset(starts):
         raise ValueError("descumm did not emit every object verb entry boundary")
+    return starts
+
+
+def verified_operands(body, output, *, minimum_offset=0, required_offsets=()):
+    starts = verified_starts(body, output, minimum_offset=minimum_offset, required_offsets=required_offsets)
     ordered = sorted(starts)
     rows = []
     for index, offset in enumerate(ordered):
@@ -245,6 +251,220 @@ def audit_script_chunks(report, data, exe, entries, result_key):
     return {"schema": "mi2-script-relationships/1", "sources": report["sources"],
             "disassembler": {"flags": DESCUMM_FLAGS, "sha256": sha256(Path(exe).read_bytes()).hexdigest()},
             result_key: rows}
+
+
+# ---------------------------------------------------------------------------
+# Object operations and timing (SCUMM v4 and v5)
+#
+# Opcode numbers and operand encodings are ENGINE-SOURCE BACKED: ScummVM
+# engines/scumm/script_v5.cpp (setupOpcodes, o5_setState, o5_drawObject,
+# o5_setClass, o5_setOwnerOf, o5_pickupObject, o5_breakHere, o5_delay,
+# o5_delayVariable, o5_wait) and script_v4.cpp (setupOpcodes, o4_pickupObject;
+# v4 inherits the v5 table and decodes drawObject with GF_SMALL_HEADER),
+# read at ScummVM commit 7d2709da5136866589f7602f5f5a7b17de03420e.
+# Operands use the parallel-opcode mode bits PARAM_1 = 0x80, PARAM_2 = 0x40,
+# PARAM_3 = 0x20; a set bit means a variable word (with 0x2000 marking an
+# indexed variable that carries a second word).
+# ---------------------------------------------------------------------------
+
+ENGINE_SOURCE = {
+    "project": "ScummVM", "commit": "7d2709da5136866589f7602f5f5a7b17de03420e",
+    "files": ["engines/scumm/script_v5.cpp", "engines/scumm/script_v4.cpp",
+              "engines/scumm/object.cpp", "engines/scumm/script.cpp", "engines/scumm/scumm.cpp"],
+}
+OBJECT_DESCUMM_FLAGS = {4: ("-4", "-o", "-h", "-i"), 5: DESCUMM_FLAGS}
+_GOTO = re.compile(r"\bgoto ([0-9A-Fa-f]{1,8})\b")
+_LINE = re.compile(r"^\[([0-9A-Fa-f]{1,8})\]\s+\(([0-9A-Fa-f]{2})\)\s?(.*)$", re.MULTILINE)
+_VARIABLE_TEXT = re.compile(r"(?:Var|Local|Bit|VAR)\[[^\[\]]*\]")
+_NAMED_VARIABLE = re.compile(r"\bVAR_[A-Z0-9_]+")
+WAIT_KINDS = {1: "actor", 2: "message", 3: "camera", 4: "sentence"}
+
+
+def object_operation_name(opcode, version):
+    """The object-changing operation an opcode performs, or None."""
+    if opcode & 0x3F == 0x07:
+        return "setState"
+    if opcode & 0x3F == 0x29:
+        return "setOwnerOf"
+    if opcode & 0x7F == 0x5D:
+        return "setClass"
+    if version >= 5:
+        if opcode & 0x3F == 0x05:
+            return "drawObject"
+        if opcode & 0x3F == 0x25:
+            return "pickupObject"
+    else:
+        if opcode & 0x1F == 0x05:
+            return "drawObject"
+        if opcode & 0x7F == 0x50:
+            return "pickupObject"
+    return None
+
+
+def variable_name(word):
+    """descumm's spelling of a direct variable reference (ScummEngine::readVar)."""
+    if word & 0x8000:
+        return f"Bit[{word & 0x7FFF}]"
+    if word & 0x4000:
+        return f"Local[{word & 0xFFF}]"
+    return f"Var[{word & 0x1FFF}]"
+
+
+def object_operand(body, cursor, limit, variable, width=1):
+    """Like read_operand, but keeps the variable a runtime operand refers to."""
+    if not variable:
+        if cursor + width > limit:
+            raise ValueError(f"Truncated immediate operand at {cursor:#x}")
+        return {"mode": "constant", "value": int.from_bytes(body[cursor:cursor + width], "little")}, cursor + width
+    if cursor + 2 > limit:
+        raise ValueError(f"Truncated variable operand at {cursor:#x}")
+    word = int.from_bytes(body[cursor:cursor + 2], "little")
+    if word & 0x2000:
+        if cursor + 4 > limit:
+            raise ValueError(f"Truncated indexed operand at {cursor:#x}")
+        return {"mode": "variable", "variable": None, "indexed": True}, cursor + 4
+    return {"mode": "variable", "variable": variable_name(word)}, cursor + 2
+
+
+def _decode_object_operation(body, offset, limit, opcode, version, name):
+    cursor = offset + 1
+    operands = {}
+
+    def take(key, mode_bit, width, mode_source=opcode):
+        nonlocal cursor
+        operands[key], cursor = object_operand(body, cursor, limit, bool(mode_source & mode_bit), width)
+
+    take("object", 0x80, 2)
+    if name == "setState":
+        take("state", 0x40, 1)
+    elif name == "setOwnerOf":
+        take("owner", 0x40, 1)
+    elif name == "pickupObject":
+        if version >= 5:
+            take("room", 0x40, 1)
+        operands["state"] = {"mode": "implied", "value": 1}
+    elif name == "setClass":
+        classes = []
+        while True:
+            if cursor >= limit:
+                raise ValueError(f"Missing setClass terminator at {offset:#x}")
+            sub = body[cursor]
+            cursor += 1
+            if sub == 0xFF:
+                break
+            value, cursor = object_operand(body, cursor, limit, bool(sub & 0x80), 2)
+            classes.append(value)
+        operands["classes"] = classes
+    elif name == "drawObject":
+        if version >= 5:
+            if cursor >= limit:
+                raise ValueError(f"Missing drawObject subopcode at {offset:#x}")
+            sub = body[cursor]
+            cursor += 1
+            kind = sub & 0x1F
+            if kind == 1:
+                take("x", 0x80, 2, sub)
+                take("y", 0x40, 2, sub)
+                operands["state"] = {"mode": "implied", "value": 1}
+            elif kind == 2:
+                take("state", 0x80, 2, sub)
+            elif kind == 0x1F:
+                operands["state"] = {"mode": "implied", "value": 1}
+            else:
+                raise ValueError(f"Unknown drawObject subopcode {sub:#x} at {offset:#x}")
+        else:
+            take("x", 0x40, 2)
+            take("y", 0x20, 2)
+            operands["state"] = {"mode": "implied", "value": 1}
+    if cursor != limit:
+        raise ValueError(f"{name} at {offset:#x} consumed {cursor - offset} bytes, "
+                         f"descumm placed the next instruction {limit - offset} bytes on")
+    return operands
+
+
+def _decode_timing(body, offset, limit, opcode):
+    if opcode == 0x80:
+        return {"operation": "breakHere", "frames": 1}
+    if opcode == 0x2E:
+        if offset + 4 > limit:
+            raise ValueError(f"Truncated delay at {offset:#x}")
+        return {"operation": "delay", "jiffies": int.from_bytes(body[offset + 1:offset + 4], "little")}
+    if opcode == 0x2B:
+        operand, _ = object_operand(body, offset + 1, limit, True, 2)
+        return {"operation": "delayVariable", "variable": operand.get("variable")}
+    if opcode == 0xAE:
+        if offset + 2 > limit:
+            raise ValueError(f"Truncated wait at {offset:#x}")
+        return {"operation": "wait", "wait": WAIT_KINDS.get(body[offset + 1] & 0x1F, "unknown")}
+    return None
+
+
+def operand_constants(operands):
+    """Constant operand values in the order descumm prints them."""
+    values = []
+    for key, operand in operands.items():
+        for item in operand if key == "classes" else (operand,):
+            if item["mode"] == "constant":
+                values.append(item["value"])
+    return values
+
+
+def printed_numbers(text):
+    """Numbers descumm printed outside variable references."""
+    previous = None
+    while previous != text:
+        previous, text = text, _VARIABLE_TEXT.sub("", text)
+    return [int(value) for value in re.findall(r"\d+", _NAMED_VARIABLE.sub("", text))]
+
+
+def disassembly_lines(output):
+    return {int(found[1], 16): found[3].strip() for found in _LINE.finditer(output)}
+
+
+def object_events(body, output, version, *, minimum_offset=0, required_offsets=()):
+    """Object operations, timing and control flow at descumm-verified instruction starts.
+
+    Every boundary must be an emitted descumm instruction whose opcode byte matches the
+    original bytes; object operands are decoded from the original bytes between that
+    boundary and the next one, and the constants are compared with descumm's text.
+    """
+    if version not in (4, 5):
+        raise ValueError(f"Unsupported SCUMM version {version}")
+    starts = verified_starts(body, output, minimum_offset=minimum_offset, required_offsets=required_offsets)
+    lines = disassembly_lines(output)
+    ordered = sorted(starts)
+    events = []
+    for index, offset in enumerate(ordered):
+        opcode = starts[offset]
+        limit = ordered[index + 1] if index + 1 < len(ordered) else len(body)
+        text = lines.get(offset, "")
+        base = {"offset": offset, "opcode": opcode, "text": text}
+        target = _GOTO.search(text)
+        if target:
+            events.append(dict(base, kind="control", operation="goto", target=int(target[1], 16)))
+            continue
+        if opcode in (0x00, 0xA0):
+            events.append(dict(base, kind="control", operation="stopObjectCode"))
+            continue
+        name = object_operation_name(opcode, version)
+        if name:
+            operands = _decode_object_operation(body, offset, limit, opcode, version, name)
+            events.append(dict(base, kind="object", operation=name, operands=operands,
+                               text_agrees=operand_constants(operands) == printed_numbers(text.split("(", 1)[-1])))
+            continue
+        timing = _decode_timing(body, offset, limit, opcode)
+        if timing:
+            events.append(dict(base, kind="timing", **timing))
+            continue
+        called = re.match(r"(startScript|chainScript|startObject)\((\d+)?", text)
+        if called:
+            row = dict(base, kind="call", operation=called[1])
+            if called[2] is not None and not opcode & 0x80:
+                row["script"] = int(called[2])
+            events.append(row)
+            continue
+        events.append(dict(base, kind="other"))
+    return events
 
 
 def main():

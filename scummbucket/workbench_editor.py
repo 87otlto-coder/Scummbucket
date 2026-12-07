@@ -22,6 +22,7 @@ from .workbench_loop_ui import LoopInspector
 from .workbench_loops import LoopRegion
 from .workbench_project import History
 from .workbench_playback import hidden_room_tracks, room_component_rows
+from .workbench_room_kit import repeated, state_tag
 from .workbench_tooltips import HELP, attach
 from .workbench_sources import SourceLibrary, layer_options
 
@@ -454,9 +455,15 @@ class SceneEditor(ttk.Frame):
             if not binding.has_role(asset, role):
                 skipped += 1
                 continue
+            position = tuple(component["position"])
+            points = [Waypoint(0, position, role)]
+            if component.get("keyframes"):
+                frames = repeated(component["keyframes"], component.get("repeat_ms"), self.model.duration)
+                roles = [HIDDEN_ROLE if state == 0 else state_tag(state).casefold() for _, state in frames]
+                if all(binding.has_role(asset, name) for name in roles):
+                    points = [Waypoint(time, position, name) for (time, _), name in zip(frames, roles)]
             self.serial += 1
-            layers[f"layer-{self.serial}"] = Layer(component.get("label") or asset.key, asset,
-                                                   [Waypoint(0, tuple(component["position"]), role)],
+            layers[f"layer-{self.serial}"] = Layer(component.get("label") or asset.key, asset, points,
                                                    source=binding.digest)
             added += 1
         self.update_model(replace(self.model, layers=layers, hidden_room_components=frozenset(hidden_tracks)))

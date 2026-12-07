@@ -37,7 +37,9 @@ from .workbench_music import MidiPlayer, MusicLibrary
 from .workbench_playback import MODES, ROOM_TRACKS, filter_room, room_component_rows
 from .room_objects import load_inventory as load_room_objects, semantic_overlay as room_object_overlay
 from .workbench_tree import VIEWS as TREE_VIEWS, layout as tree_layout
-from .workbench_room_kit import KIT_ROLE, click_areas, hidden_by_default, kit_configuration, multi_state_objects
+from .workbench_room_kit import (ARRANGEMENTS, KIT_ROLE, click_areas, hidden_by_default, kit_configuration,
+                                 multi_state_objects, suggested_keyframes)
+from .object_states import FOLDER as OBJECT_STATES_FOLDER, ObjectStateLibrary, entered_arrangement
 from .workbench_import import OutdatedImport, build_import, checked_archive, import_receipt
 from .workbench_editor import SceneEditor, load_room, load_room_mask
 from .workbench_assets import (
@@ -63,6 +65,9 @@ class Workbench:
         self.audio_midi = None
         self.room_objects = {}
         self.object_states = {}
+        self.object_evidence = ObjectStateLibrary(preferences.path.parent / OBJECT_STATES_FOLDER)
+        self.object_arrangement = {}
+        self.object_sequences = {}
         self.library = self.new_library()
         self.paths = {}
         self.libraries = {}
@@ -436,6 +441,31 @@ class Workbench:
         # Local music labels and decoded room-object names fill gaps; curated semantics still win.
         return AssetLibrary(generated_overlays=(*self.music.overlays(), *extra))
 
+    def object_state_evidence(self, asset_id):
+        """(entered states or None, suggested sequences) for a room asset's kit."""
+        inventory = self.current_room_objects()
+        if not inventory:
+            return None, {}
+        room_id = self.records[asset_id]["metadata"].get("id")
+        game, edition = inventory["game"], inventory["edition"]
+        entered = self.object_evidence.entered(game, edition, room_id)
+        runs = self.object_evidence.room_sequences(game, edition, room_id)
+        return entered, suggested_keyframes(runs, inventory, room_id)
+
+    def room_kit(self, asset_id):
+        """The room-object kit in the chosen arrangement, and the entity names it starts hidden."""
+        inventory = self.current_room_objects()
+        room_id = self.records[asset_id]["metadata"].get("id")
+        states = dict(self.object_states.get(asset_id, {}))
+        hidden = hidden_by_default(inventory, room_id)
+        entered, suggestions = self.object_state_evidence(asset_id)
+        if self.object_arrangement.get(asset_id) == "entered" and entered is not None:
+            chosen, gone, _ = entered_arrangement(inventory, room_id, entered)
+            states = {**chosen, **states}
+            hidden = {f"room-object-{obj}" for obj in gone if obj not in states}
+        keyframes = suggestions if self.object_sequences.get(asset_id) else None
+        return kit_configuration(asset_id, self.records[asset_id], inventory, states, keyframes), hidden
+
     def current_room_objects(self):
         catalogue = self.paths.get(self.game.get())
         return self.room_objects.get(Path(catalogue).resolve()) if catalogue else None
@@ -796,13 +826,10 @@ class Workbench:
         room = bool(asset_id and self.records[asset_id]["kind"] == "room")
         if room:
             self.room_variants = available_configurations(asset_id, self.records[asset_id])
-            inventory = self.current_room_objects()
-            kit = kit_configuration(asset_id, self.records[asset_id], inventory,
-                                    self.object_states.get(asset_id))
+            kit, hidden = self.room_kit(asset_id)
             if kit:
                 self.room_variants[KIT_ROLE] = kit
-                room_id = self.records[asset_id]["metadata"].get("id")
-                for name in hidden_by_default(inventory, room_id):
+                for name in hidden:
                     if ("Show room/" + name) not in self.components:
                         self.components.add("Hide room/" + name)
             for role, config in self.room_variants.items():
@@ -1154,6 +1181,54 @@ class Workbench:
             room_id = self.records[asset]["metadata"].get("id")
             choices = self.object_states.setdefault(asset, {})
             rows = multi_state_objects(self.current_room_objects(), room_id)
+            entered, suggestions = self.object_state_evidence(asset)
+            if entered is not None or suggestions:
+                ttk.Separator(panel).pack(fill="x", pady=6)
+                line = ttk.Frame(panel)
+                line.pack(anchor="w", fill="x")
+                ttk.Label(line, text="Arrangement").pack(side="left")
+                arrangement = tk.StringVar(value=ARRANGEMENTS[self.object_arrangement.get(asset, "first")])
+                chooser = ttk.Combobox(line, textvariable=arrangement, state="readonly", width=46,
+                                       values=[ARRANGEMENTS["first"]] + ([ARRANGEMENTS["entered"]] if entered is not None else []))
+                chooser.pack(side="left", padx=6)
+                settled = len(entered or {})
+                ttk.Label(panel, foreground=MUTED, wraplength=520, justify="left",
+                          text=(f"As entered: {settled} object state(s) the entry script sets unconditionally "
+                                "(descumm-aligned, SCRIPT-STATIC ALIGNED); other objects use the index's initial "
+                                "state (ARCHIVE DECODED). Not runtime-verified: game progress and branches "
+                                "can change what is shown.") if entered is not None else
+                          "No entry-script evidence for this room.").pack(anchor="w")
+
+                def arrange(event=None):
+                    key = next(name for name, label in ARRANGEMENTS.items() if label == arrangement.get())
+                    self.object_arrangement[asset] = key
+                    choices.clear()
+                    self.components = {name for name in self.components
+                                       if not name.startswith(("Hide room/room-object-", "Show room/room-object-"))}
+                    kit, hidden = self.room_kit(asset)
+                    self.room_variants[KIT_ROLE] = kit
+                    self.components.update("Hide room/" + name for name in hidden)
+                    dialog.destroy()
+                    self.choose_media()
+                    self.root.after_idle(self.room_layers)
+
+                chooser.bind("<<ComboboxSelected>>", arrange)
+                if suggestions:
+                    sequence = tk.BooleanVar(value=bool(self.object_sequences.get(asset)))
+
+                    def toggle_sequences(sequence=sequence):
+                        self.object_sequences[asset] = sequence.get()
+                        self.room_variants[KIT_ROLE] = self.room_kit(asset)[0]
+
+                    ttk.Checkbutton(panel, variable=sequence, command=toggle_sequences,
+                                    text=f"Suggest script-backed state sequences as Create keyframes "
+                                         f"({len(suggestions)} object(s))").pack(anchor="w")
+                    for obj, suggestion in sorted(suggestions.items()):
+                        ttk.Label(panel, foreground=MUTED, text=f"  object {obj}: {suggestion['description']}"
+                                  ).pack(anchor="w")
+                    ttk.Label(panel, foreground=MUTED, wraplength=520, justify="left",
+                              text="Order and delays are descumm-aligned; breakHere is converted at 6 jiffies "
+                                   "(RUNTIME OBSERVED in Room 7); waits are given 1 s (AUTHORED).").pack(anchor="w")
             if rows:
                 ttk.Separator(panel).pack(fill="x", pady=6)
                 ttk.Label(panel, text="Object states (decoded images; which one the game shows depends on scripts)",
@@ -1163,15 +1238,17 @@ class Workbench:
                 line.pack(anchor="w", fill="x")
                 ttk.Label(line, text=(item["name"] or f"Scenery piece {item['object']}")
                           + f" · object {item['object']}").pack(side="left")
-                state = tk.StringVar(value=str(choices.get(item["object"], 1)))
+                shown = {row["object"]: int(row["image"][2:], 16)
+                         for row in (self.room_variants.get(KIT_ROLE) or {}).get("components", ())}
+                state = tk.StringVar(value=str(choices.get(item["object"], shown.get(item["object"], 1))))
                 picker = ttk.Combobox(line, textvariable=state, width=4, state="readonly",
                                       values=[str(n) for n in range(1, item["image_states"] + 1)])
                 picker.pack(side="left", padx=6)
 
                 def pick(event=None, item=item, state=state):
                     choices[item["object"]] = int(state.get())
-                    self.room_variants[KIT_ROLE] = kit_configuration(
-                        asset, self.records[asset], self.current_room_objects(), choices)
+                    self.components.discard(f"Hide room/room-object-{item['object']}")
+                    self.room_variants[KIT_ROLE] = self.room_kit(asset)[0]
                     self.choose_media()
 
                 picker.bind("<<ComboboxSelected>>", pick)

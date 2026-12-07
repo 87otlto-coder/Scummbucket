@@ -1,6 +1,7 @@
 """Command-line tools for read-only inspection and selective raw chunk export."""
 import argparse
 import os
+import shutil
 from pathlib import Path
 import json
 import sys
@@ -123,6 +124,12 @@ def main(argv=None) -> int:
     labels.add_argument("--descumm", help="descumm executable, to disassemble scripts instead of --scripts")
     labels.add_argument("--remaster-folder", help="Folder holding MusicOriginal.xwb and MusicNew.xwb")
     labels.add_argument("--vgmstream", help="vgmstream-cli executable for Special Edition playback")
+    states = sub.add_parser("object-states",
+                            help="Find object states the scripts set (descumm-aligned) for the Workbench")
+    states.add_argument("input", help="MI2 or MI1 DOS game folder (or ZIP)")
+    states.add_argument("--descumm", required=True, help="ScummVM Tools descumm executable")
+    states.add_argument("--output-dir", help="Evidence folder (default: the Workbench settings folder)")
+    states.add_argument("--workers", type=int, default=4, help="Parallel descumm processes")
     render_music = sub.add_parser("render-music", help="Render music-only MI2 DOS AdLib WAVs")
     render_music.add_argument("input", help="Directory containing MONKEY2.000 and MONKEY2.001")
     render_music.add_argument("--preset", choices=("woodtick",), default="woodtick")
@@ -362,6 +369,31 @@ def main(argv=None) -> int:
             return 1
         print(f"Rendered {report['seconds']:.2f}s of music-only AdLib audio to {args.output_dir}")
         return 0
+
+    if args.command == "object-states":
+        from .object_states import build_evidence, default_folder, write_evidence
+
+        exe = shutil.which(args.descumm) or (args.descumm if Path(args.descumm).is_file() else None)
+        if exe is None:
+            print(f"descumm was not found: {args.descumm}", file=sys.stderr)
+            return 1
+        try:
+            document = build_evidence(args.input, exe, workers=max(1, args.workers))
+            folder = args.output_dir or default_folder(document["game"], document["edition"])
+            if folder is None:
+                print("Pass --output-dir (no Workbench settings folder on this system)", file=sys.stderr)
+                return 1
+            path = write_evidence(document, folder)
+        except (ValueError, OSError, KeyError) as exc:
+            print(f"Object states failed: {exc}", file=sys.stderr)
+            return 1
+        summary = document["summary"]
+        failed = summary["statuses"].get("failed", 0)
+        print(f"Wrote {path}: {sum(summary['scripts'].values())} scripts ({failed} failed), "
+              f"{summary['objects_referenced']} objects referenced, "
+              f"{summary['entry_rooms_with_settled_states']} rooms with entry states, "
+              f"{summary['sequences']} suggested sequences")
+        return 1 if failed else 0
 
     if args.command == "music-labels":
         from .music_labels import audit_script_starts, build_labels

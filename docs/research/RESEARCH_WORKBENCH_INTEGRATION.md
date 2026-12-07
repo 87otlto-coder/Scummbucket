@@ -174,3 +174,22 @@ with Tkinter 9.0, and original private fixtures. Logs and media are under
 The [Phase 3 proposal](../PHASE3_WORKBENCH_WIRING_PLAN.md) is for owner
 review. The MI2SE exporter failure and four Room 7 scale-phase frames
 (128, 129, 332 and 1273) remain open.
+
+## C9 product audit branch (7 December 2026)
+
+The owner's local `c9-product-audit` branch (four commits on `7eb358e`) was
+never pushed, so the integration branch had the last *published* Workbench
+rather than the version in use. Symptoms on the integration branch: no music
+in Explore, many assets unclassified, and some previously animated actors
+static. Its commits were re-authored to the noreply email (content unchanged),
+published as `c9-product-audit`, and merged here without conflicts.
+
+| Check | Before C9 merge | After C9 merge |
+| --- | --- | --- |
+| Curated semantic entries (`curated_semantics.json`) | 17 (8 MI1, 9 MI2) | 260 (94 MI1, 166 MI2): 183 character, 26 creature, 18 environmental effect, 11 prop/component, 10 music, 4 animated prop, 3 interactive scenery, 3 unclassified |
+| Explore audio categories | Music, Sound effects | Adds synthesized (ADL/ROL/SPK) and sampled (SBL) audio candidates, and unknown audio roles |
+| `tests/` suite (Linux) | 712 run, 0 failures | 717 run, 0 failures; 4 Tkinter-unavailable imports only |
+
+The research animation work (object states, scene events, multi-plane depth,
+costume state) is merged but not yet wired into Workbench screens. That is
+Phase 3; until then, objects whose animation depends on it remain static.

@@ -42,8 +42,21 @@ def scene_catalogue_keys(spec, catalogue):
             raise ValueError("Room configuration does not match the packaged background")
         for component in configuration["components"]:
             key = asset_key("object", component["object"], room=source["room_id"])
-            record = assets.get(key, {}).get("source", {})
-            if record.get("sha256") != component["sha256"]:
+            metadata = assets.get(key, {})
+            if "source" in metadata:
+                # v4 catalogues fingerprint the object image chunk itself.
+                if metadata["source"].get("sha256") != component.get("sha256"):
+                    raise ValueError(f"Room configuration object provenance differs for {key}")
+                continue
+            # v5 catalogues record each decoded IMxx state by archive offset; the compiled sequence
+            # must come from that same state chunk.
+            tag = component["image"]
+            state = next((row for row in metadata.get("states", ())
+                          if row.get("tag", "").casefold() == tag.casefold() and row.get("status") == "decoded"),
+                         None)
+            sequence = spec["sequences"].get(f"object-{component['object']}-{tag}", {}).get("provenance", {})
+            if (state is None or sequence.get("state_tag") != tag
+                    or sequence.get("source_offset") != state.get("source_offset")):
                 raise ValueError(f"Room configuration object provenance differs for {key}")
     for sequence in spec["sequences"].values():
         provenance = sequence["provenance"]

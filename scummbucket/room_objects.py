@@ -1,0 +1,173 @@
+"""Room object inventory for the Workbench: what each room's objects are and where they sit.
+
+Everything here is decoded from the original archive (ARCHIVE DECODED): object names, positions,
+sizes, image-state counts, action (verb) tables, parent links and the index's initial state.
+Which states scripts select at runtime is NOT established here.
+"""
+
+from collections import Counter
+from pathlib import Path
+
+from .archive_v4 import V4Archive
+from .inspector import chunks
+from .object_relationship_audit import audit_archive, audit_v5, payload
+
+SCHEMA = "scummbucket-room-objects/1"
+FILENAME = "room-objects.json"
+
+ROLES = {
+    "object": ("interactive_scenery", "object with image"),
+    "scenery": ("room_variant_component", "scenery piece"),
+    "click_area": ("interactive_scenery", "click area"),
+    "helper": ("unclassified", "helper"),
+}
+
+
+def clean_name(raw):
+    """Object names reserve rename space with '@'; drop it and surrounding blanks."""
+    text = raw.split(b"\0")[0].decode("latin-1").rstrip("@").strip()
+    return text or None
+
+
+def decode_room_names(index, key):
+    """RNAM (v5) or RN (v4) table: room byte plus nine bytes XOR 0xFF, 0-terminated."""
+    data = bytes(byte ^ key for byte in index) if key else index
+    if data[:4] == b"RNAM":
+        body = data[8:int.from_bytes(data[4:8], "big")]
+    elif data[4:6] == b"RN":
+        body = data[6:int.from_bytes(data[:4], "little")]
+    else:
+        return {}
+    names, cursor = {}, 0
+    while cursor + 10 <= len(body) and body[cursor]:
+        raw = bytes(byte ^ 0xFF for byte in body[cursor + 1:cursor + 10])
+        names[body[cursor]] = raw.split(b"\0")[0].decode("ascii", "replace")
+        cursor += 10
+    return names
+
+
+def role(has_image, name, verbs):
+    interactive = bool(name or verbs)
+    if has_image:
+        return "object" if interactive else "scenery"
+    return "click_area" if interactive else "helper"
+
+
+def _v5_code_details(data, code):
+    """Name and verb ids from one OBCD chunk."""
+    start, size = code["offset"], code["size"]
+    name, verbs = None, []
+    for sub in chunks(data, start + 8, start + size, "OBCD"):
+        if sub.tag == "OBNA":
+            name = clean_name(data[sub.offset + 8:sub.end])
+        elif sub.tag == "VERB":
+            cursor = sub.offset + 8
+            while cursor + 3 <= sub.end and data[cursor]:
+                verbs.append(data[cursor])
+                cursor += 3
+    return name, sorted(set(verbs))
+
+
+def _v4_code_details(raw, verb_entries):
+    offset = raw[18] if len(raw) > 18 else 0
+    name = clean_name(raw[offset:]) if 18 < offset < len(raw) else None
+    return name, sorted({verb for verb, _ in verb_entries or ()}), raw[12] if len(raw) > 12 else 0
+
+
+def _record(game_key, row, name, verbs, *, position, size, parent, states, has_image, walk=None):
+    kind = role(has_image, name, verbs)
+    initial = row.get("global_initial") or {}
+    return {
+        "key": game_key, "room": row["room"], "object": row["object_id"], "name": name,
+        "role": kind, "position": position, "size": size, "walk_position": walk, "parent": parent,
+        "image_states": states, "has_image": has_image, "verbs": verbs,
+        "initial_state": initial.get("state"), "initial_class": initial.get("object_class"),
+    }
+
+
+def object_inventory(archive, source=None):
+    """Decode every room's objects from an opened V4Archive or V5Archive."""
+    rows = []
+    if isinstance(archive, V4Archive):
+        audit = audit_archive(archive)
+        index = next((data for member, data in archive.data.items() if member.upper().startswith("000")), b"")
+        room_names = decode_room_names(index, 0)
+        for row in audit["objects"]:
+            if row.get("status") != "paired" or "position" not in row:
+                continue
+            raw = payload(archive, row["code"][0])
+            name, verbs, parent = _v4_code_details(raw, row.get("verb_table", {}).get("entries"))
+            has_image = row["bitmap_status"] == "decoded"
+            rows.append(_record(f"object:{row['room']}:{row['object_id']}", row, name, verbs,
+                                position=row["position"], size=row["geometry"], parent=parent,
+                                states=1 if has_image else 0, has_image=has_image))
+    else:
+        report, data = archive.report, archive.data
+        audit = audit_v5(report, data)
+        index = _v5_index(source)
+        room_names = decode_room_names(index, 0x69) if index else {}
+        for row in audit["objects"]:
+            if row.get("status") != "paired":
+                continue
+            code = row["code"][0]
+            header = code["header"]
+            name, verbs = _v5_code_details(data, code)
+            has_image = row["bitmap_status"] != "empty"
+            image = row["image"][0]["header"] if row.get("image") else {}
+            rows.append(_record(f"object:{row['room']}:{row['object_id']}", row, name, verbs,
+                                position=header["position"], size=header["geometry"],
+                                parent=header["parent"], walk=header.get("walk_position"),
+                                states=image.get("declared_image_count", 0) if has_image else 0,
+                                has_image=has_image))
+    rooms = {}
+    for row in rows:
+        room = rooms.setdefault(str(row["room"]), {"name": room_names.get(row["room"]), "objects": []})
+        room["objects"].append(row)
+    for room in rooms.values():
+        room["objects"].sort(key=lambda item: item["object"])
+        names = Counter(item["name"] for item in room["objects"] if item["name"])
+        for item in room["objects"]:
+            item["same_name_in_room"] = names[item["name"]] if item["name"] else 1
+    return {"schema": SCHEMA, "game": archive.game, "edition": archive.edition,
+            "sources": archive.sources, "rooms": rooms,
+            "room_names": {str(number): name for number, name in sorted(room_names.items())},
+            "summary": dict(Counter(row["role"] for row in rows), objects=len(rows))}
+
+
+def _v5_index(source):
+    if source is None:
+        return b""
+    from .music_labels import read_index
+    try:
+        return read_index(source)
+    except (OSError, ValueError):
+        return b""
+
+
+def semantic_overlay(inventory):
+    """Generated names and roles for the Workbench; curated semantics still take precedence."""
+    assets = []
+    for room_id, room in inventory["rooms"].items():
+        where = f"room {room_id}" + (f" ({room['name']})" if room.get("name") else "")
+        for item in room["objects"]:
+            classification, tag = ROLES[item["role"]]
+            label = item["name"] or (f"Scenery piece {item['object']}" if item["role"] == "scenery"
+                                     else f"Object {item['object']}")
+            evidence = [f"ARCHIVE DECODED: object {item['object']} in {where}; "
+                        f"{item['image_states']} image state(s), {len(item['verbs'])} action handler(s)"]
+            tags = [tag] + (["has states"] if item["image_states"] > 1 else [])
+            assets.append({"game": inventory["game"], "edition": inventory["edition"], "key": item["key"],
+                           "classification": classification, "display_name": label, "tags": tags,
+                           "verification": "suggested", "evidence": evidence})
+    return {"schema": "scummbucket-semantic-overlay/1", "assets": assets}
+
+
+def load_inventory(catalogue_path):
+    import json
+
+    path = Path(catalogue_path).with_name(FILENAME)
+    try:
+        document = json.loads(path.read_bytes())
+    except (OSError, ValueError):
+        return None
+    return document if document.get("schema") == SCHEMA else None

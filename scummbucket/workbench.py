@@ -35,6 +35,8 @@ from .workbench_tooltips import tooltips
 from .workbench_errors import record_error
 from .workbench_music import MidiPlayer, MusicLibrary
 from .workbench_playback import MODES, ROOM_TRACKS, filter_room, room_component_rows
+from .room_objects import load_inventory as load_room_objects, semantic_overlay as room_object_overlay
+from .workbench_tree import VIEWS as TREE_VIEWS, layout as tree_layout
 from .workbench_import import OutdatedImport, build_import, checked_archive, import_receipt
 from .workbench_editor import SceneEditor, load_room, load_room_mask
 from .workbench_assets import (
@@ -58,6 +60,7 @@ class Workbench:
         self.music = MusicLibrary(preferences.path.parent / "music-labels")
         self.midi = MidiPlayer()
         self.audio_midi = None
+        self.room_objects = {}
         self.library = self.new_library()
         self.paths = {}
         self.libraries = {}
@@ -207,6 +210,12 @@ class Workbench:
         self.categories = ttk.Combobox(filters, textvariable=self.category, state="readonly", width=23)
         self.categories.pack(side="left", padx=8)
         self.categories.bind("<<ComboboxSelected>>", self.refresh)
+        self.view = tk.StringVar(value=self.preferences.data.get("explore_view", TREE_VIEWS[0]))
+        if self.view.get() not in TREE_VIEWS:
+            self.view.set(TREE_VIEWS[0])
+        views = ttk.Combobox(filters, textvariable=self.view, values=TREE_VIEWS, state="readonly", width=9)
+        views.pack(side="left", padx=(0, 8))
+        views.bind("<<ComboboxSelected>>", self.change_view)
         self.media_only = tk.BooleanVar()
         ttk.Checkbutton(filters, text="Has packaged media", variable=self.media_only,
                         command=self.refresh).pack(side="left")
@@ -417,14 +426,21 @@ class Workbench:
             cache[catalogue] = load_costume_motion(catalogue)
         return cache[catalogue].get(asset_id.key, {})
 
-    def new_library(self):
-        # Local music labels fill gaps; curated semantics still take precedence.
-        return AssetLibrary(generated_overlays=self.music.overlays())
+    def new_library(self, extra=()):
+        # Local music labels and decoded room-object names fill gaps; curated semantics still win.
+        return AssetLibrary(generated_overlays=(*self.music.overlays(), *extra))
+
+    def current_room_objects(self):
+        catalogue = self.paths.get(self.game.get())
+        return self.room_objects.get(Path(catalogue).resolve()) if catalogue else None
 
     def prepare_library(self, path, edition=None, *, verify=False):
         document = json.loads(Path(path).read_bytes())
         edition = edition or document.get("edition") or LEGACY_EDITIONS.get(document.get("game"))
-        library = self.new_library()
+        inventory = load_room_objects(path)
+        extra = (room_object_overlay(inventory),) if inventory else ()
+        library = self.new_library(extra)
+        self.room_objects[Path(path).resolve()] = inventory
         identity = library.register(path, edition=edition, verify=verify)
         return library, identity
 
@@ -715,30 +731,35 @@ class Workbench:
             self.category.set("All assets")
         self.tree.delete(*self.tree.get_children())
         self.visible = {}
-        groups = set()
         selected = None
+        rows = []
         for asset_id, record in sorted(self.records.items(), key=lambda pair: natural_key(pair[0].key)):
             annotation = self.preferences.annotation(asset_id)
             if not matches(record, annotation, self.category.get(), self.search.get(), self.media_only.get()):
                 continue
             name = asset_name(asset_id, record, annotation)
-            group = record["semantics"].get("character_group", {})
-            group_name = annotation.get("group") or group.get("name")
-            parent = ""
-            if group_name:
-                parent = ("user-group:" + annotation["group"] if annotation.get("group")
-                          else "source-group:" + group["id"])
-                if parent not in groups:
-                    self.tree.insert("", "end", iid=parent, text=group_name, open=True)
-                    groups.add(parent)
-            key = "asset:" + asset_id.key
             text = ("★ " if annotation.get("favourite") else "") + name
             if name != asset_id.key:
                 text += f" · {asset_id.key}"
-            self.tree.insert(parent, "end", iid=key, text=text)
-            self.visible[key] = asset_id
-            if asset_id == self.asset_id:
-                selected = key
+            rows.append((asset_id, record, text))
+
+        def character_group(asset_id, record):
+            annotation = self.preferences.annotation(asset_id)
+            group = record["semantics"].get("character_group", {})
+            if annotation.get("group"):
+                return "user-group:" + annotation["group"], annotation["group"]
+            if group.get("name"):
+                return "source-group:" + group["id"], group["name"]
+            return None
+
+        by_key = {"asset:" + asset_id.key: asset_id for asset_id, _, _ in rows}
+        for iid, parent, text, is_open in tree_layout(rows, self.current_room_objects(), self.view.get(),
+                                                      character_group=character_group):
+            self.tree.insert(parent, "end", iid=iid, text=text, open=is_open)
+            if iid in by_key:
+                self.visible[iid] = by_key[iid]
+                if by_key[iid] == self.asset_id:
+                    selected = iid
         self.count.configure(text=f"{len(self.visible):,} of {len(self.records):,} assets")
         if selected:
             self.tree.selection_set(selected)
@@ -746,6 +767,10 @@ class Workbench:
             self.inspect()
         else:
             self.select()
+
+    def change_view(self, event=None):
+        self.preferences.save(dict(self.preferences.data, explore_view=self.view.get()))
+        self.refresh()
 
     def select(self, event=None):
         selection = self.tree.selection()

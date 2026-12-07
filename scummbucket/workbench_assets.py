@@ -186,7 +186,10 @@ def media_options(record, annotation=None, motion=None):
         elif record["kind"] == "room" and suffix == ".zip" and role.startswith("scene_"):
             label = "Compiled room animation · " + role.removeprefix("scene_")
         elif suffix == ".png" and not role.endswith("thumbnail"):
-            label = {"room_layer": "Native room background", "atlas": "Glyph atlas"}.get(role, role)
+            from .workbench_tree import state_label
+
+            label = ({"room_layer": "Native room background", "atlas": "Glyph atlas"}.get(role)
+                     or state_label(role) or role)
         elif suffix == ".wav":
             from .mi2_audio_render import HARDWARE_NAMES
 
@@ -197,7 +200,8 @@ def media_options(record, annotation=None, motion=None):
             continue
         options.append((label, role, suffix))
     return sorted(options, key=lambda item: (
-        item[1] not in {"room_layer", "atlas"}, item[2] not in {".zip", ".wav"}, natural_key(item[0])))
+        item[1] not in {"room_layer", "atlas"}, item[2] not in {".zip", ".wav"},
+        "depth mask" in item[0], natural_key(item[0])))
 
 
 def matches(record, annotation, category, search, exported=False):

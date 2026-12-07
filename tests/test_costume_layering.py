@@ -1,17 +1,17 @@
 from types import SimpleNamespace
 import unittest
+from unittest import mock
 
 from scummbucket.costume_batch import engine_base_layers
 from scummbucket.workbench_assets import animation_labels, default_option, has_engine_actor_frames
 
 
-def fake_costume(filled):
-    """Animation table with 6 animations x 4 facings; `filled` holds (animation, slot) pairs."""
-    table = bytearray(34 + 2 * 24)
-    for animation, slot in filled:
-        index = 34 + 2 * (4 * animation + slot)
-        table[index:index + 2] = b"\x01\x00"
-    return SimpleNamespace(table_start=0, data=bytes(table), max_animation_slot=23)
+def plans(table):
+    """Patch target: {(animation, facing): (drawn limbs, cleared limbs)}."""
+    return lambda costume, animation, facing: table.get((animation, facing))
+
+
+COSTUME = SimpleNamespace(max_animation_slot=4 * 8 - 1)
 
 
 def costume_record(*roles):
@@ -20,20 +20,29 @@ def costume_record(*roles):
 
 
 class EngineLayerTests(unittest.TestCase):
+    def layers(self, table, animation, facing=90):
+        with mock.patch("scummbucket.costume_batch._limb_plan", plans(table)):
+            return [step["animation"] for step in engine_base_layers(COSTUME, animation, facing)]
+
     def test_walk_and_talk_layer_over_init_then_stand(self):
-        costume = fake_costume({(1, 1), (3, 1), (4, 1)})
-        self.assertEqual(engine_base_layers(costume, 4, 90),
-                         [{"animation": 1, "ticks": 0}, {"animation": 3, "ticks": 0}])
+        table = {(1, 90): ({0, 1}, {2}), (3, 90): ({0, 1}, {2}), (4, 90): ({1}, set())}
+        self.assertEqual(self.layers(table, 4), [1, 3])
 
     def test_stand_layers_over_init_and_init_stands_alone(self):
-        costume = fake_costume({(1, 2), (3, 2)})
-        self.assertEqual(engine_base_layers(costume, 3, 180), [{"animation": 1, "ticks": 0}])
-        self.assertEqual(engine_base_layers(costume, 1, 180), [])
+        table = {(1, 180): ({0}, set()), (3, 180): ({0, 1}, set())}
+        self.assertEqual(self.layers(table, 3, 180), [1])
+        self.assertEqual(self.layers(table, 1, 180), [])
 
-    def test_empty_or_missing_base_frames_are_skipped(self):
-        costume = fake_costume({(3, 3)})
-        self.assertEqual(engine_base_layers(costume, 2, 0), [{"animation": 3, "ticks": 0}])
-        self.assertEqual(engine_base_layers(fake_costume(set()), 2, 0), [])
+    def test_base_that_clears_a_target_limb_is_skipped(self):
+        # Costume 50: init draws a full body and clears the head limb that talk draws.
+        table = {(1, 90): ({0}, {1}), (4, 90): ({1}, set()), (6, 90): ({0}, {1}), (7, 90): ({0, 1}, set())}
+        self.assertEqual(self.layers(table, 4), [7])
+        self.assertEqual(self.layers(table, 6), [1])
+
+    def test_no_compatible_pose_means_no_layering(self):
+        table = {(1, 0): ({0}, {1}), (4, 0): ({1}, set())}
+        self.assertEqual(self.layers(table, 4, 0), [])
+        self.assertEqual(self.layers({}, 2, 0), [])
 
 
 class DefaultViewTests(unittest.TestCase):

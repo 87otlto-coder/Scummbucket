@@ -1262,7 +1262,9 @@ class Workbench:
             origin = next(iter(self.scene.track_provenance.get(name, ())), {})
             palette = origin.get("palette", {})
             room = palette.get("room", origin.get("palette_room"))
-            context = "Selected archive CLUT" if self.asset_id in self.costume_palettes else "Packaged provisional CLUT"
+            stored = origin.get("palette_source") == "storage room"
+            context = ("Selected archive CLUT" if self.asset_id in self.costume_palettes else
+                       "CLUT of the costume's storage room" if stored else "Packaged provisional CLUT")
             if room is not None:
                 context += f", room {room}"
             index = self.role.current()

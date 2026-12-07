@@ -17,7 +17,7 @@ from .game_archive import open_archive
 from .music import parse_sbl, pcm_wave, sound_rendition_chunks
 from .room_delivery import export_rooms
 
-IMPORT_SCHEMA = "scummbucket-game-import/2"
+IMPORT_SCHEMA = "scummbucket-game-import/3"
 MI2_MEMBER = re.compile(r"MONKEY2\.00[01]", re.I)
 
 

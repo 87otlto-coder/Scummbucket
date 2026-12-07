@@ -250,17 +250,19 @@
       "edition": "dos-vga",
       "key": "costume:147",
       "classification": "character",
-      "display_name": "Possible Guybrush with fishing rod",
-      "verification": "suggested",
+      "display_name": "Guybrush preparing to spit",
+      "verification": "verified",
+      "tags": ["accepted (owner)"],
       "evidence": [
-        "Visual review of the owner's M5 contact sheet, 4 December 2026; original identity and usage remain unverified."
+        "ACCEPTED (OWNER): owner identified the animation as Guybrush preparing to spit, Workbench review 7 December 2026. Corrects the 4 December 2026 reading 'Possible Guybrush with fishing rod'.",
+        "ARCHIVE DECODED: COST stored with room 87, where a room-87 script sets it on an actor (M4 actor-operations catalogue)."
       ],
       "character_group": {
         "id": "guybrush",
         "name": "Guybrush Threepwood",
-        "verification": "suggested",
+        "verification": "verified",
         "evidence": [
-          "Visual comparison of the owner's M5 contact sheet, 4 December 2026; identity and original usage remain provisional."
+          "ACCEPTED (OWNER): owner review in the Workbench, 7 December 2026."
         ]
       }
     },
@@ -413,7 +415,7 @@
     {"game": "monkey2", "edition": "dos-vga", "key": "costume:4", "classification": "character", "verification": "suggested", "tags": [], "evidence": ["C5 representative visual review in docs/research/MI2_C5_CANDIDATE_REVIEW.json."], "character_group": {"id": "chef_like", "name": "Chef-like", "verification": "suggested", "evidence": ["C5 representative visual review in docs/research/MI2_C5_CANDIDATE_REVIEW.json."]}},
     {"game": "monkey2", "edition": "dos-vga", "key": "costume:5", "classification": "creature", "verification": "suggested", "tags": [], "evidence": ["C5 representative visual review in docs/research/MI2_C5_CANDIDATE_REVIEW.json."]},
     {"game": "monkey2", "edition": "dos-vga", "key": "costume:6", "classification": "character", "verification": "suggested", "tags": [], "evidence": ["C5 representative visual review in docs/research/MI2_C5_CANDIDATE_REVIEW.json."]},
-    {"game": "monkey2", "edition": "dos-vga", "key": "costume:8", "classification": "character", "verification": "suggested", "tags": [], "evidence": ["C5 representative visual review in docs/research/MI2_C5_CANDIDATE_REVIEW.json."]},
+    {"game": "monkey2", "edition": "dos-vga", "key": "costume:8", "classification": "character", "display_name": "Librarian", "verification": "verified", "tags": ["accepted (owner)"], "evidence": ["C5 representative visual review in docs/research/MI2_C5_CANDIDATE_REVIEW.json.", "ACCEPTED (OWNER): owner identified costume 8 as the librarian, Workbench review 7 December 2026."]},
     {"game": "monkey2", "edition": "dos-vga", "key": "costume:9", "classification": "character", "verification": "suggested", "tags": [], "evidence": ["C5 representative visual review in docs/research/MI2_C5_CANDIDATE_REVIEW.json."], "character_group": {"id": "large_blue_coat_character", "name": "Large blue coat character", "verification": "suggested", "evidence": ["C5 representative visual review in docs/research/MI2_C5_CANDIDATE_REVIEW.json."]}},
     {"game": "monkey2", "edition": "dos-vga", "key": "costume:10", "classification": "character", "verification": "suggested", "tags": [], "evidence": ["C5 representative visual review in docs/research/MI2_C5_CANDIDATE_REVIEW.json."]},
     {"game": "monkey2", "edition": "dos-vga", "key": "costume:11", "classification": "prop_or_component", "verification": "suggested", "tags": ["prop or component candidate"], "evidence": ["C5 representative visual review in docs/research/MI2_C5_CANDIDATE_REVIEW.json."]},

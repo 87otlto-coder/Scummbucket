@@ -58,19 +58,51 @@ def preview_canvas(costume, facing, tracks):
 ENGINE_BASE_FRAMES = (1, 3)
 
 
+def _limb_plan(costume, animation, facing):
+    """(drawn limbs, explicitly cleared limbs) for a non-empty slot, else None."""
+    from .costume_playback import _limb_records
+
+    slot = 4 * animation + DIRECTION_SLOTS[facing]
+    if slot > costume.max_animation_slot:
+        return None
+    pointer = costume.table_start + 34 + 2 * slot
+    if costume.data[pointer:pointer + 2] == b"\0\0":
+        return None
+    try:
+        records = list(_limb_records(costume, animation, facing))
+    except ValueError:
+        return None
+    return ({limb for limb, start, _ in records if start != 65535},
+            {limb for limb, start, _ in records if start == 65535})
+
+
 def engine_base_layers(costume, animation, facing):
-    """Init/stand frames the engine has already applied when this animation starts."""
-    steps = []
-    for frame in ENGINE_BASE_FRAMES:
-        if frame >= animation and animation in ENGINE_BASE_FRAMES:
-            break
-        slot = 4 * frame + DIRECTION_SLOTS[facing]
-        if slot > costume.max_animation_slot:
+    """Base poses the engine would already show when this animation starts.
+
+    Init (1) and stand (3) layer under every other frame when the costume has a stand
+    frame. A base that explicitly clears a limb the target draws is a full pose of its
+    own (for example a body cel that already has a head), so it is skipped. Without a
+    stand frame, a scene pose that draws the target's limbs plus the rest of the body
+    is used instead, and nothing is layered when no such pose exists.
+    """
+    target = _limb_plan(costume, animation, facing)
+    if target is None or animation == 1:
+        return []
+    drawn, _ = target
+    bases = [frame for frame in ENGINE_BASE_FRAMES if frame != animation and (animation != 3 or frame == 1)]
+    plans = {frame: _limb_plan(costume, frame, facing) for frame in bases}
+    compatible = [frame for frame in bases if plans[frame] is not None and not plans[frame][1] & drawn]
+    if animation == 3 or plans.get(3) is not None:
+        return [{"animation": frame, "ticks": 0} for frame in compatible]
+    if compatible:
+        return [{"animation": frame, "ticks": 0} for frame in compatible]
+    for frame in range(costume.max_animation_slot // 4 + 1):
+        if frame in (animation, *ENGINE_BASE_FRAMES):
             continue
-        pointer = costume.table_start + 34 + 2 * slot
-        if costume.data[pointer:pointer + 2] != b"\0\0":
-            steps.append({"animation": frame, "ticks": 0})
-    return steps
+        plan = _limb_plan(costume, frame, facing)
+        if plan is not None and drawn < plan[0] and not plan[1] & drawn:
+            return [{"animation": frame, "ticks": 0}]
+    return []
 
 
 def costume_package(costume, raw, source, palette, provenance_source, animation, facing,
@@ -109,6 +141,7 @@ def costume_package(costume, raw, source, palette, provenance_source, animation,
                 "costume_id": source["id"], "source_offset": source["source_offset"],
                 "source_length": source["byte_length"], "sha256": reference("costume.cost")["sha256"],
                 "animation": animation, "facing": facing, "palette_room": provenance_source["room_id"],
+                "palette_source": provenance_source.get("palette_source", "fallback room"),
                 **({"archive_member": source["source"]} if "source" in source else {}),
                 "initialization": initialization,
                 "layering": layering,
@@ -128,27 +161,56 @@ def costume_package(costume, raw, source, palette, provenance_source, animation,
 
 
 def export_costumes(archive, output, *, palette_room, tick_ms=100, preview_ms=6000,
-                    costume_ids=(), initializers=(), engine_layers=True):
+                    costume_ids=(), initializers=(), engine_layers=True, storage_palettes=True):
     if type(tick_ms) is not int or tick_ms < 1 or not 1 <= preview_ms <= 600_000:
         raise ValueError("Use a positive tick and a preview of at most 600000 ms")
     v4 = V4Archive.open(archive)
+    palettes = {}
     if v4 is not None:
-        links = {row["id"]: dict(row, source_offset=row["offset"], byte_length=row["size"])
+        links = {row["id"]: dict(row, source_offset=row["offset"], byte_length=row["size"],
+                                 room_id=row.get("location"))
                  for row in v4.entries if row["kind"] == "costume" and row["status"] == "located"}
-        room, = [row for row in v4.entries if row["kind"] == "room" and row["id"] == palette_room]
-        palette = v4.background(palette_room)["initial_palette"]
-        provenance_source = {"archive": v4.sources, "room_id": palette_room, "room_sha256": room["sha256"]}
+        room_rows = {row["id"]: row for row in v4.entries if row["kind"] == "room"}
+        archive_sources = v4.sources
+
+        def room_palette(room_id):
+            row = room_rows.get(room_id)
+            if row is None or row.get("status", "located") != "located":
+                return None
+            return v4.background(room_id)["initial_palette"], row["sha256"]
     else:
         report, data = read_archive(archive)
         links = linked_costumes(report)
-        rooms = report["scene_inventory"]["rooms"]
-        room, = [row for row in rooms if row["room_id"] == palette_room]
-        offset, length = room["room_offset"], room["room_size"]
-        clut, = [child for child in chunks(data, offset + 8, offset + length, str(archive))
-                 if child.tag == "CLUT" and child.length == 776]
-        palette = data[clut.offset + 8:clut.end]
-        provenance_source = {"archive": report["sources"], "room_id": palette_room,
-                             "room_sha256": sha256(data[offset:offset + length]).hexdigest()}
+        room_rows = {row["room_id"]: row for row in report["scene_inventory"]["rooms"]}
+        archive_sources = report["sources"]
+
+        def room_palette(room_id):
+            row = room_rows.get(room_id)
+            if row is None:
+                return None
+            offset, length = row["room_offset"], row["room_size"]
+            cluts = [child for child in chunks(data, offset + 8, offset + length, str(archive))
+                     if child.tag == "CLUT" and child.length == 776]
+            if len(cluts) != 1:
+                return None
+            return data[cluts[0].offset + 8:cluts[0].end], sha256(data[offset:offset + length]).hexdigest()
+
+    def palette_for(room_id, kind):
+        if room_id not in palettes:
+            try:
+                palettes[room_id] = room_palette(room_id)
+            except (KeyError, ValueError):
+                palettes[room_id] = None
+        found = palettes[room_id]
+        if found is None:
+            return None
+        palette, digest = found
+        return palette, {"archive": archive_sources, "room_id": room_id, "room_sha256": digest,
+                         "palette_source": kind}
+
+    fallback = palette_for(palette_room, "fallback room")
+    if fallback is None:
+        raise ValueError(f"Palette room {palette_room} has no usable CLUT")
     selected = sorted(set(costume_ids) or links.keys())
     if set(selected) - links.keys():
         raise ValueError("One or more costume IDs have no linked COST resource")
@@ -176,13 +238,17 @@ def export_costumes(archive, output, *, palette_room, tick_ms=100, preview_ms=60
         except ValueError as exc:
             rows.append({"costume": costume_id, "status": "failed", "reason": str(exc)})
             continue
+        # A costume is drawn with the CLUT of the room it is stored in when that room has one.
+        stored = palette_for(source.get("room_id"), "storage room") if storage_palettes else None
+        palette, provenance_source = stored or fallback
         for slot in range(costume.max_animation_slot + 1):
             animation, facing = slot // 4, tuple(DIRECTION_SLOTS)[slot % 4]
             init = overrides.pop((costume_id, animation, facing), None)
             layering = "explicit"
             if init is None:
                 init = engine_base_layers(costume, animation, facing) if engine_layers else []
-                layering = "engine-default" if init else "none"
+                layering = ("none" if not init else "engine-default"
+                            if all(step["animation"] in ENGINE_BASE_FRAMES for step in init) else "inferred-pose")
             row = {"costume": costume_id, "animation": animation, "facing": facing}
             rows.append(row)
             pointer = costume.table_start + 34 + 2 * slot
@@ -208,7 +274,7 @@ def export_costumes(archive, output, *, palette_room, tick_ms=100, preview_ms=60
     for costume_id, animation, facing in sorted(overrides):
         rows.append(dict(costume=costume_id, animation=animation, facing=facing,
                          status="failed", reason="Initializer targets an unavailable direction"))
-    manifest = {"schema": "scummbucket-media-input/1", "sources": provenance_source["archive"], "media": media}
+    manifest = {"schema": "scummbucket-media-input/1", "sources": archive_sources, "media": media}
     manifest_path = snapshot(output, "costume-media", manifest)
     result = {"schema": "scummbucket-costume-batch/1", "palette_room": palette_room, "tick_ms": tick_ms,
               "preview_ms": preview_ms, "media_manifest": manifest_path.name, "selections": rows}

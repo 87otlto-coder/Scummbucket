@@ -110,6 +110,7 @@ def costume_playback(scene):
     tick, kind = audit["tick_ms"], audit["kind"]
     count, intro, period = audit["total_ticks"], audit["intro_ticks"], audit["period_ticks"]
     layered = {"engine-default": " · over engine init + stand frames (default layering)",
+               "inferred-pose": " · over a matching scene pose (inferred layering)",
                "explicit": " · initialized"}
     suffix = " · authored tick timing" + (layered.get(audit["layering"], "") if audit["initialization"] else "")
     if kind == "bounded":

@@ -27,6 +27,7 @@ from hashlib import sha256
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 from tempfile import TemporaryDirectory
 
@@ -417,6 +418,113 @@ def reference_index(rows, rects):
     return index, unresolved
 
 
+_SOUNDCARD_TEST = re.compile(r"^unless \(VAR_SOUNDCARD == (\d+)\) goto ([0-9A-Fa-f]+);$")
+_CONSTANT_ASSIGNMENT = re.compile(r"^(Var\[\d+\]) = (\d+);$")
+# ScummVM engines/scumm/vars.cpp (ScummEngine::setSoundCardVar): 0 PC speaker, 1 Tandy, 2 CMS,
+# 3 AdLib, 4 Roland (DOS MI1 with an MT-32/General MIDI device).
+SOUNDCARDS = {0: "PC speaker", 1: "Tandy", 2: "CMS", 3: "AdLib", 4: "Roland MT-32"}
+
+
+def soundcard_tables(rows):
+    """Variables a script sets differently per sound card (``unless (VAR_SOUNDCARD == n)``).
+
+    Static reading: constant assignments between the test and its jump target are made when
+    the card is ``n``; when that branch ends in an unconditional jump, the assignments between
+    the target and that jump's own target are made otherwise.
+    """
+    tables = {}
+    for row in rows:
+        if row["status"] != "verified":
+            continue
+        events = row["events"]
+        for index, event in enumerate(events):
+            found = _SOUNDCARD_TEST.match(event["text"])
+            if not found:
+                continue
+            card, target = int(found[1]), int(found[2], 16)
+            branch = [item for item in events if event["offset"] < item["offset"] < target]
+            other_end = None
+            if branch and branch[-1].get("operation") == "goto" and branch[-1]["target"] > target:
+                other_end = branch[-1]["target"]
+            other = [item for item in events if other_end and target <= item["offset"] < other_end]
+            for side, items in (("when", branch), ("otherwise", other)):
+                for item in items:
+                    assigned = _CONSTANT_ASSIGNMENT.match(item["text"])
+                    if not assigned or item["opcode"] & 0x80:
+                        continue
+                    entry = tables.setdefault(assigned[1], {"script": row["label"], "card": card,
+                                                            "card_name": SOUNDCARDS.get(card, f"card {card}"),
+                                                            "test_offset": event["offset"]})
+                    if entry["script"] != row["label"]:
+                        continue  # reported below as also_set_by
+                    entry[side] = int(assigned[2])
+                    entry[f"{side}_offset"] = item["offset"]
+    # A table is only trusted while no other verified instruction writes the variable.
+    for row in rows:
+        if row["status"] != "verified":
+            continue
+        for event in row["events"]:
+            name = event["text"].split(" ", 1)[0]
+            entry = tables.get(name)
+            if entry is None or not re.match(re.escape(name) + r" [-+*/|&]?= ", event["text"]):
+                continue
+            if row["label"] == entry["script"] and event["offset"] in (entry.get("when_offset"), entry.get("otherwise_offset")):
+                continue
+            entry.setdefault("also_set_by", []).append(f"{row['label']} @{event['offset']}")
+    return tables
+
+
+def sound_evidence(rows):
+    """Every descumm-verified startSound/startMusic/stopSound/stopMusic, by sound number.
+
+    A constant operand is SCRIPT-STATIC ALIGNED when descumm prints the same number. A
+    variable resolved from a constant in the same straight-line block is ``resolved_variable``;
+    a variable set per sound card (``soundcard_tables``) yields one reference per card value
+    (``soundcard_variable``). Anything else stays unresolved.
+    """
+    tables = soundcard_tables(rows)
+    references = defaultdict(list)
+    unresolved = []
+    counts = Counter()
+    for row in rows:
+        if row["status"] != "verified":
+            continue
+        for block in segments(row["events"]):
+            for index, event in enumerate(block):
+                if event["kind"] != "sound":
+                    continue
+                base = {"script": row["label"], "kind": row["kind"], "room": row.get("room"),
+                        "offset": event["offset"], "operation": event["operation"],
+                        "text_agrees": event["text_agrees"]}
+                operand = event["operands"].get("sound")
+                if operand is None:
+                    counts[(event["operation"], "none")] += 1
+                    unresolved.append(dict(base, mode="none"))
+                    continue
+                operand = resolve(operand, block, index)
+                mode = operand["mode"]
+                if mode in ("constant", "resolved_variable"):
+                    references[operand["value"]].append(dict(base, mode=mode, variable=operand.get("variable")))
+                elif (operand.get("variable") in tables and {"when", "otherwise"} <= tables[operand["variable"]].keys()
+                      and not tables[operand["variable"]].get("also_set_by")):
+                    table = tables[operand["variable"]]
+                    mode = "soundcard_variable"
+                    for side, card in (("when", table["card_name"]), ("otherwise", f"not {table['card_name']}")):
+                        references[table[side]].append(dict(base, mode=mode, variable=operand["variable"],
+                                                             soundcard=card, table_script=table["script"]))
+                else:
+                    unresolved.append(dict(base, mode=mode, variable=operand.get("variable")))
+                counts[(event["operation"], mode)] += 1
+    return {
+        "soundcard_tables": tables,
+        "references": {str(sound): refs for sound, refs in sorted(references.items())},
+        "unresolved": unresolved,
+        "summary": {"operations": {f"{operation} {mode}": count for (operation, mode), count in sorted(counts.items())},
+                    "sounds_referenced": len(references),
+                    "text_disagrees": sum(not ref["text_agrees"] for refs in references.values() for ref in refs)},
+    }
+
+
 def build_evidence(source, exe, *, workers=4):
     """Disassemble every script of a game and write nothing; return the evidence document."""
     from .game_archive import open_archive
@@ -476,6 +584,7 @@ def build_evidence(source, exe, *, workers=4):
         "sequences": runs,
         "references": {str(obj): refs for obj, refs in sorted(references.items())},
         "scripts": scripts,
+        "sounds": sound_evidence(rows),
     }
 
 

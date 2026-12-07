@@ -5,7 +5,9 @@ Indexes live outside Git in the Workbench settings folder
 semantic overlay (names, room context) and a playback map:
 
 * ``music_midi_<TAG>``: DOS MIDI rendition, played through the Windows MIDI
-  sequencer. Instruments are General MIDI approximations, not AdLib or MT-32.
+  sequencer. Instruments are General MIDI approximations, not AdLib or MT-32. MI1 AdLib
+  previews carry a ``note`` and are labelled "approximation": their OPL instruments have no
+  General MIDI program at all, so only the notes are reproduced.
 * ``se_<bank>_<stream>``: Special Edition recording, decoded on demand with
   vgmstream from the owner's local banks into the Workbench cache.
 """
@@ -54,6 +56,8 @@ class MusicLibrary:
         for row in entry.get("midi", []):
             sequences = row.get("sequences", 1)
             note = f" · sequence 1 of {sequences}" if sequences > 1 else ""
+            if row.get("note"):
+                note += " · approximation"
             options.append((f"DOS music · {TAG_NAMES.get(row['tag'], row['tag'])} · MIDI preview{note}",
                             f"music_midi_{row['tag']}", ".mid"))
         remaster = document.get("remaster", {})

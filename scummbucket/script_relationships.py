@@ -301,6 +301,18 @@ def object_operation_name(opcode, version):
     return None
 
 
+def sound_operation_name(opcode):
+    """Sound operation of a v4/v5 opcode (script_v5.cpp setupOpcodes; v4 inherits these).
+
+    0x1C/0x9C o5_startSound, 0x3C/0xBC o5_stopSound and 0x02/0x82 o5_startMusic take one
+    byte-or-variable sound number (PARAM_1); 0x20 o5_stopMusic takes none and stops every
+    sound. 0xA0 is stopObjectCode, not a parallel stopMusic.
+    """
+    if opcode == 0x20:
+        return "stopMusic"
+    return SOUND_OPS.get(opcode & 0x7F)
+
+
 def variable_name(word):
     """descumm's spelling of a direct variable reference (ScummEngine::readVar)."""
     if word & 0x8000:
@@ -450,6 +462,18 @@ def object_events(body, output, version, *, minimum_offset=0, required_offsets=(
         if name:
             operands = _decode_object_operation(body, offset, limit, opcode, version, name)
             events.append(dict(base, kind="object", operation=name, operands=operands,
+                               text_agrees=operand_constants(operands) == printed_numbers(text.split("(", 1)[-1])))
+            continue
+        sound = sound_operation_name(opcode)
+        if sound:
+            operands = {}
+            cursor = offset + 1
+            if sound != "stopMusic":
+                operands["sound"], cursor = object_operand(body, cursor, limit, bool(opcode & 0x80), 1)
+            if cursor != limit:
+                raise ValueError(f"{sound} at {offset:#x} consumed {cursor - offset} bytes, "
+                                 f"descumm placed the next instruction {limit - offset} bytes on")
+            events.append(dict(base, kind="sound", operation=sound, operands=operands,
                                text_agrees=operand_constants(operands) == printed_numbers(text.split("(", 1)[-1])))
             continue
         timing = _decode_timing(body, offset, limit, opcode)

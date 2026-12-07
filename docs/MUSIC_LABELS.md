@@ -48,3 +48,28 @@ plays it through its General MIDI synth, so the instruments are an approximation
 When the remaster folder and vgmstream are set, named cues also get **Special Edition · original
 soundtrack recording** and **· new arrangement**. Each stream is decoded once into the Workbench
 `music-cache` folder.
+
+## MI1 (DOS VGA floppy)
+
+The same command accepts the MI1 game folder. It converts every music rendition to a standard MIDI
+file and, with `--descumm`, adds script evidence:
+
+```
+python -m scummbucket music-labels "F:\…\MonkeyIsland_DOS_VGA" --descumm "…\descumm.exe" ^
+  --special-edition-root "F:\Dev\SCUMMBUCKET\FIXTURE"
+```
+
+The index goes to `%LOCALAPPDATA%\ScummBucket\music-labels\monkey-dos-vga-floppy\`.
+
+| Input | Role | Evidence label |
+|---|---|---|
+| MI1 `RO` sounds (150–168) | MT-32 stream → MIDI (MidiParser_RO: 120 PPQN, 240 ticks/s) | ENGINE-SOURCE BACKED |
+| MI1 `AD` music (100–118) | AdLib track → MIDI (convertADResource tempo, lead-in, loop flag) | ENGINE-SOURCE BACKED |
+| descumm of every script | startSound/stopSound with constant or variable operands; the global-script-1 sound-card table | SCRIPT-STATIC ALIGNED |
+| Special Edition search | Records whether MI1 Special Edition files exist (none so far) | — |
+
+In the Workbench, MI1 music shows **DOS music · Roland MT-32 · MIDI preview** or
+**DOS music · AdLib · MIDI preview · approximation**: AdLib instruments are OPL settings with no
+General MIDI equivalent, so only the notes are reproduced. Sound descriptions name the rooms that
+start each sound and, for music, the AdLib/MT-32 partner with the note-comparison result. See
+`docs/research/MI1_AUDIO_EVIDENCE_20261207.md`.

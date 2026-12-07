@@ -17,7 +17,9 @@ from .game_archive import open_archive
 from .music import parse_sbl, pcm_wave, sound_rendition_chunks
 from .room_delivery import export_rooms
 
-IMPORT_SCHEMA = "scummbucket-game-import/5"
+# /6: MI1 sounds whose strict parse fails (sound 110) are catalogued by the bounded-prefix
+# recovery, recorded on each rendition and in coverage.sound_recoveries.
+IMPORT_SCHEMA = "scummbucket-game-import/6"
 MI2_MEMBER = re.compile(r"MONKEY2\.00[01]", re.I)
 
 

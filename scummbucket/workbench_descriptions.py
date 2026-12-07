@@ -114,8 +114,48 @@ MI1_MUSIC_ADLIB_BYTES = 1000
 MI1_PAIR_OFFSET = 50
 
 
-def mi1_sound_overlay(catalogue):
+PAIR_WORDS = {"agree": "notes agree", "partly": "notes partly agree", "differ": "arrangement differs"}
+
+
+def _where_played(entry, rooms):
+    """'rooms 2 (monkey-1), 3 (monkey-2); global scripts 149' from a labels entry."""
+    parts = []
+    places = [f"{row['room']} ({row['name'] or rooms.get(str(row['room'])) or 'unnamed'})"
+              for row in entry.get("rooms", ())]
+    if places:
+        parts.append(("room " if len(places) == 1 else "rooms ") + ", ".join(places[:6])
+                     + (", …" if len(places) > 6 else ""))
+    scripts = [str(row["script"]) for row in entry.get("global_scripts", ())]
+    if scripts:
+        parts.append(("global script " if len(scripts) == 1 else "global scripts ") + ", ".join(scripts[:6])
+                     + (", …" if len(scripts) > 6 else ""))
+    return "; ".join(parts)
+
+
+def _pair_text(pair, own, other, hardware):
+    comparison = pair.get("comparison") or {}
+    verdict = comparison.get("verdict")
+    share = f"{comparison.get('mt32_matched', 0) * 100:.0f}% of the MT-32 notes"
+    script = pair["script"].replace("global ", "global script ", 1)
+    picked = f"{script} picks it or sound {other} by sound card"
+    if verdict == "agree":
+        return f"{hardware} version of sound {other}: {picked}, and the notes agree ({share} match)."
+    if verdict == "partly":
+        return f"Plays instead of sound {other}: {picked}; the notes only partly agree ({share} match)."
+    if verdict == "differ":
+        return (f"Plays instead of sound {other}: {picked}; the notes mostly differ ({share} match), "
+                "so treat it as a different arrangement for the same moment.")
+    return f"Plays instead of sound {other}: {picked}."
+
+
+def mi1_sound_overlay(catalogue, labels=None):
     sounds = {asset["metadata"].get("id"): asset for asset in _assets(catalogue, "sound")}
+    entries = (labels or {}).get("sounds", {})
+    rooms = (labels or {}).get("rooms", {})
+    pairs = {}
+    for pair in (labels or {}).get("pairs", ()):
+        pairs[pair["mt32"]] = (pair, pair["adlib"], "MT-32")
+        pairs[pair["adlib"]] = (pair, pair["mt32"], "AdLib")
 
     def parts(asset):
         return {row["tag"].strip(): row.get("size", 0) for row in asset["metadata"].get("renditions", ())}
@@ -137,32 +177,73 @@ def mi1_sound_overlay(catalogue):
             continue
         sizes = ", ".join(f"{tag} {size} bytes" for tag, size in sorted(found.items()))
         evidence = [f"ARCHIVE DECODED: renditions {sizes}"]
-        if set(found) == {"ROL"}:
-            pair = number - MI1_PAIR_OFFSET
-            piece = pair - 99 if adlib_music(pair) else None
-            evidence.append("MT-32-only sound in the 150+ range; MI1 music pieces pair an AdLib sound 50 lower "
-                            "(sizes track pair by pair; curated main theme 110 / 160)")
-            rows.append(_row(catalogue, asset["key"], classification="music", tags=["music", "MT-32 version"],
-                             name=f"Music piece {piece} · MT-32" if piece else None, evidence=evidence,
-                             description=f"Likely the MT-32 version of sound {pair}." if piece else None))
-        elif found.get("ADL", 0) >= MI1_MUSIC_ADLIB_BYTES:
-            piece = number - 99
-            paired = number + MI1_PAIR_OFFSET in sounds
-            evidence.append(f"AdLib part of {found['ADL']} bytes; effects stay under ~300 bytes")
-            rows.append(_row(catalogue, asset["key"], classification="music", tags=["music", "AdLib version"],
-                             name=f"Music piece {piece} · AdLib + PC speaker", evidence=evidence,
-                             description=f"Likely paired with the MT-32 sound {number + MI1_PAIR_OFFSET}." if paired else None))
+        if any(row.get("recovery") for row in asset["metadata"].get("renditions", ())):
+            evidence.append("ARCHIVE DECODED (bounded-prefix recovery): a trailing chunk overruns the resource; "
+                            "only the complete leading renditions are kept")
+        entry = entries.get(str(number), {})
+        where = _where_played(entry, rooms)
+        script = entry.get("script", {})
+        context = []
+        if where:
+            context.append(f"Started in {where}.")
+            modes = ", ".join(sorted(script.get("modes", {})))
+            evidence.append(f"SCRIPT-STATIC ALIGNED: descumm-verified startSound in {where} ({modes})")
+        midi = {row["tag"]: row for row in entry.get("midi", ())}
+        pair = pairs.get(number)
+        tags = []
+        if set(found) == {"ROL"} or found.get("ADL", 0) >= MI1_MUSIC_ADLIB_BYTES:
+            mt32 = set(found) == {"ROL"}
+            hardware = "MT-32" if mt32 else "AdLib + PC speaker"
+            partner = (pair[1] if pair else number - MI1_PAIR_OFFSET if mt32 else number + MI1_PAIR_OFFSET)
+            adlib_number = partner if mt32 else number
+            piece = adlib_number - 99 if adlib_music(adlib_number) else None
+            tags = ["music", "MT-32 version" if mt32 else "AdLib version"]
+            if pair:
+                tags.append("script-paired")
+                comparison = pair[0].get("comparison") or {}
+                if comparison.get("verdict"):
+                    tags.append(PAIR_WORDS[comparison["verdict"]])
+                    evidence.append(
+                        f"ENGINE-SOURCE BACKED note comparison: {comparison['mt32_matched'] * 100:.0f}% of "
+                        f"{comparison['mt32_notes']} MT-32 notes and {comparison['adlib_matched'] * 100:.0f}% of "
+                        f"{comparison['adlib_notes']} AdLib notes matched (verdict {comparison['verdict']})")
+                evidence.append(pair[0]["evidence"])
+                context.insert(0, _pair_text(pair[0], number, partner, "MT-32" if mt32 else "AdLib"))
+            elif mt32:
+                evidence.append("MT-32-only sound in the 150+ range; MI1 music pieces pair an AdLib sound 50 lower "
+                                "(sizes track pair by pair; curated main theme 110 / 160)")
+                if piece:
+                    context.insert(0, f"Likely the MT-32 version of sound {partner}.")
+            else:
+                evidence.append(f"AdLib part of {found['ADL']} bytes; effects stay under ~300 bytes")
+                if partner in sounds:
+                    context.insert(0, f"Likely paired with the MT-32 sound {partner}.")
+            row = midi.get("ROL" if mt32 else "ADL")
+            if row:
+                context.append(f"{row['duration_seconds']:.1f} s" + (", loops" if row.get("loops") else "") + ".")
+            rows.append(_row(catalogue, asset["key"], classification="music", tags=tags,
+                             name=f"Music piece {piece} · {hardware}" if piece else None, evidence=evidence,
+                             description=" ".join(context) or None))
         else:
             evidence.append("Small AdLib part (effects are at most ~300 bytes; music parts start at 1.6 KB)")
-            rows.append(_row(catalogue, asset["key"], classification="sound_effect", tags=["sound effect"],
-                             evidence=evidence))
+            tags = ["sound effect"]
+            if where:
+                tags.append("script context")
+            elif entries:
+                tags.append("no script starts it")
+                context.append("No descumm-verified script starts it with a fixed number "
+                               "(costume sound commands were not checked).")
+            first = entry.get("rooms", [{}])[0] if entry.get("rooms") else None
+            name = (f"Sound effect {number} · {first['name']}" if first and first.get("name") else None)
+            rows.append(_row(catalogue, asset["key"], classification="sound_effect", tags=tags, name=name,
+                             evidence=evidence, description=" ".join(context) or None))
     return rows
 
 
 def sound_overlay(catalogue, labels):
     """Sound roles: MI2 from renditions, Special Edition naming and MIDI length; MI1 from its renditions."""
     if catalogue.get("game") == "monkey":
-        return mi1_sound_overlay(catalogue)
+        return mi1_sound_overlay(catalogue, labels)
     if catalogue.get("game") != "monkey2":
         return []
     sounds = (labels or {}).get("sounds", {})

@@ -17,6 +17,23 @@ from .object_images import ImageDecodeError
 from .palette_probe import PaletteProbeError
 
 
+def catalogue_renditions(archive, entry):
+    """(renditions, recovery record or None) for one v4 sound.
+
+    Strict parsing first. When it fails, the bounded-prefix recovery keeps only complete
+    leading hardware chunks (for example MI1 sound 110, whose trailing chunk overruns the
+    resource); each recovered rendition carries the method and the strict diagnostic, and the
+    returned record goes into the catalogue's ``coverage.sound_recoveries``. A sound that
+    neither reading accepts raises ValueError and stays a delivery failure.
+    """
+    try:
+        return archive.sound_renditions(entry), None
+    except ValueError as strict:
+        renditions = archive.sound_renditions(entry, allow_bounded_prefix=True)
+        return renditions, {"sound": entry["id"], "method": "bounded_direct_hardware_prefix",
+                            "diagnostic": str(strict), "renditions": [row["tag"].strip() for row in renditions]}
+
+
 def export_rooms(source, output, rooms=None, *, include_fonts=False, include_objects=False,
                  costume_manifest=None, include_sounds=False):
     archive = open_archive(source)
@@ -127,7 +144,8 @@ def export_rooms(source, output, rooms=None, *, include_fonts=False, include_obj
                 publish_file(output / filename, stream, ref["sha256"])
             costumes[ref["key"]]["media"].append(dict(role=ref["role"], path=filename, sha256=ref["sha256"]))
     if include_sounds:
-        pending = []
+        pending, recoveries = [], []
+        catalogue["coverage"]["sound_recoveries"] = recoveries
         for entry in archive.entries:
             if entry["kind"] != "sound" or entry["status"] == "unused":
                 continue
@@ -135,8 +153,11 @@ def export_rooms(source, output, rooms=None, *, include_fonts=False, include_obj
             if entry["status"] == "located":
                 try:
                     # The native reader selects the first rendition of each hardware type.
+                    renditions, recovery = catalogue_renditions(archive, entry)
+                    if recovery:
+                        recoveries.append(recovery)
                     available = {}
-                    for rendition in archive.sound_renditions(entry):
+                    for rendition in renditions:
                         available.setdefault(rendition["hardware"], rendition)
                     metadata["renditions"] = list(available.values())
                     pending.extend(dict(sound=entry["id"], hardware=hardware, tag=rendition["tag"],
@@ -152,7 +173,8 @@ def export_rooms(source, output, rooms=None, *, include_fonts=False, include_obj
     payload = (json.dumps(catalogue, indent=2, sort_keys=True) + "\n").encode()
     publish_file(output / "catalogue.json", BytesIO(payload), sha256(payload).hexdigest())
     return {"exported": room_count, "masks": mask_count, "fonts": font_count,
-            "glyphs": glyph_count, "object_states": object_states, "object_masks": object_masks, "failures": failures}
+            "glyphs": glyph_count, "object_states": object_states, "object_masks": object_masks, "failures": failures,
+            "sound_recoveries": catalogue["coverage"].get("sound_recoveries", [])}
 
 
 def main():

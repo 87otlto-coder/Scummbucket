@@ -114,8 +114,9 @@ def main(argv=None) -> int:
     music.add_argument("--woodtick-trace", action="store_true",
                        help="Include the original archive's static Woodtick-to-Bar trace")
     labels = sub.add_parser("music-labels",
-                            help="Name MI2 sounds from Special Edition cue tables and DOS scripts for the Workbench")
-    labels.add_argument("input", help="MI2 DOS game folder or ZIP")
+                            help="Name MI2 sounds from Special Edition cue tables and DOS scripts for the Workbench; "
+                                 "for MI1, convert its MT-32/AdLib music to MIDI and add script context")
+    labels.add_argument("input", help="MI2 or MI1 DOS game folder or ZIP")
     labels.add_argument("--output-dir", help="Index folder (default: the Workbench settings folder)")
     labels.add_argument("--edition", default="dos-vga", help="Catalogue edition the labels apply to")
     labels.add_argument("--cue-map", help="Special Edition cue map CSV (Bank, Stream, CueName)")
@@ -124,6 +125,8 @@ def main(argv=None) -> int:
     labels.add_argument("--descumm", help="descumm executable, to disassemble scripts instead of --scripts")
     labels.add_argument("--remaster-folder", help="Folder holding MusicOriginal.xwb and MusicNew.xwb")
     labels.add_argument("--vgmstream", help="vgmstream-cli executable for Special Edition playback")
+    labels.add_argument("--special-edition-root",
+                        help="MI1 only: folder to search (read-only) for MI1 Special Edition files")
     states = sub.add_parser("object-states",
                             help="Find object states the scripts set (descumm-aligned) for the Workbench")
     states.add_argument("input", help="MI2 or MI1 DOS game folder (or ZIP)")
@@ -394,6 +397,30 @@ def main(argv=None) -> int:
               f"{summary['entry_rooms_with_settled_states']} rooms with entry states, "
               f"{summary['sequences']} suggested sequences")
         return 1 if failed else 0
+
+    if args.command == "music-labels" and _is_mi1(args.input):
+        from . import mi1_music
+        from .object_states import build_evidence
+
+        output = args.output_dir
+        if output is None:
+            root = os.environ.get("LOCALAPPDATA")
+            if not root:
+                print("Pass --output-dir (no Workbench settings folder on this system)", file=sys.stderr)
+                return 1
+            output = Path(root) / "ScummBucket" / "music-labels" / f"{mi1_music.GAME}-{mi1_music.EDITION}"
+        try:
+            evidence = build_evidence(args.input, args.descumm) if args.descumm else None
+            search = (mi1_music.find_special_edition(args.special_edition_root)
+                      if args.special_edition_root else None)
+            document = mi1_music.build_labels(args.input, output, evidence=evidence, special_edition_search=search)
+        except (ValueError, OSError, KeyError) as exc:
+            print(f"Music labels failed: {exc}", file=sys.stderr)
+            return 1
+        summary = document["summary"]
+        print(f"Wrote {output}: {summary['midi_files']} MIDI previews, {summary['script_context']} sounds started "
+              f"by scripts, pairs {summary['pairs']}, {len(document['midi_failures'])} MIDI failures")
+        return 1 if document["midi_failures"] else 0
 
     if args.command == "music-labels":
         from .music_labels import audit_script_starts, build_labels
@@ -839,3 +866,12 @@ def main(argv=None) -> int:
         for d in report["diagnostics"]:
             print(f"{d['severity'].upper()} {d['code']}: {d['message']}", file=sys.stderr)
     return 0 if report["status"] == "success" else 2
+
+
+def _is_mi1(source):
+    from .archive_v4 import V4Archive
+
+    try:
+        return V4Archive.open(Path(source)) is not None
+    except (OSError, ValueError):
+        return False

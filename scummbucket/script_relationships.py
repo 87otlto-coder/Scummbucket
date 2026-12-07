@@ -483,12 +483,355 @@ def object_events(body, output, version, *, minimum_offset=0, required_offsets=(
         called = re.match(r"(startScript|chainScript|startObject)\((\d+)?", text)
         if called:
             row = dict(base, kind="call", operation=called[1])
-            if called[2] is not None and not opcode & 0x80:
-                row["script"] = int(called[2])
+            if called[1] == "startObject":
+                # o5_startObject: object word (PARAM_1), verb byte (PARAM_2), word varargs.
+                row.update(_decode_call_operands(body, offset, limit, opcode, (("object", 0x80, 2), ("verb", 0x40, 1)),
+                                                 text))
+            else:
+                if called[2] is not None and not opcode & 0x80:
+                    row["script"] = int(called[2])
+                row.update(_decode_call_operands(body, offset, limit, opcode, (("script_operand", 0x80, 1),), text))
             events.append(row)
+            continue
+        scene = scene_event(body, offset, limit, opcode, text, version)
+        if scene is not None:
+            events.append(dict(base, **scene))
             continue
         events.append(dict(base, kind="other"))
     return events
+
+
+# ---------------------------------------------------------------------------
+# Actors, verbs, script calls and cutscenes (SCUMM v4 and v5)
+#
+# ENGINE-SOURCE BACKED, ScummVM tree TOOLS\ScummVM-MI2-iMUSE-Trace-20261128:
+#   script_v5.cpp  setupOpcodes (opcode families below), o5_actorOps (subopcode
+#                  switch and the GF_SMALL_HEADER convertTable), o5_verbOps,
+#                  o5_putActor, o5_putActorAtObject, o5_putActorInRoom,
+#                  o5_walkActorTo, o5_walkActorToObject, o5_walkActorToActor,
+#                  o5_animateActor, o5_faceActor, o5_loadRoom, o5_loadRoomWithEgo,
+#                  o5_startScript, o5_chainScript, o5_startObject, o5_stopScript,
+#                  o5_cutscene, o5_endCutscene, o5_beginOverride, getWordVararg,
+#                  getVarOrDirectByte / getVarOrDirectWord (words are signed).
+#   script_v4.cpp  ScummEngine_v4::setupOpcodes inherits all of these unchanged.
+#   scumm.cpp      ScummEngine_v4 constructor: GF_SMALL_HEADER is always set for v4,
+#                  so v4 actorOps subopcodes go through convertTable.
+#   script.cpp     ScummEngine::resStrLen (0xFF escapes; codes other than 1, 2, 3 and 8
+#                  carry two more bytes) for actor and verb names.
+#   string.cpp     convertMessageToString: 0xFE is also an escape in v4-v6 text.
+#   actor.cpp      Actor::animateActor (chore = 0x3F - (anim >> 2) + 2; 2 stop,
+#                  3 set direction, 4 turn, else start animation; oldDirToNewDir).
+# ---------------------------------------------------------------------------
+
+# Converted subopcode -> (descumm name, record key, operand widths). Width 2 is a signed word.
+ACTOR_SUBOPS = {
+    0: ("Dummy", "dummy", (1,)), 1: ("Costume", "costume", (1,)), 2: ("WalkSpeed", "walk_speed", (1, 1)),
+    3: ("Sound", "sound", (1,)), 4: ("WalkAnimNr", "walk_frame", (1,)), 5: ("TalkAnimNr", "talk_frames", (1, 1)),
+    6: ("StandAnimNr", "stand_frame", (1,)), 7: ("Animation", "animation", (1, 1, 1)), 8: ("Init", "init", ()),
+    9: ("Elevation", "elevation", (2,)), 10: ("AnimationDefault", "animation_default", ()),
+    11: ("Palette", "palette", (1, 1)), 12: ("TalkColor", "talk_color", (1,)), 13: ("Name", "name", "string"),
+    14: ("InitAnimNr", "init_frame", (1,)), 16: ("Width", "width", (1,)), 17: ("Scale", "scale", (1, 1)),
+    18: ("NeverZClip", "never_zclip", ()), 19: ("SetZClip", "always_zclip", (1,)),
+    20: ("IgnoreBoxes", "ignore_boxes", ()), 21: ("FollowBoxes", "follow_boxes", ()),
+    22: ("AnimSpeed", "animation_speed", (1,)), 23: ("Shadow", "shadow", (1,)),
+}
+# o5_actorOps convertTable, applied as (sub & 0xE0) | table[(sub & 0x1F) - 1] for GF_SMALL_HEADER.
+V4_ACTOR_CONVERT = (1, 0, 0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 20)
+VERB_SUBOPS = {
+    1: ("Image", "image_object", (2,)), 2: ("Text", "name", "string"), 3: ("Color", "color", (1,)),
+    4: ("HiColor", "hicolor", (1,)), 5: ("SetXY", "position", (2, 2)), 6: ("On", "on", ()),
+    7: ("Off", "off", ()), 8: ("Delete", "delete", ()), 9: ("New", "new", ()),
+    16: ("DimColor", "dimcolor", (1,)), 17: ("Dim", "dim", ()), 18: ("Key", "key", (1,)),
+    19: ("Center", "center", ()), 20: ("SetToString", "string_resource", (2,)),
+    22: ("SetToObject", "object_image", (2, 1)), 23: ("BackColor", "backcolor", (1,)),
+}
+# family test, operation, kind, operands as (key, mode bit or None for a fixed operand, width)
+SCENE_OPS = (
+    (lambda op: op & 0x1F == 0x01, "putActor", "actor", (("actor", 0x80, 1), ("x", 0x40, 2), ("y", 0x20, 2))),
+    (lambda op: op & 0x1F == 0x1E, "walkActorTo", "actor", (("actor", 0x80, 1), ("x", 0x40, 2), ("y", 0x20, 2))),
+    (lambda op: op & 0x3F == 0x0E, "putActorAtObject", "actor", (("actor", 0x80, 1), ("object", 0x40, 2))),
+    (lambda op: op & 0x3F == 0x36, "walkActorToObject", "actor", (("actor", 0x80, 1), ("object", 0x40, 2))),
+    (lambda op: op & 0x3F == 0x0D, "walkActorToActor", "actor",
+     (("actor", 0x80, 1), ("target_actor", 0x40, 1), ("distance", None, 1))),
+    (lambda op: op & 0x3F == 0x11, "animateActor", "actor", (("actor", 0x80, 1), ("animation", 0x40, 1))),
+    (lambda op: op & 0x3F == 0x2D, "putActorInRoom", "actor", (("actor", 0x80, 1), ("room", 0x40, 1))),
+    (lambda op: op & 0x3F == 0x09, "faceActor", "actor", (("actor", 0x80, 1), ("object", 0x40, 2))),
+    (lambda op: op & 0x3F == 0x24, "loadRoomWithEgo", "room",
+     (("object", 0x80, 2), ("room", 0x40, 1), ("x", None, 2), ("y", None, 2))),
+    (lambda op: op & 0x7F == 0x72, "loadRoom", "room", (("room", 0x80, 1),)),
+    (lambda op: op & 0x7F == 0x62, "stopScript", "script", (("script", 0x80, 1),)),
+)
+_STRING_SUBOPS = ("Name", "Text")
+
+
+def signed_operand(body, cursor, limit, variable, width):
+    """object_operand, with immediate words read as signed (fetchScriptWordSigned)."""
+    operand, cursor = object_operand(body, cursor, limit, variable, width)
+    if operand["mode"] == "constant" and width == 2 and operand["value"] >= 0x8000:
+        operand["value"] -= 0x10000
+    return operand, cursor
+
+
+def script_string(body, cursor, limit):
+    """A script string as resStrLen measures it: raw bytes, end cursor and whether 0xFF escapes occur."""
+    start, escapes = cursor, False
+    while True:
+        if cursor >= limit:
+            raise ValueError(f"Unterminated string at {start:#x}")
+        byte = body[cursor]
+        cursor += 1
+        if byte == 0:
+            return body[start:cursor - 1], cursor, escapes
+        if byte == 0xFF:
+            escapes = True
+            if cursor >= limit:
+                raise ValueError(f"Truncated string escape at {cursor:#x}")
+            code = body[cursor]
+            cursor += 1 if code in (1, 2, 3, 8) else 3
+
+
+def descumm_string(raw):
+    """How descumm prints an escape-free string: printable ASCII as is, other bytes as \\xNN."""
+    return "".join(chr(byte) if 0x20 <= byte < 0x7F else f"\\x{byte:02X}" for byte in raw)
+
+
+def string_operand(raw, escapes):
+    """A string operand. ``escapes`` marks 0xFF codes and 0xFE codes, which string.cpp
+    (convertMessageToString) also treats as escapes in v4-v6; their text is not plain."""
+    text = raw.decode("latin-1")
+    return {"mode": "string", "value": text, "escapes": escapes or 0xFE in raw}
+
+
+def split_top(text):
+    """Split at top-level commas, ignoring commas inside brackets, parentheses and quotes."""
+    parts, depth, quoted, escape, current = [], 0, False, False, []
+    for char in text:
+        if quoted:
+            current.append(char)
+            if escape:
+                escape = False
+            elif char == "\\":
+                escape = True
+            elif char == '"':
+                quoted = False
+            continue
+        if char == '"':
+            quoted = True
+        elif char in "([":
+            depth += 1
+        elif char in ")]":
+            depth -= 1
+        elif char == "," and depth == 0:
+            parts.append("".join(current).strip())
+            current = []
+            continue
+        current.append(char)
+    tail = "".join(current).strip()
+    if tail or parts:
+        parts.append(tail)
+    return parts
+
+
+def parse_call(text):
+    """'Name(args);' -> (Name, args) for descumm's printed instruction text, or (None, None)."""
+    found = re.match(r"^\s*([A-Za-z_][A-Za-z0-9_]*)\((.*)\)\s*;?\s*$", text, re.S)
+    return (found[1], found[2]) if found else (None, None)
+
+
+def signed_numbers(text):
+    """Signed numbers descumm printed outside variable references."""
+    previous = None
+    while previous != text:
+        previous, text = text, _VARIABLE_TEXT.sub("", text)
+    return [int(value) for value in re.findall(r"-?\d+", _NAMED_VARIABLE.sub("", text))]
+
+
+def constants(operands):
+    return [operand["value"] for operand in operands.values()
+            if isinstance(operand, dict) and operand.get("mode") == "constant"]
+
+
+def _decode_operands(body, cursor, limit, opcode, spec):
+    operands = {}
+    for key, bit, width in spec:
+        if bit is None:
+            if cursor + width > limit:
+                raise ValueError(f"Truncated fixed operand at {cursor:#x}")
+            value = int.from_bytes(body[cursor:cursor + width], "little", signed=width == 2)
+            operands[key] = {"mode": "constant", "value": value}
+            cursor += width
+        else:
+            operands[key], cursor = signed_operand(body, cursor, limit, bool(opcode & bit), width)
+    return operands, cursor
+
+
+def _decode_vararg(body, cursor, limit):
+    """getWordVararg: (mode byte, word-or-variable)* terminated by 0xFF."""
+    values = []
+    while True:
+        if cursor >= limit:
+            raise ValueError(f"Missing vararg terminator at {cursor:#x}")
+        mode = body[cursor]
+        cursor += 1
+        if mode == 0xFF:
+            return values, cursor
+        value, cursor = signed_operand(body, cursor, limit, bool(mode & 0x80), 2)
+        values.append(value)
+
+
+def _decode_call_operands(body, offset, limit, opcode, spec, text):
+    """Operands and varargs of startScript/chainScript/startObject, checked against descumm."""
+    try:
+        operands, cursor = _decode_operands(body, offset + 1, limit, opcode, spec)
+        args, cursor = _decode_vararg(body, cursor, limit)
+        if cursor != limit:
+            raise ValueError(f"call at {offset:#x} consumed {cursor - offset} bytes, "
+                             f"descumm placed the next instruction {limit - offset} bytes on")
+    except ValueError as exc:
+        return {"decode_error": str(exc), "text_agrees": False}
+    expected = constants(operands) + [arg["value"] for arg in args if arg["mode"] == "constant"]
+    _, printed = parse_call(text)
+    out = {"operands": operands, "args": args,
+           "text_agrees": printed is not None and signed_numbers(printed) == expected}
+    if "object" in operands:
+        out["object"] = operands["object"].get("value") if operands["object"]["mode"] == "constant" else None
+        out["verb"] = operands["verb"].get("value") if operands["verb"]["mode"] == "constant" else None
+    return out
+
+
+def _decode_list_op(body, offset, limit, opcode, version, verb):
+    """actorOps / verbOps: head operand, then subopcodes until 0xFF."""
+    head, cursor = signed_operand(body, offset + 1, limit, bool(opcode & 0x80), 1)
+    subops = []
+    while True:
+        if cursor >= limit:
+            raise ValueError(f"Missing {'verbOps' if verb else 'actorOps'} terminator at {offset:#x}")
+        raw = body[cursor]
+        cursor += 1
+        if raw == 0xFF:
+            break
+        sub = raw
+        if not verb and version == 4:
+            index = (raw & 0x1F) - 1
+            if not 0 <= index < len(V4_ACTOR_CONVERT):
+                raise ValueError(f"v4 actorOps subopcode {raw:#x} has no convertTable entry at {cursor - 1:#x}")
+            sub = (raw & 0xE0) | V4_ACTOR_CONVERT[index]
+        table = VERB_SUBOPS if verb else ACTOR_SUBOPS
+        entry = table.get(sub & 0x1F)
+        if entry is None:
+            raise ValueError(f"Unknown {'verbOps' if verb else 'actorOps'} subopcode {raw:#x} at {cursor - 1:#x}")
+        name, key, widths = entry
+        if not verb and version == 4 and sub & 0x1F == 17:
+            widths = (1,)  # o5_actorOps SO_ACTOR_SCALE: one byte in version 4
+        row = {"name": name, "key": key, "subopcode": raw, "operands": []}
+        if widths == "string":
+            raw_text, cursor, escapes = script_string(body, cursor, limit)
+            row["operands"].append(string_operand(raw_text, escapes))
+        else:
+            for bit, width in zip((0x80, 0x40, 0x20), widths):
+                operand, cursor = signed_operand(body, cursor, limit, bool(sub & bit), width)
+                row["operands"].append(operand)
+        subops.append(row)
+    if cursor != limit:
+        raise ValueError(f"{'verbOps' if verb else 'actorOps'} at {offset:#x} consumed {cursor - offset} bytes, "
+                         f"descumm placed the next instruction {limit - offset} bytes on")
+    return head, subops
+
+
+def _list_agreement(text, head, subops):
+    """(numbers agree, strings agree or None when not comparable) for actorOps/verbOps text."""
+    _, args = parse_call(text)
+    if args is None:
+        return False, None
+    parts = split_top(args)
+    if len(parts) != 2 or not parts[1].startswith("[") or not parts[1].endswith("]"):
+        return False, None
+    if signed_numbers(parts[0]) != constants({"head": head}):
+        return False, None
+    items = split_top(parts[1][1:-1])
+    if len(items) != len(subops):
+        return False, None
+    strings = None
+    for item, sub in zip(items, subops):
+        name, inner = parse_call(item)
+        if name != sub["name"]:
+            return False, None
+        if sub["name"] in _STRING_SUBOPS and sub["operands"] and sub["operands"][0]["mode"] == "string":
+            operand = sub["operands"][0]
+            raw = operand["value"].encode("latin-1")
+            if operand["escapes"] or b'"' in raw or b"\\" in raw:
+                continue  # descumm expands escapes into calls; not compared
+            agrees = inner == f'"{descumm_string(raw)}"'
+            strings = agrees if strings is None else strings and agrees
+            continue
+        values = [operand["value"] for operand in sub["operands"] if operand["mode"] == "constant"]
+        if signed_numbers(inner) != values:
+            return False, None
+    return True, strings
+
+
+def scene_event(body, offset, limit, opcode, text, version):
+    """Actor, verb, room, script and cutscene instructions, or None.
+
+    Decode failures are kept on the event (``decode_error``) instead of failing the script,
+    so the existing object-state evidence never depends on these decoders.
+    """
+    if opcode & 0x7F in (0x13, 0x7A):
+        verb = opcode & 0x7F == 0x7A
+        out = {"kind": "verb" if verb else "actor", "operation": "verbOps" if verb else "actorOps"}
+        try:
+            head, subops = _decode_list_op(body, offset, limit, opcode, version, verb)
+        except ValueError as exc:
+            return dict(out, decode_error=str(exc), text_agrees=False)
+        agrees, strings = _list_agreement(text, head, subops)
+        return dict(out, operands={"verb" if verb else "actor": head}, subops=subops,
+                    text_agrees=agrees, string_agrees=strings)
+    if opcode == 0x40:
+        out = {"kind": "cutscene", "operation": "cutscene"}
+        try:
+            args, cursor = _decode_vararg(body, offset + 1, limit)
+            if cursor != limit:
+                raise ValueError(f"cutscene at {offset:#x} does not fill the descumm span")
+        except ValueError as exc:
+            return dict(out, decode_error=str(exc), text_agrees=False)
+        _, printed = parse_call(text)
+        return dict(out, args=args, text_agrees=printed is not None and signed_numbers(printed) == [
+            arg["value"] for arg in args if arg["mode"] == "constant"])
+    if opcode == 0xC0:
+        return {"kind": "cutscene", "operation": "endCutscene", "text_agrees": limit == offset + 1}
+    if opcode == 0x58:
+        if limit != offset + 2:
+            return {"kind": "cutscene", "operation": "override", "decode_error": "override span", "text_agrees": False}
+        operation = "beginOverride" if body[offset + 1] else "endOverride"
+        return {"kind": "cutscene", "operation": operation, "text_agrees": text.startswith(operation)}
+    for test, name, kind, spec in SCENE_OPS:
+        if not test(opcode):
+            continue
+        out = {"kind": kind, "operation": name}
+        try:
+            operands, cursor = _decode_operands(body, offset + 1, limit, opcode, spec)
+            if cursor != limit:
+                raise ValueError(f"{name} at {offset:#x} consumed {cursor - offset} bytes, "
+                                 f"descumm placed the next instruction {limit - offset} bytes on")
+        except ValueError as exc:
+            return dict(out, decode_error=str(exc), text_agrees=False)
+        _, printed = parse_call(text)
+        return dict(out, operands=operands,
+                    text_agrees=printed is not None and signed_numbers(printed) == constants(operands))
+    return None
+
+
+def animation_command(value):
+    """Actor::animateActor meaning of a v3-v6 animateActor operand."""
+    chore = 0x3F - (value >> 2) + 2
+    direction = (270, 90, 180, 0)[value & 3]
+    if chore == 2:
+        return {"command": "stop_walking"}
+    if chore == 3:
+        return {"command": "set_direction", "direction": direction}
+    if chore == 4:
+        return {"command": "turn_to_direction", "direction": direction}
+    return {"command": "start_animation", "frame": value}
 
 
 def main():

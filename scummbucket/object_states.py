@@ -34,7 +34,9 @@ from tempfile import TemporaryDirectory
 from .descumm_verification import _MAX_SCRIPT_SIZE
 from .script_relationships import ENGINE_SOURCE, OBJECT_DESCUMM_FLAGS, object_events, verb_entries
 
-SCHEMA = "scummbucket-object-states/1"
+SCHEMA = "scummbucket-object-states/2"
+# Version 1 files (object states and sounds only) stay readable; every v1 field is unchanged in v2.
+READABLE_SCHEMAS = (SCHEMA, "scummbucket-object-states/1")
 FILENAME = "object-states.json"
 FOLDER = "object-states"
 JIFFY_MS = 1000 / 60
@@ -525,12 +527,74 @@ def sound_evidence(rows):
     }
 
 
+def costume_ids(archive):
+    """Costume resource numbers present in the archive (ARCHIVE DECODED directory entries)."""
+    from .archive_v4 import V4Archive
+
+    if isinstance(archive, V4Archive):
+        return sorted({entry["id"] for entry in archive.entries
+                       if entry["kind"] == "costume" and entry.get("status") == "located"})
+    return sorted({entry["id"] for entry in archive.report["directory_links"]["entries"]
+                   if entry["directory"] == "DCOS" and entry["status"] == "linked"})
+
+
+def scene_evidence(rows, inventory, costumes, sounds):
+    """Schema 2 sections: actors, verbs, object verb handlers, room context, where sounds play."""
+    from . import script_scene_evidence as scene
+
+    names = {int(room): value.get("name") for room, value in inventory["rooms"].items()}
+    setups = scene.actor_setups(rows)
+    per_costume = scene.costume_summaries(setups, names)
+    verbs, variable_verbs = scene.verb_table(rows)
+    handlers, handler_counts = scene.object_handlers(rows, verbs)
+    rooms = scene.room_context(rows, setups, names, soundcard_tables(rows))
+    sounds["played_in"] = scene.played_in(sounds["references"], rows, names)
+    named = [costume for costume, entry in per_costume.items() if entry["distinct_names"]]
+    lettered = [costume for costume, entry in per_costume.items()
+                if any(any(char.isalpha() for char in name) for name in entry["distinct_names"])]
+    names_set = [record for setup in setups for record in setup["records"] if isinstance(record.get("name"), str)]
+    excluded = Counter(event["kind"] for row in rows for event in row["events"]
+                       if event["kind"] in ("actor", "verb", "call", "cutscene", "room", "script")
+                       and not scene.verified(event))
+    summary = {
+        "costumes_in_archive": len(costumes),
+        "costumes_set_by_scripts": sum(bool(entry["set_by"]) for entry in per_costume.values()),
+        "costumes_with_names": len(named),
+        "costumes_with_names_in_archive": len(set(map(int, named)) & set(costumes)),
+        "costumes_with_letter_names": len(lettered),
+        "costumes_set_not_in_archive": sorted(int(costume) for costume, entry in per_costume.items()
+                                              if entry["set_by"] and int(costume) not in costumes),
+        "actor_names_set": len(names_set),
+        "actor_names_linked_to_costume": sum(isinstance(record.get("costume"), int) or "costume_in_script" in record
+                                             for record in names_set),
+        "actor_setup_scripts": len(setups),
+        "actor_records": sum(len(setup["records"]) for setup in setups),
+        "verbs_with_constant_ids": len(verbs),
+        "interface_verbs": sorted(int(verb) for verb, entry in verbs.items() if entry["interface"]),
+        "verbops_with_variable_ids": variable_verbs,
+        "handlers": handler_counts,
+        "rooms_with_entry_context": len(rooms),
+        "rooms_with_sound_on_entry": sum(any(item["sound"] is not None for item in room["sound_starts"])
+                                         for room in rooms.values()),
+        "rooms_with_actors_on_entry": sum(bool(room["actors"]) for room in rooms.values()),
+        "scene_events_excluded_unverified": dict(excluded),
+        "sounds_with_played_in": len(sounds["played_in"]),
+    }
+    return {
+        "actors": {"setups": setups, "costumes": per_costume, "actors": scene.actor_summaries(setups)},
+        "verbs": verbs,
+        "object_handlers": handlers,
+        "room_context": {str(room): value for room, value in sorted(rooms.items())},
+    }, summary
+
+
 def build_evidence(source, exe, *, workers=4):
     """Disassemble every script of a game and write nothing; return the evidence document."""
     from .game_archive import open_archive
     from .room_objects import object_inventory
 
     archive = open_archive(source)
+    costumes = costume_ids(archive)
     inventory = object_inventory(archive, source)
     version, rows = script_sources(archive)
     disassemble(rows, exe, version, workers)
@@ -569,6 +633,8 @@ def build_evidence(source, exe, *, workers=4):
         "single_image_hidden_objects": len(hidden),
         "single_image_hidden_objects_referenced": len(referenced),
     }
+    sounds = sound_evidence(rows)
+    scene, summary["scene"] = scene_evidence(rows, inventory, costumes, sounds)
     return {
         "schema": SCHEMA, "game": inventory["game"], "edition": inventory["edition"], "scumm_version": version,
         "sources": inventory["sources"],
@@ -584,7 +650,8 @@ def build_evidence(source, exe, *, workers=4):
         "sequences": runs,
         "references": {str(obj): refs for obj, refs in sorted(references.items())},
         "scripts": scripts,
-        "sounds": sound_evidence(rows),
+        "sounds": sounds,
+        **scene,
     }
 
 
@@ -618,7 +685,7 @@ class ObjectStateLibrary:
             for path in sorted(self.folder.glob(f"*/{FILENAME}")):
                 try:
                     document = json.loads(path.read_bytes())
-                    if document.get("schema") != SCHEMA:
+                    if document.get("schema") not in READABLE_SCHEMAS:
                         raise ValueError(f"unexpected schema {document.get('schema')!r}")
                     self.documents[(document["game"], document["edition"])] = document
                 except (OSError, ValueError, KeyError) as exc:
@@ -638,6 +705,26 @@ class ObjectStateLibrary:
     def room_sequences(self, game, edition, room_id):
         document = self.document(game, edition)
         return [run for run in (document or {}).get("sequences", ()) if run.get("room") == room_id]
+
+    # Schema 2 readers. Each returns None (or an empty result) for a version 1 file.
+
+    def verb_names(self, game, edition):
+        """verb id -> in-game name from verbOps (SCRIPT-STATIC ALIGNED), only verbs with a name."""
+        verbs = (self.document(game, edition) or {}).get("verbs", {})
+        return {int(verb): entry["name"] for verb, entry in verbs.items() if entry.get("name")}
+
+    def costume(self, game, edition, costume_id):
+        """Names, rooms, positions and talk colours linked to a costume, or None."""
+        return (self.document(game, edition) or {}).get("actors", {}).get("costumes", {}).get(str(costume_id))
+
+    def room_context(self, game, edition, room_id):
+        """Entry-script and started-local events of a room (music, actors, object states), or None."""
+        return (self.document(game, edition) or {}).get("room_context", {}).get(str(room_id))
+
+    def object_handlers(self, game, edition, room_id, object_id):
+        """Verb handlers of one object with their ordered events, or None."""
+        handlers = (self.document(game, edition) or {}).get("object_handlers", {})
+        return handlers.get(f"{room_id}:{object_id}")
 
 
 def entered_arrangement(inventory, room_id, entered):

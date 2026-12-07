@@ -19,6 +19,7 @@ ROLES = {
     "object": ("interactive_scenery", "object with image"),
     "scenery": ("room_variant_component", "scenery piece"),
     "click_area": ("interactive_scenery", "click area"),
+    "hotspot": ("interactive_scenery", "script hotspot"),
     "helper": ("unclassified", "helper"),
 }
 
@@ -46,11 +47,15 @@ def decode_room_names(index, key):
     return names
 
 
-def role(has_image, name, verbs):
+def role(has_image, name, verbs, size=None):
+    """Decoded role. An unnamed, actionless object with a box is a hotspot scripts test directly
+    (room 31's drawer grid, room 32's drawer click areas, room 108's copy-protection regions)."""
     interactive = bool(name or verbs)
     if has_image:
         return "object" if interactive else "scenery"
-    return "click_area" if interactive else "helper"
+    if interactive:
+        return "click_area"
+    return "hotspot" if size and size[0] > 0 and size[1] > 0 else "helper"
 
 
 def _v5_code_details(data, code):
@@ -75,7 +80,7 @@ def _v4_code_details(raw, verb_entries):
 
 
 def _record(game_key, row, name, verbs, *, position, size, parent, states, has_image, walk=None):
-    kind = role(has_image, name, verbs)
+    kind = role(has_image, name, verbs, size)
     initial = row.get("global_initial") or {}
     image = row.get("image") or [{}]
     return {
@@ -200,8 +205,8 @@ def semantic_overlay(inventory):
         where = f"room {room_id}" + (f" ({room['name']})" if room.get("name") else "")
         for item in room["objects"]:
             classification, tag = ROLES[item["role"]]
-            label = item["name"] or (f"Scenery piece {item['object']}" if item["role"] == "scenery"
-                                     else f"Object {item['object']}")
+            label = item["name"] or {"scenery": f"Scenery piece {item['object']}",
+                                     "hotspot": f"Hotspot {item['object']}"}.get(item["role"], f"Object {item['object']}")
             evidence = [f"ARCHIVE DECODED: object {item['object']} in {where}; "
                         f"{item['image_states']} image state(s), {len(item['verbs'])} action handler(s)"]
             tags = [tag] + (["has states"] if item["image_states"] > 1 else [])
@@ -219,4 +224,10 @@ def load_inventory(catalogue_path):
         document = json.loads(path.read_bytes())
     except (OSError, ValueError):
         return None
-    return document if document.get("schema") == SCHEMA else None
+    if document.get("schema") != SCHEMA:
+        return None
+    # Roles are re-derived on load so refinements apply to existing imports without a rebuild.
+    for room in document.get("rooms", {}).values():
+        for item in room["objects"]:
+            item["role"] = role(item["has_image"], item["name"], item["verbs"], item.get("size"))
+    return document

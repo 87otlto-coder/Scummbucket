@@ -62,6 +62,19 @@ class DescriptionTests(unittest.TestCase):
         self.assertEqual(self.rows()["sound:1"]["classification"], "sound_effect")
         self.assertNotIn("sound:4", self.rows())
 
+    def test_objects_picked_up_by_scripts_become_inventory_props(self):
+        evidence = {"references": {"324": [{"operation": "pickupObject", "script": "room 32 local 206"},
+                                            {"operation": "setOwnerOf", "script": "room 32 local 206"}],
+                                   "319": [{"operation": "setState", "script": "room 32 entry"}]}}
+        inventory = {"rooms": {"32": {"objects": [
+            {"object": 324, "name": None, "has_image": False, "role": "helper"},
+            {"object": 319, "name": None, "has_image": True, "role": "scenery"}]}}}
+        rows = {row["key"]: row for row in overlays(CATALOGUE, inventory=inventory, evidence=evidence)["assets"]
+                if row["key"].startswith("object:")}
+        self.assertEqual(list(rows), ["object:32:324"])
+        self.assertEqual(rows["object:32:324"]["classification"], "prop")
+        self.assertEqual(rows["object:32:324"]["display_name"], "Inventory item 324")
+
     def test_other_games_get_no_sound_rule(self):
         document = overlays(dict(CATALOGUE, game="monkey"), labels=LABELS)
         self.assertFalse([row for row in document["assets"] if row["key"].startswith("sound:")])

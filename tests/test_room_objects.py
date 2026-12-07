@@ -49,6 +49,8 @@ class RoomObjectTests(unittest.TestCase):
         self.assertEqual(role(True, None, []), "scenery")
         self.assertEqual(role(False, "door", [2]), "click_area")
         self.assertEqual(role(False, None, []), "helper")
+        self.assertEqual(role(False, None, [], [80, 40]), "hotspot")
+        self.assertEqual(role(False, None, [], [0, 0]), "helper")
 
     def test_overlay_is_valid_and_names_unnamed_pieces(self):
         overlay = semantic_overlay(INVENTORY)

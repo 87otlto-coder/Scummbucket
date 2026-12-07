@@ -7,8 +7,9 @@ from collections import defaultdict
 
 VIEWS = ("By type", "By room")
 
-ROLE_GROUPS = {"click_area": "Click areas", "scenery": "Scenery pieces", "helper": "Helpers"}
-ROLE_ORDER = ("object", "scenery", "click_area", "helper")
+ROLE_GROUPS = {"click_area": "Click areas", "hotspot": "Script hotspots", "scenery": "Scenery pieces",
+               "helper": "Helpers"}
+ROLE_ORDER = ("object", "scenery", "click_area", "hotspot", "helper")
 
 
 def object_index(inventory):

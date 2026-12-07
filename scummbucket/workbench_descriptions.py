@@ -138,8 +138,27 @@ def sound_overlay(catalogue, labels):
     return rows
 
 
+def picked_up_overlay(catalogue, inventory, evidence):
+    """Objects a verified script picks up or gives an owner: inventory props (SCRIPT-STATIC ALIGNED)."""
+    items = {item["object"]: (room_id, item) for room_id, room in (inventory or {}).get("rooms", {}).items()
+             for item in room["objects"]}
+    rows = []
+    for number, references in sorted((evidence or {}).get("references", {}).items(), key=lambda pair: int(pair[0])):
+        taken = sorted({row.get("script") for row in references
+                        if row.get("operation") in ("pickupObject", "setOwnerOf") and row.get("script")})
+        if not taken or int(number) not in items:
+            continue
+        room_id, item = items[int(number)]
+        rows.append(_row(catalogue, f"object:{room_id}:{number}",
+                         name=item["name"] or f"Inventory item {number}", classification="prop",
+                         tags=["inventory item", "picked up by script"],
+                         evidence=[f"SCRIPT-STATIC ALIGNED: pickupObject/setOwnerOf in {', '.join(taken)}"]))
+    return rows
+
+
 def overlays(catalogue, *, inventory=None, labels=None, evidence=None):
     """All generated overlays for one game import, as a single overlay document."""
     rows = (room_overlay(catalogue, inventory) + font_overlay(catalogue)
-            + script_overlay(catalogue, evidence, inventory) + sound_overlay(catalogue, labels))
+            + script_overlay(catalogue, evidence, inventory) + sound_overlay(catalogue, labels)
+            + picked_up_overlay(catalogue, inventory, evidence))
     return {"schema": SCHEMA, "assets": rows}

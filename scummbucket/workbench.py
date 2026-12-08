@@ -612,7 +612,9 @@ class Workbench:
             self.status.set(
                 f"{operation} {receipt['asset_count']:,} assets and {receipt['references']:,} media links "
                 f"from {receipt['source']} · {receipt['decode_failures']:,} media issues, "
-                f"{receipt['unavailable_costume_selections']:,} unavailable costume selections. See Coverage.")
+                f"{receipt['unavailable_costume_selections']:,} unavailable costume selections. See Coverage."
+                + (f" Skipped {len(receipt['inaccessible_cache_folders'])} earlier import folder(s) Windows "
+                   "would not let this account open." if receipt.get("inaccessible_cache_folders") else ""))
 
         self.submit(f"Import original DOS game from {path}",
                     lambda: build_import(path, self.import_cache, self.import_progress.put),

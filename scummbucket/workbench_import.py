@@ -1,11 +1,14 @@
 """Build a private Workbench catalogue from user-selected original game files."""
 
+from contextlib import contextmanager
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
 import re
+import secrets
+import shutil
 import struct
-from tempfile import TemporaryDirectory
 
 from .archive_v4 import MEMBER, V4Archive
 from .asset_catalogue import build_catalogue
@@ -94,6 +97,53 @@ def native_samples(catalogue, inspection, workspace):
     return output / rendered["media_manifest"], issues
 
 
+@contextmanager
+def staging_directory(parent, prefix):
+    """A scratch folder that is later renamed into the shared library cache.
+
+    tempfile.mkdtemp creates folders with mode 0o700, which Python 3.13+ on Windows turns
+    into a protected ACL that only the folder's owner (plus SYSTEM and elevated
+    Administrators) can open. A rename keeps that ACL, so a library built by one Windows
+    identity (an elevated or sandboxed process) became unreadable to the person's normal
+    Workbench. A plain mkdir inherits the cache folder's own permissions instead.
+    """
+    folder = Path(parent) / f"{prefix}{secrets.token_hex(8)}"
+    folder.mkdir()
+    try:
+        yield folder
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+# Fallback folders tried when an earlier library for the same source cannot be opened.
+LIBRARY_SLOTS = 8
+
+
+def library_folder(cache, key):
+    """Pick the cache folder for an import, skipping folders this user cannot open.
+
+    Returns the folder and the list of inaccessible folders that were passed over. Those
+    folders are left untouched: they may belong to another Windows account.
+    """
+    locked = []
+    for index in range(LIBRARY_SLOTS):
+        target = cache / (key if index == 0 else f"{key}-{index}")
+        if not target.exists():
+            return target, locked
+        try:
+            os.listdir(target)
+            if (target / "game-import.json").exists():
+                (target / "game-import.json").read_bytes()
+        except PermissionError:
+            locked.append(str(target))
+            continue
+        return target, locked
+    raise PermissionError(
+        f"Windows denies access to every local import folder for these game files: {', '.join(locked)}. "
+        "They were probably created by another Windows account or an elevated program. "
+        "Remove them as that account or an administrator, then import again.")
+
+
 class Step(str):
     """A progress message that also carries how far the import is (0.0-1.0).
 
@@ -151,7 +201,11 @@ def build_import(path, cache, progress=lambda message: None):
     report("Checking original game files…", 0.0)
     archive = checked_archive(source)
     key = sha256(json.dumps([IMPORT_SCHEMA, str(source), archive.sources], sort_keys=True).encode()).hexdigest()
-    target = cache / key
+    target, locked = library_folder(cache, key)
+    notes = {"inaccessible_cache_folders": locked} if locked else {}
+    if locked:
+        report(f"Skipping {len(locked)} earlier import folder(s) this Windows account cannot open: "
+               f"{', '.join(locked)}", 0.0)
     final = target / "catalogue.json"
     if target.exists():
         report("Checking the existing local import…", 0.5)
@@ -161,11 +215,10 @@ def build_import(path, cache, progress=lambda message: None):
             raise ValueError("Cached library provenance differs from the selected game files")
         validate_media(catalogue, target)
         report("Using the existing local import.", 1.0)
-        return final, dict(receipt, reused=True)
+        return final, dict(receipt, reused=True, **notes)
 
     cache.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(prefix=".import-", dir=cache) as folder:
-        workspace = Path(folder)
+    with staging_directory(cache, ".import-") as workspace:
         library = workspace / "library"
         costume_dir = workspace / "costume-build"
         report("Decoding costume animations…", 0.02)
@@ -224,5 +277,5 @@ def build_import(path, cache, progress=lambda message: None):
         except FileExistsError:
             cached = import_receipt(final)
             validate_media(json.loads(final.read_bytes()), target)
-            return final, dict(cached, reused=True)
-    return final, dict(receipt, reused=False)
+            return final, dict(cached, reused=True, **notes)
+    return final, dict(receipt, reused=False, **notes)

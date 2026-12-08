@@ -46,7 +46,8 @@ def actor_recipes(actors, depth, *, bases=True):
         elif not bases:
             frames = [actor["stand"]]
         states = [{"at_ms": index * ACTOR_TICK_MS, "animation": frame, "facing": actor["facing"],
-                   "tick_ms": ACTOR_TICK_MS, "position": actor["position"], "depth": depth, "if_present": True}
+                   "tick_ms": ACTOR_TICK_MS, "position": actor["position"], "depth": depth, "if_present": True,
+                   "walk_box": True}
                   for index, frame in enumerate(frames)]
         out.append({"id": actor["id"], "costume": actor["costume"], "stateful": True, "states": states})
     return out

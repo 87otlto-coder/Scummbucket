@@ -38,6 +38,7 @@ from .workbench_playback import MODES, ROOM_TRACKS, filter_room, room_component_
 from .room_objects import load_inventory as load_room_objects, semantic_overlay as room_object_overlay
 from .workbench_descriptions import overlays as generated_descriptions
 from .workbench_tree import VIEWS as TREE_VIEWS, layout as tree_layout
+from .workbench_phases import apply_phase, phase_options
 from .workbench_room_kit import (ARRANGEMENTS, DEFAULT_ARRANGEMENT, KIT_ROLE, click_areas, hidden_by_default,
                                  room_actors,
                                  kit_configuration, shared_boxes, typical_arrangement,
@@ -73,6 +74,9 @@ class Workbench:
         self.object_arrangement = {}
         self.object_sequences = {}
         self.kit_actors = {}
+        self.kit_hidden = set()
+        self.room_phase = {}
+        self.external_actors = {}
         self.library = self.new_library()
         self.paths = {}
         self.libraries = {}
@@ -458,8 +462,21 @@ class Workbench:
         room_id = self.records[asset_id]["metadata"].get("id")
         game, edition = inventory["game"], inventory["edition"]
         entered = self.object_evidence.entered(game, edition, room_id)
-        runs = self.object_evidence.room_sequences(game, edition, room_id)
+        _, runs, _, _ = self.room_phase_view(asset_id)
         return entered, suggested_keyframes(runs, inventory, room_id)
+
+    def room_phase_view(self, asset_id):
+        """(room context, sequence runs, phase object states, notes) under the chosen room phase."""
+        inventory = self.current_room_objects()
+        if not inventory:
+            return {}, [], {}, []
+        room_id = self.records[asset_id]["metadata"].get("id")
+        game, edition = inventory["game"], inventory["edition"]
+        context = self.object_evidence.room_context(game, edition, room_id) or {}
+        runs = self.object_evidence.room_sequences(game, edition, room_id)
+        return apply_phase(context, self.object_evidence.document(game, edition), room_id,
+                           self.room_phase.get(asset_id, {}), runs,
+                           external_actors=self.external_actors.get(asset_id, False))
 
     def room_kit(self, asset_id):
         """The room-object kit in the chosen arrangement, and the entity names it starts hidden."""
@@ -476,8 +493,11 @@ class Workbench:
             chosen, gone = {}, set()
         keyframes = suggestions if self.object_sequences.get(asset_id, True) else None
         # Objects a script animates are shown so their sequence plays.
-        hidden = {f"room-object-{obj}" for obj in gone if obj not in states and obj not in (keyframes or {})}
-        states = {**chosen, **states}
+        _, _, phase_states, _ = self.room_phase_view(asset_id)
+        hidden = {f"room-object-{obj}" for obj in gone if obj not in states and obj not in (keyframes or {})
+                  and not phase_states.get(obj)}
+        hidden |= {f"room-object-{obj}" for obj, state in phase_states.items() if state == 0 and obj not in states}
+        states = {**chosen, **{obj: state for obj, state in phase_states.items() if state}, **states}
         actors = self.room_actors(asset_id) if self.kit_actors.get(asset_id, True) else []
         hidden |= {actor["id"] for actor in actors if actor["hidden"]}
         return kit_configuration(asset_id, self.records[asset_id], inventory, states, keyframes, actors), hidden
@@ -488,7 +508,7 @@ class Workbench:
         if not inventory:
             return []
         room_id = self.records[asset_id]["metadata"].get("id")
-        context = self.object_evidence.room_context(inventory["game"], inventory["edition"], room_id)
+        context, _, _, _ = self.room_phase_view(asset_id)
         costumes = {record["metadata"].get("id") for key, record in self.records.items()
                     if record["kind"] == "costume" and key.game == asset_id.game}
         return [actor for actor in room_actors(context, room_id, inventory) if actor["costume"] in costumes]
@@ -882,6 +902,7 @@ class Workbench:
         if room:
             self.room_variants = available_configurations(asset_id, self.records[asset_id])
             kit, hidden = self.room_kit(asset_id)
+            self.kit_hidden = set(hidden)
             if kit:
                 self.room_variants[KIT_ROLE] = kit
                 for name in hidden:
@@ -1275,6 +1296,7 @@ class Workbench:
                     kit, hidden = self.room_kit(asset)
                     self.room_variants[KIT_ROLE] = kit
                     self.components.update("Hide room/" + name for name in hidden)
+                    self.kit_hidden = set(hidden)
                     dialog.destroy()
                     self.choose_media()
                     self.root.after_idle(self.room_layers)
@@ -1283,13 +1305,64 @@ class Workbench:
                 def rebuild_kit():
                     kit, hidden = self.room_kit(asset)
                     self.room_variants[KIT_ROLE] = kit
-                    self.components = {name for name in self.components
-                                       if not name.startswith("Hide room/room-actor-")}
-                    self.components.update("Hide room/" + name for name in hidden if name.startswith("room-actor-"))
+                    # Swap the previous default hides for the new ones; hides the user chose stay.
+                    self.components -= {"Hide room/" + name for name in self.kit_hidden}
+                    self.components.update("Hide room/" + name for name in hidden
+                                           if "Show room/" + name not in self.components)
+                    self.kit_hidden = set(hidden)
                     dialog.destroy()
                     self.choose_media()
                     self.root.after_idle(self.room_layers)
 
+                inventory = self.current_room_objects()
+                game_room = self.records[asset]["metadata"].get("id")
+                document = self.object_evidence.document(inventory["game"], inventory["edition"])
+                context = self.object_evidence.room_context(inventory["game"], inventory["edition"], game_room)
+                options = phase_options(context, document)
+                if options:
+                    ttk.Label(panel, text="Room phase", font=("Segoe UI", 10, "bold")).pack(anchor="w", pady=(8, 0))
+                    ttk.Label(panel, foreground=MUTED, wraplength=520, justify="left",
+                              text="Story variables the room's scripts test (SCRIPT-STATIC ALIGNED). Pick values to "
+                                   "keep only the actors, object states and sequences that version of the room "
+                                   "shows. 'Any' ignores a variable.").pack(anchor="w")
+                    chosen = dict(self.room_phase.get(asset, {}))
+                    for row in options:
+                        line = ttk.Frame(panel)
+                        line.pack(anchor="w", fill="x")
+                        labels = ["Any"] + [option["label"] for option in row["options"]]
+                        current = next((option["label"] for option in row["options"]
+                                        if row["variable"] in chosen and option["value"] == chosen[row["variable"]]),
+                                       "Any")
+                        pick = tk.StringVar(value=current)
+
+                        def choose(_=None, row=row, pick=pick):
+                            values = dict(self.room_phase.get(asset, {}))
+                            match = next((option for option in row["options"] if option["label"] == pick.get()), None)
+                            if match is None:
+                                values.pop(row["variable"], None)
+                            else:
+                                values[row["variable"]] = match["value"]
+                            self.room_phase[asset] = values
+                            rebuild_kit()
+
+                        box = ttk.Combobox(line, textvariable=pick, values=labels, state="readonly", width=22)
+                        box.bind("<<ComboboxSelected>>", choose)
+                        box.pack(side="left")
+                        ttk.Label(line, foreground=MUTED,
+                                  text=f"  {row['operations']} operations · {row['writers'] or 'writer not found'}"
+                                  ).pack(side="left")
+                    _, _, _, notes = self.room_phase_view(asset)
+                    for note in notes:
+                        ttk.Label(panel, foreground=MUTED, wraplength=520, justify="left",
+                                  text=f"Inferred: {note}").pack(anchor="w")
+                    external = tk.BooleanVar(value=self.external_actors.get(asset, False))
+
+                    def toggle_external(external=external):
+                        self.external_actors[asset] = external.get()
+                        rebuild_kit()
+
+                    ttk.Checkbutton(panel, variable=external, command=toggle_external,
+                                    text="Also include actors placed by cutscenes and global scripts").pack(anchor="w")
                 actors = self.room_actors(asset)
                 if actors:
                     include = tk.BooleanVar(value=self.kit_actors.get(asset, True))
@@ -1352,7 +1425,13 @@ class Workbench:
         if self.unfiltered_scene is None:
             return
         asset = self.asset_id
-        self.scene = filter_room(self.unfiltered_scene, self.components, lambda costume:
+        components = self.components
+        role = self.options[self.role.current()][1] if self.options else None
+        if role != KIT_ROLE:
+            # The kit's default hides (typical view, solid covers) are for the kit only: another
+            # configuration of the room, such as a forest-maze location, uses the same object names.
+            components = components - {"Hide room/" + name for name in self.kit_hidden}
+        self.scene = filter_room(self.unfiltered_scene, components, lambda costume:
                                  self.library.semantics(AssetId(asset.game, asset.edition, f"costume:{costume}"))["classification"])
         self.rendered_ms = None
         self.seek(self.position)
@@ -1602,7 +1681,8 @@ class Workbench:
         self.set_transport()
         _, role, suffix = self.options[self.role.current()]
         if (role not in self.linked_rooms and not role.endswith("_initialized") and not self.archive_preview
-                and not self.music.handles(role)):
+                and not self.music.handles(role)) or (self.scene is not None and (
+                    role in self.linked_rooms or self.archive_preview)):
             self.export.configure(state="normal")
         record = self.records[self.asset_id]
         if ((record["kind"] == "room" and (role == "room_layer" or suffix == ".zip"))
@@ -2074,6 +2154,8 @@ class Workbench:
     def export_media(self):
         asset_id = self.asset_id
         _, role, suffix = self.options[self.role.current()]
+        if self.scene is not None and (role in self.linked_rooms or self.archive_preview):
+            return self.export_assembled(asset_id, role)
         output = filedialog.asksaveasfilename(parent=self.root, defaultextension=suffix,
                                              initialfile=asset_id.key.replace(":", "-") + "-" + role + suffix)
         if output:
@@ -2081,6 +2163,26 @@ class Workbench:
             self.submit(f"Export media to {output}",
                         lambda: library.export_media(asset_id, role, output),
                         lambda _: self.status.set(f"Media saved to {output}"))
+
+    def export_assembled(self, asset_id, role):
+        """Save what the assembled preview shows: this frame as PNG, or the whole loop as a GIF.
+
+        The current room layers and phase apply, because the filtered scene is what is exported."""
+        scene, ms = self.scene, int(self.position or 0)
+        output = filedialog.asksaveasfilename(
+            parent=self.root, title="Export the assembled room",
+            filetypes=[("Current frame (PNG)", "*.png"), ("Whole loop (animated GIF)", "*.gif")],
+            defaultextension=".png", initialfile=asset_id.key.replace(":", "-") + "-assembled.png")
+        if not output:
+            return
+        if output.lower().endswith(".gif"):
+            self.submit(f"Export assembled room to {output}",
+                        lambda: export_scene_gif(scene, Path(output), Fraction(10), loop=True),
+                        lambda _: self.status.set(f"Assembled loop saved to {output}"))
+        else:
+            self.submit(f"Export assembled frame to {output}",
+                        lambda: scene.frame_at(min(ms, scene.duration_ms - 1)).save(output),
+                        lambda _: self.status.set(f"Frame at {ms / 1000:.2f} s saved to {output}"))
 
     def report_error(self, operation, error):
         summary, details = record_error(self.log_path, operation, error)

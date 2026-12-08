@@ -13,6 +13,7 @@ from .compiled_scene import integer, load_scene, pair
 from .costume_playback import DIRECTION_SLOTS, CostumePlayback, direct_poses, pose_png, scaled_pose
 from .inspector import chunks, inspect_archive
 from .object_images import _decode_zplane, decode_object_state, encode_png
+from .room_boxes import actor_placement, room_walk_boxes
 from .palette_probe import MAX_SIMULATED_TICKS, advance_palette, decode_room_background_indexed, prepare_cycles
 
 
@@ -242,6 +243,35 @@ def compile_scene(archive, recipe, output):
             raise ValueError("Room configuration does not match the source resource")
         provenance["room_configuration"] = configuration
     width, height = bg["width"], bg["height"]
+    mask_names = list(recipe.get("room_masks", []))
+    actors_recipe = recipe.get("actors", [])
+    if any(state.get("walk_box") for actor in actors_recipe for state in actor["states"]):
+        # Actors placed "in the room": scale and depth mask from the walk box under their feet.
+        boxes, slots = room_walk_boxes(v4, room_id, None if v4 is not None else data,
+                                       () if v4 is not None else room_chunks)
+        assembled_v4 = v4 is not None and "room_configuration" in recipe and "zp01" in bg["masks"]
+        actors_recipe = []
+        for actor in recipe["actors"]:
+            states = []
+            for state in actor["states"]:
+                state = dict(state)
+                if state.pop("walk_box", False):
+                    x, y = pair(state["position"], "position")
+                    scale, plane = actor_placement(boxes, slots, x, y)
+                    if "scale_percent" not in state:
+                        state.setdefault("native_scale", scale)
+                    if plane and "occlusion_mask" not in state:
+                        if assembled_v4 and plane == 1:
+                            state["occlusion_mask"] = "assembled-room"
+                        else:
+                            name = f"zp{plane:02d}" if v4 is not None else f"ZP{plane:02d}"
+                            available = bg["masks"] if v4 is not None else plane_chunks
+                            if name in available:
+                                if name not in mask_names:
+                                    mask_names.append(name)
+                                state["occlusion_mask"] = name
+                states.append(state)
+            actors_recipe.append(dict(actor, states=states))
 
     with TemporaryDirectory(prefix=".scene-", dir=output.parent) as temp:
         package = Path(temp) / "package"
@@ -291,7 +321,7 @@ def compile_scene(archive, recipe, output):
         for field in ("camera", "size"):
             if field in recipe:
                 spec[field] = recipe[field]
-        for name in recipe.get("room_masks", []):
+        for name in mask_names:
             if v4 is not None:
                 if name.lower() not in bg["masks"]:
                     raise ValueError(f"Room {room_id} has no background mask {name}")
@@ -370,7 +400,7 @@ def compile_scene(archive, recipe, output):
             spec["room_depth_mask"] = "assembled-room"
 
         costume_assets = {}
-        for actor_number, actor in enumerate(recipe.get("actors", [])):
+        for actor_number, actor in enumerate(actors_recipe):
             resource_id = integer(actor["costume"], "costume ID")
             if resource_id not in costumes:
                 raise ValueError(f"No linked COST resource {resource_id}")

@@ -1,0 +1,111 @@
+import unittest
+
+from scummbucket.room_boxes import actor_placement, box_at, decode_v4_boxes
+from scummbucket.workbench_phases import apply_phase, condition_passes, phase_options, script_guards
+from scummbucket.workbench_room_kit import room_actors
+
+LESS = {"text": "(Var[195] < 3)", "test": "<", "variable": "Var[195]", "value": 3,
+        "evidence": "SCRIPT-STATIC ALIGNED"}
+
+
+def guarded(branch):
+    return [dict(LESS, branch=branch)]
+
+
+def context():
+    local = "room 28 local 204"
+    return {
+        "phase_variables": [{"variable": "Var[195]", "operations": 3, "values": [3], "tests": ["<"]},
+                            {"variable": "Local[0]", "operations": 9, "values": [], "tests": ["truthy"]}],
+        "locals_started": [{"script": 204, "offset": 41, "operation": "startScript", "guard": []}],
+        "actors": [
+            {"script": local, "offset": 90, "operation": "actorOps", "actor": 3, "costume": 24, "guard": guarded("then")},
+            {"script": local, "offset": 135, "operation": "putActorInRoom", "actor": 3, "room": 28,
+             "guard": guarded("then")},
+            {"script": local, "offset": 138, "operation": "putActor", "actor": 3, "x": 440, "y": 132,
+             "guard": guarded("then")},
+        ],
+        "object_operations": [
+            {"script": local, "offset": 41, "operation": "setState", "object": 368, "state": 1, "guard": guarded("then")},
+            {"script": local, "offset": 155, "operation": "setState", "object": {"variable": "Local[0]"}, "state": 0,
+             "guard": guarded("else")},
+        ],
+    }
+
+
+def document():
+    return {"scripts": [{"room": 28, "kind": "local", "label": "room 28 local 204",
+                         "events": [{"offset": 87, "operation": "startScript", "script": 207}]}],
+            "variable_writers": {"Var[195]": [{"script": "global 68"}, {"script": "global 1"}]}}
+
+
+RUNS = [{"object": 369, "script": "room 28 local 207", "steps": [{"state": 1}], "times_ms": [0]}]
+
+
+class PhaseTests(unittest.TestCase):
+    def test_conditions_follow_branch(self):
+        self.assertTrue(condition_passes(dict(LESS, branch="then"), {"Var[195]": 0}))
+        self.assertFalse(condition_passes(dict(LESS, branch="then"), {"Var[195]": 3}))
+        self.assertTrue(condition_passes(dict(LESS, branch="else"), {"Var[195]": 3}))
+        self.assertIsNone(condition_passes(dict(LESS, branch="then"), {}))
+        self.assertIsNone(condition_passes(dict(LESS, evidence="UNKNOWN", branch="then"), {"Var[195]": 3}))
+
+    def test_options_skip_locals_and_debug_writer(self):
+        [row] = phase_options(context(), document())
+        self.assertEqual([o["label"] for o in row["options"]], ["Var[195] ≤ 2", "Var[195] ≥ 3"])
+        self.assertEqual(row["writers"], "set by global 68")
+
+    def test_nested_start_inherits_the_callers_guard(self):
+        guards, callers = script_guards(document(), 28, context())
+        self.assertEqual([c["branch"] for c in guards["room 28 local 207"]], ["then"])
+        self.assertEqual(callers["room 28 local 207"], "room 28 local 204")
+
+    def test_before_and_after(self):
+        before, runs, states, _ = apply_phase(context(), document(), 28, {"Var[195]": 0}, RUNS)
+        self.assertEqual(len(room_actors(before, 28)), 1)
+        self.assertEqual((len(runs), states), (1, {368: 1}))
+        after, runs, states, notes = apply_phase(context(), document(), 28, {"Var[195]": 3}, RUNS)
+        self.assertEqual((room_actors(after, 28), runs), ([], []))
+        self.assertEqual(states, {369: 0})
+        self.assertIn("range inferred", notes[0])
+
+    def test_nothing_chosen_changes_nothing(self):
+        ctx = context()
+        self.assertIs(apply_phase(ctx, document(), 28, {}, RUNS)[0], ctx)
+
+
+class PlacementTests(unittest.TestCase):
+    def test_settled_walk_shared_spot_and_offscreen(self):
+        def ev(actor, operation, **fields):
+            return {"script": "s", "operation": operation, "actor": actor, **fields}
+        ctx = {"actors": [ev(1, "actorOps", costume=5), ev(1, "putActorInRoom", room=9), ev(1, "putActor", x=10, y=100),
+                          ev(2, "actorOps", costume=6), ev(2, "putActorInRoom", room=9), ev(2, "putActor", x=50, y=100),
+                          ev(3, "actorOps", costume=7), ev(3, "putActorInRoom", room=9), ev(3, "putActor", x=-25, y=100)],
+               "walk_destinations": [{"script": "s", "actor": 1, "x": 50, "y": 100, "last_in_script": True}]}
+        first, second, third = room_actors(ctx, 9)
+        self.assertEqual((first["position"], first["hidden"]), ([50, 100], False))
+        self.assertTrue(second["hidden"])
+        self.assertIn("shares a spot", second["label"])
+        self.assertTrue(third["hidden"])
+
+
+class BoxTests(unittest.TestCase):
+
+    def boxes(self):
+        from struct import pack
+        rows = [pack("<8hBBH", 0, 100, 100, 100, 100, 140, 0, 140, 1, 0, 0x8000),
+                pack("<8hBBH", 200, 100, 300, 100, 300, 140, 200, 140, 0, 0, 200)]
+        return decode_v4_boxes(bytes([2]) + b"".join(rows))
+
+    def test_box_lookup_scale_and_plane(self):
+        boxes = self.boxes()
+        self.assertEqual(box_at(boxes, 50, 120)["id"], 0)
+        self.assertEqual(box_at(boxes, 180, 120)["id"], 1)  # outside: nearest box
+        slots = {1: {"scale1": 100, "y1": 100, "scale2": 200, "y2": 140}}
+        self.assertEqual(actor_placement(boxes, slots, 50, 120), (150, 1))
+        self.assertEqual(actor_placement(boxes, slots, 250, 120), (200, 0))
+        self.assertEqual(actor_placement([], {}, 5, 5), (255, 0))
+
+
+if __name__ == "__main__":
+    unittest.main()

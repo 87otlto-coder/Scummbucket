@@ -304,6 +304,9 @@ def room_actors(context, room_id, inventory=None):
                 actor["in_room"] = False
         elif operation == "putActor" and isinstance(event.get("x"), int) and isinstance(event.get("y"), int):
             actor["position"] = (event["x"], event["y"])
+            if event.get("room_basis") and not actor.get("placed_by"):
+                # External records carry the room in room_basis rather than a putActorInRoom.
+                actor["in_room"], actor["placed_by"] = True, event["script"]
         elif operation == "putActorAtObject" and event.get("object") in objects:
             item = objects[event["object"]]
             actor["position"] = tuple(item.get("walk_position") or item["position"])
@@ -313,7 +316,19 @@ def room_actors(context, room_id, inventory=None):
                 actor["facing"] = _facing(command["direction"])
             elif command.get("command") == "start_animation" and isinstance(command.get("frame"), int):
                 actor["animation"] = command["frame"]
-    placed = []
+    for walk in (context or {}).get("walk_destinations", ()):
+        actor = actors.get(walk.get("actor")) if isinstance(walk.get("actor"), int) else None
+        if (actor is None or walk.get("script") != actor.get("placed_by") or not walk.get("last_in_script")):
+            continue
+        if isinstance(walk.get("x"), int) and isinstance(walk.get("y"), int):
+            settled = (walk["x"], walk["y"])
+        elif walk.get("object") in objects and objects[walk["object"]].get("walk_position"):
+            settled = tuple(objects[walk["object"]]["walk_position"])
+        else:
+            continue
+        # Where the placing script's last walk leaves the actor (its settled position).
+        actor["start"], actor["position"] = actor.get("position"), settled
+    placed, spots = [], set()
     for number in order:
         actor = actors[number]
         if not actor.get("in_room") or "costume" not in actor or "position" not in actor:
@@ -323,12 +338,23 @@ def room_actors(context, room_id, inventory=None):
         label = (actor.get("name") or f"Actor {number}") + f" · costume {actor['costume']}"
         if actor["conditional"]:
             label += " · conditional"
+        if actor.get("start"):
+            label += f" · walks from {tuple(actor['start'])}"
+        spot = tuple(actor["position"])
+        offscreen = spot[0] < 0 or spot[1] < 0
+        if offscreen:
+            label += " · off-screen, hidden"
+        shared = spot in spots and spot != (0, 0) and not offscreen
+        if not offscreen:
+            spots.add(spot)
+        if shared:
+            label += " · shares a spot, hidden"
         placed.append({"id": f"room-actor-{number}", "actor": number, "costume": actor["costume"],
                        "name": actor.get("name"), "position": list(actor["position"]),
                        "facing": actor.get("facing", 180), "animation": animation, "stand": stand,
                        "init": actor.get("init_frame", 1),
                        "conditional": actor["conditional"], "scripts": actor["scripts"], "label": label,
                        # Actors parked at the origin are usually off-screen helpers.
-                       "hidden": tuple(actor["position"]) == (0, 0)})
+                       "hidden": tuple(actor["position"]) == (0, 0) or shared or offscreen})
     return placed
 

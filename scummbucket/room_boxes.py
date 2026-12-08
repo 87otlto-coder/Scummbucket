@@ -58,16 +58,31 @@ def _inside(corners, x, y):
     return min(xs) <= x <= max(xs) and min(ys) <= y <= max(ys)
 
 
-def _distance(corners, x, y):
+def _closest(corners, x, y):
+    """(squared distance, x, y) of the point on the quad's edges nearest (x, y) (getClosestPtOnBox)."""
     best = None
     for (ax, ay), (bx, by) in zip(corners, corners[1:] + corners[:1]):
         dx, dy = bx - ax, by - ay
         length = dx * dx + dy * dy
         t = 0 if not length else max(0, min(1, ((x - ax) * dx + (y - ay) * dy) / length))
         px, py = ax + t * dx, ay + t * dy
-        distance = (px - x) ** 2 + (py - y) ** 2
-        best = distance if best is None else min(best, distance)
+        candidate = ((px - x) ** 2 + (py - y) ** 2, round(px), round(py))
+        best = candidate if best is None or candidate[0] < best[0] else best
     return best
+
+
+def _distance(corners, x, y):
+    return _closest(corners, x, y)[0]
+
+
+def adjust_into_box(boxes, x, y):
+    """Where the engine puts an actor placed at (x, y): unchanged inside a box, otherwise the
+    nearest point of the nearest box (ScummVM Actor::adjustActorPos / adjustXYToBeInBox)."""
+    usable = [box for box in boxes if not box["flags"] & BOX_INVISIBLE]
+    if not usable or any(_inside([tuple(c) for c in box["corners"]], x, y) for box in usable):
+        return x, y
+    _, px, py = min(_closest([tuple(c) for c in box["corners"]], x, y) for box in usable)
+    return px, py
 
 
 def box_at(boxes, x, y):

@@ -244,3 +244,23 @@ def _started_by(run, script, callers):
         seen.add(label)
         label = callers.get(label)
     return False
+
+
+RESTART_SITES = 3
+
+
+def restarted_scripts(document, room_id):
+    """'room R local N' -> number of places that start it, for locals started from at least
+    RESTART_SITES places (the room's own scripts, or global scripts, which start a local of
+    whichever room is current). A blink or a face movement restarted through a conversation
+    qualifies; a door opened from its verb does not."""
+    counts = {}
+    for script in (document or {}).get("scripts", ()):
+        if script.get("kind") != "global" and script.get("room") != room_id:
+            continue
+        for event in script.get("events", ()):
+            if event.get("operation") in ("startScript", "chainScript") and isinstance(event.get("script"), int) \
+                    and event["script"] >= 200:
+                label = f"room {room_id} local {event['script']}"
+                counts[label] = counts.get(label, 0) + 1
+    return {label: count for label, count in counts.items() if count >= RESTART_SITES}

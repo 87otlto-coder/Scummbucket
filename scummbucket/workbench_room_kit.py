@@ -8,6 +8,7 @@ applies entry-script states where known, shows one object per shared box and hid
 """
 
 import json
+import re
 
 KIT_ROLE = "room_configuration_objects"
 CATEGORIES = {"object": "Interactive scenery", "scenery": "Decorative scenery"}
@@ -70,6 +71,11 @@ def kit_configuration(asset, record, inventory, states=None, keyframes=None, act
             "room_sha256": checksum, "components": components, "generated": "room-object-kit"}
     if keyframes:
         configuration["duration_ms"] = animated_duration(keyframes)
+    if asset.game == "monkey":
+        # v4 colour cycling (CC block): every cycle steps together each 90 ms, the cadence
+        # the C4/C9 reviews authored for MI1 rooms. Rooms without cycles drop it when compiled.
+        configuration["palette_cycle"] = dict(V4_CYCLE_TIMING)
+        configuration.setdefault("duration_ms", ANIMATED_DURATION_MS)
     if actors:
         configuration["actors"] = [{key: actor[key] for key in
                                     ("id", "actor", "costume", "position", "facing", "animation", "stand", "init",
@@ -125,7 +131,26 @@ def typical_arrangement(inventory, room_id, entered=None):
         chosen = next((n for n in numbers if n in states), None)
         chosen = chosen or next((n for n in numbers if n not in hidden), None)
         hidden.update(n for n in numbers if n != chosen)
+    # Objects sharing a real name are one set (MI1 Room 70: three "ghost ship" patches that
+    # together erase the ship painted in the background). Showing only some of them cuts the
+    # picture up, so if any is hidden, all are, unless the entry script turns one on.
+    for members in named_sets(by_number).values():
+        if any(n in hidden for n in members):
+            hidden.update(n for n in members if n not in states)
     return states, hidden
+
+
+GENERIC_NAME = re.compile(r"^(scenery piece|object|unnamed)\b|^$", re.IGNORECASE)
+
+
+def named_sets(by_number):
+    """name -> objects, for names given to more than one imaged object."""
+    sets = {}
+    for number, item in by_number.items():
+        name = (item.get("name") or "").strip()
+        if not GENERIC_NAME.search(name):
+            sets.setdefault(name.casefold(), []).append(number)
+    return {name: numbers for name, numbers in sets.items() if len(numbers) > 1}
 
 
 def multi_state_objects(inventory, room_id):
@@ -163,7 +188,11 @@ def _usable(run, images):
     return isinstance(obj, int) and obj in images and all(0 <= step["state"] <= max(1, images[obj]) for step in run["steps"])
 
 
-def suggested_keyframes(runs, inventory, room_id):
+# Pause before a restarted one-shot plays again (AUTHORED; the game's timing comes from dialogue).
+RESTART_GAP_MS = 3000
+
+
+def suggested_keyframes(runs, inventory, room_id, restarted=None):
     """object id -> (keyframes, description) for image objects with a script-backed sequence.
 
     `runs` are evidence-file sequences for the room. The first run per object whose states all
@@ -216,7 +245,13 @@ def suggested_keyframes(runs, inventory, room_id):
                        + (f" · repeats every {run['block_ms']} ms" if run.get("repeats") else ""))
         if run.get("origin") == "counted-loop":
             description += " · counted loop"
-        chosen[obj] = {"keyframes": frames, "repeat_ms": run["block_ms"] if run.get("repeats") else None,
+        repeat_ms = run["block_ms"] if run.get("repeats") else None
+        sites = (restarted or {}).get(run["script"])
+        if repeat_ms is None and sites:
+            repeat_ms = max(run["block_ms"], run["times_ms"][-1]) + RESTART_GAP_MS
+            description += (f" · started from {sites} places, repeated every {repeat_ms} ms "
+                            "(pause AUTHORED)")
+        chosen[obj] = {"keyframes": frames, "repeat_ms": repeat_ms,
                        "description": description, "timing_evidence": run.get("timing_evidence", []),
                        "origin": run.get("origin", "straight-line"), "assumptions": run.get("assumptions", [])}
     return chosen
@@ -242,6 +277,8 @@ def repeated(keyframes, repeat_ms, duration):
             return out
         cycle += 1
 
+
+V4_CYCLE_TIMING = {"tick_ms": 90, "counter_delta": 1}  # AUTHORED cadence (C4/C9 reviews)
 
 # Preview length for animated kits: long enough for several cycles of typical script loops.
 ANIMATED_DURATION_MS = 12000
@@ -273,6 +310,14 @@ def room_actors(context, room_id, inventory=None):
         if number not in order:
             order.append(number)
         if actor.get("placed_by") not in (None, event["script"]) or actor.get("left"):
+            # A placing script may leave the costume to another one (MI1 Room 29: local 200 puts
+            # actor 4 down, local 205 gives it the cauldron, costume 30).
+            if (event["operation"] == "actorOps" and isinstance(event.get("costume"), int)
+                    and "costume" not in actor and not actor.get("left")):
+                actor["costume"] = event["costume"]
+            elif (event["operation"] == "putActorInRoom" and actor.get("placed_by")
+                  and event.get("room") != room_id and "removed_by" not in actor):
+                actor["removed_by"] = event["script"]  # another script takes it out again
             continue
         actor["conditional"] |= bool(event.get("conditional"))
         if event["script"] not in actor["scripts"]:
@@ -341,6 +386,8 @@ def room_actors(context, room_id, inventory=None):
             label += " · conditional"
         if actor.get("start"):
             label += f" · walks from {tuple(actor['start'])}"
+        if actor.get("removed_by"):
+            label += f" · removed by {actor['removed_by']}, hidden"
         spot = tuple(actor["position"])
         offscreen = spot[0] < 0 or spot[1] < 0
         if offscreen:
@@ -356,6 +403,7 @@ def room_actors(context, room_id, inventory=None):
                        "init": actor.get("init_frame", 1),
                        "conditional": actor["conditional"], "scripts": actor["scripts"], "label": label,
                        # Actors parked at the origin are usually off-screen helpers.
-                       "hidden": tuple(actor["position"]) == (0, 0) or shared or offscreen})
+                       "hidden": tuple(actor["position"]) == (0, 0) or shared or offscreen
+                                 or bool(actor.get("removed_by"))})
     return placed
 

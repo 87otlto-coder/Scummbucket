@@ -1,7 +1,8 @@
 import unittest
 
-from scummbucket.room_boxes import actor_placement, box_at, decode_v4_boxes
-from scummbucket.workbench_phases import apply_phase, condition_passes, phase_options, script_guards
+from scummbucket.room_boxes import actor_placement, adjust_into_box, box_at, decode_v4_boxes
+from scummbucket.workbench_phases import (apply_phase, condition_passes, phase_options, restarted_scripts,
+                                          script_guards)
 from scummbucket.workbench_room_kit import room_actors
 
 LESS = {"text": "(Var[195] < 3)", "test": "<", "variable": "Var[195]", "value": 3,
@@ -119,6 +120,50 @@ class BoxTests(unittest.TestCase):
         self.assertEqual(actor_placement(boxes, slots, 50, 120), (150, 1))
         self.assertEqual(actor_placement(boxes, slots, 250, 120), (200, 0))
         self.assertEqual(actor_placement([], {}, 5, 5), (255, 0))
+
+
+class RoundTwoTests(unittest.TestCase):
+    def test_actor_outside_boxes_moves_onto_nearest_box(self):
+        boxes = BoxTests().boxes()
+        self.assertEqual(adjust_into_box(boxes, 50, 120), (50, 120))
+        self.assertEqual(adjust_into_box(boxes, 50, 90), (50, 100))
+        self.assertEqual(adjust_into_box([], 5, 5), (5, 5))
+
+    def test_restarted_locals_counted_from_room_and_globals(self):
+        def start(n):
+            return {"operation": "startScript", "script": n, "offset": 0}
+        doc = {"scripts": [{"kind": "global", "label": "global 88", "events": [start(200), start(200)]},
+                           {"kind": "local", "room": 23, "label": "room 23 local 201", "events": [start(200)]},
+                           {"kind": "local", "room": 9, "label": "room 9 local 201", "events": [start(205)] * 5}]}
+        self.assertEqual(restarted_scripts(doc, 23), {"room 23 local 200": 3})
+
+    def test_one_shot_repeats_only_when_restarted(self):
+        from scummbucket.workbench_room_kit import RESTART_GAP_MS, suggested_keyframes
+        inventory = {"rooms": {"23": {"objects": [{"object": 955, "image_states": 1, "has_image": True,
+                                                   "role": "scenery"}]}}}
+        run = {"object": 955, "script": "room 23 local 200", "steps": [{"state": 1}, {"state": 0}],
+               "times_ms": [0, 100], "block_ms": 200}
+        self.assertIsNone(suggested_keyframes([run], inventory, 23)[955]["repeat_ms"])
+        repeated = suggested_keyframes([run], inventory, 23, {"room 23 local 200": 30})[955]
+        self.assertEqual(repeated["repeat_ms"], 200 + RESTART_GAP_MS)
+
+    def test_named_objects_hide_together(self):
+        from scummbucket.workbench_room_kit import typical_arrangement
+        def item(n, **extra):
+            return {"object": n, "name": "ghost ship", "has_image": True, "image_states": 1,
+                    "position": [n, 0], "size": [8, 8], "role": "object", **extra}
+        inventory = {"rooms": {"70": {"objects": [item(746), item(747, solid=True), item(748)]}}}
+        self.assertEqual(set(typical_arrangement(inventory, 70)[1]), {746, 747, 748})
+
+    def test_costume_from_another_script_and_removal(self):
+        def ev(script, operation, **fields):
+            return {"script": script, "operation": operation, "actor": 4, **fields}
+        ctx = {"actors": [ev("local 200", "putActorInRoom", room=29), ev("local 200", "putActor", x=327, y=105),
+                          ev("local 205", "actorOps", costume=30), ev("local 205", "putActorInRoom", room=0)]}
+        [actor] = room_actors(ctx, 29)
+        self.assertEqual(actor["costume"], 30)
+        self.assertTrue(actor["hidden"])
+        self.assertIn("removed by local 205", actor["label"])
 
 
 if __name__ == "__main__":

@@ -87,6 +87,18 @@ def room_configuration_scene(library, asset, catalogue, source, cache, configura
         return archive_room_package(library, asset, catalogue, source, cache, recipe, validate=validate,
                                     label="configuration-v2")
 
+    if configuration.get("palette_cycle"):
+        try:
+            return compile_configuration(compile_with, configuration)
+        except ValueError as exc:
+            if "palette cycle" not in str(exc):
+                raise
+            # The room has no colour cycles: the kit asks for them on every MI1 room.
+            configuration = {key: value for key, value in configuration.items() if key != "palette_cycle"}
+    return compile_configuration(compile_with, configuration)
+
+
+def compile_configuration(compile_with, configuration):
     if not configuration.get("actors"):
         return (*compile_with(configuration_recipe(configuration)), None)
     try:

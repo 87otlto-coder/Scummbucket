@@ -38,7 +38,7 @@ from .workbench_playback import MODES, ROOM_TRACKS, filter_room, room_component_
 from .room_objects import load_inventory as load_room_objects, semantic_overlay as room_object_overlay
 from .workbench_descriptions import overlays as generated_descriptions
 from .workbench_tree import VIEWS as TREE_VIEWS, layout as tree_layout
-from .workbench_phases import apply_phase, phase_options
+from .workbench_phases import apply_phase, phase_options, restarted_scripts
 from .workbench_room_kit import (ARRANGEMENTS, DEFAULT_ARRANGEMENT, KIT_ROLE, click_areas, hidden_by_default,
                                  room_actors,
                                  kit_configuration, shared_boxes, typical_arrangement,
@@ -59,6 +59,37 @@ ACCENT = "#e8b178"
 LEGACY_EDITIONS = {"monkey2": "dos-vga"}
 ZOOMS = ("Fit", "1×", "2×", "3×", "4×", "6×")
 STEP = 1000 / 30
+
+
+def scrollable_panel(dialog, *, padding=12):
+    """A frame inside a vertically scrolling canvas, so long layer lists are never cut off.
+
+    The dialog opens at its content height, capped at 85% of the screen; the mouse wheel scrolls."""
+    canvas = tk.Canvas(dialog, highlightthickness=0, background=BG)
+    bar = ttk.Scrollbar(dialog, orient="vertical", command=canvas.yview)
+    canvas.configure(yscrollcommand=bar.set)
+    bar.pack(side="right", fill="y")
+    canvas.pack(side="left", fill="both", expand=True)
+    panel = ttk.Frame(canvas, padding=padding)
+    window = canvas.create_window((0, 0), window=panel, anchor="nw")
+
+    def fit(_=None):
+        canvas.configure(scrollregion=canvas.bbox("all"))
+        limit = int(dialog.winfo_screenheight() * 0.85)
+        canvas.configure(width=panel.winfo_reqwidth(), height=min(panel.winfo_reqheight(), limit))
+
+    panel.bind("<Configure>", fit)
+    canvas.bind("<Configure>", lambda event: canvas.itemconfigure(window, width=event.width))
+
+    def wheel(event):
+        if canvas.yview() != (0.0, 1.0):
+            canvas.yview_scroll(-1 if (event.delta > 0 or getattr(event, "num", 0) == 4) else 1, "units")
+
+    # Every widget in the dialog carries the dialog in its bind tags, so this covers them all
+    # without touching the main window.
+    for sequence in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
+        dialog.bind(sequence, wheel, add="+")
+    return panel
 
 
 class Workbench:
@@ -463,7 +494,8 @@ class Workbench:
         game, edition = inventory["game"], inventory["edition"]
         entered = self.object_evidence.entered(game, edition, room_id)
         _, runs, _, _ = self.room_phase_view(asset_id)
-        return entered, suggested_keyframes(runs, inventory, room_id)
+        restarted = restarted_scripts(self.object_evidence.document(game, edition), room_id)
+        return entered, suggested_keyframes(runs, inventory, room_id, restarted)
 
     def room_phase_view(self, asset_id):
         """(room context, sequence runs, phase object states, notes) under the chosen room phase."""
@@ -1226,8 +1258,7 @@ class Workbench:
         dialog = tk.Toplevel(self.root)
         dialog.title("Room components")
         dialog.transient(self.root)
-        panel = ttk.Frame(dialog, padding=12)
-        panel.pack(fill="both", expand=True)
+        panel = scrollable_panel(dialog)
         configured = self.unfiltered_scene.source.get("room_configuration", {}) if self.unfiltered_scene else {}
         tracks = tuple(dict.fromkeys(row["category"] for row in configured.get("components", ())))
         if configured.get("actors"):
@@ -1349,7 +1380,8 @@ class Workbench:
                         box.bind("<<ComboboxSelected>>", choose)
                         box.pack(side="left")
                         ttk.Label(line, foreground=MUTED,
-                                  text=f"  {row['operations']} operations · {row['writers'] or 'writer not found'}"
+                                  text=f"  {row['variable']} · {row['operations']} operations · "
+                                       f"{row['writers'] or 'writer not found'}"
                                   ).pack(side="left")
                     _, _, _, notes = self.room_phase_view(asset)
                     for note in notes:

@@ -13,7 +13,7 @@ from .compiled_scene import integer, load_scene, pair
 from .costume_playback import DIRECTION_SLOTS, CostumePlayback, direct_poses, pose_png, scaled_pose
 from .inspector import chunks, inspect_archive
 from .object_images import _decode_zplane, decode_object_state, encode_png
-from .room_boxes import actor_placement, room_walk_boxes
+from .room_boxes import actor_placement, adjust_into_box, room_walk_boxes
 from .palette_probe import MAX_SIMULATED_TICKS, advance_palette, decode_room_background_indexed, prepare_cycles
 
 
@@ -256,7 +256,8 @@ def compile_scene(archive, recipe, output):
             for state in actor["states"]:
                 state = dict(state)
                 if state.pop("walk_box", False):
-                    x, y = pair(state["position"], "position")
+                    x, y = adjust_into_box(boxes, *pair(state["position"], "position"))
+                    state["position"] = [x, y]
                     scale, plane = actor_placement(boxes, slots, x, y)
                     if "scale_percent" not in state:
                         state.setdefault("native_scale", scale)

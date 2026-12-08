@@ -89,6 +89,20 @@ class PlacementTests(unittest.TestCase):
         self.assertTrue(third["hidden"])
 
 
+class VariableObjectTests(unittest.TestCase):
+    def test_variable_objects_are_skipped_not_hashed(self):
+        variable = {"variable": "Local[0]"}
+        ctx = {"actors": [{"script": "s", "operation": "actorOps", "actor": 1, "costume": 5},
+                          {"script": "s", "operation": "putActorInRoom", "actor": 1, "room": 39},
+                          {"script": "s", "operation": "putActorAtObject", "actor": 1, "object": variable},
+                          {"script": "s", "operation": "putActor", "actor": 1, "x": 10, "y": 100}],
+               "walk_destinations": [{"script": "s", "actor": 1, "object": variable, "last_in_script": True}]}
+        self.assertEqual(room_actors(ctx, 39)[0]["position"], [10, 100])
+        from scummbucket.workbench_room_kit import suggested_keyframes
+        run = {"object": variable, "script": "s", "steps": [{"state": 1}], "times_ms": [0], "block_ms": 100}
+        self.assertEqual(suggested_keyframes([run], {"rooms": {"39": {"objects": []}}}, 39), {})
+
+
 class BoxTests(unittest.TestCase):
 
     def boxes(self):

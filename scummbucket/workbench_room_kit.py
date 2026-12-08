@@ -160,7 +160,7 @@ def _binding(run):
 
 def _usable(run, images):
     obj = run.get("object")
-    return obj in images and all(0 <= step["state"] <= max(1, images[obj]) for step in run["steps"])
+    return isinstance(obj, int) and obj in images and all(0 <= step["state"] <= max(1, images[obj]) for step in run["steps"])
 
 
 def suggested_keyframes(runs, inventory, room_id):
@@ -307,7 +307,7 @@ def room_actors(context, room_id, inventory=None):
             if event.get("room_basis") and not actor.get("placed_by"):
                 # External records carry the room in room_basis rather than a putActorInRoom.
                 actor["in_room"], actor["placed_by"] = True, event["script"]
-        elif operation == "putActorAtObject" and event.get("object") in objects:
+        elif operation == "putActorAtObject" and isinstance(event.get("object"), int) and event["object"] in objects:
             item = objects[event["object"]]
             actor["position"] = tuple(item.get("walk_position") or item["position"])
         elif operation == "animateActor":
@@ -322,7 +322,8 @@ def room_actors(context, room_id, inventory=None):
             continue
         if isinstance(walk.get("x"), int) and isinstance(walk.get("y"), int):
             settled = (walk["x"], walk["y"])
-        elif walk.get("object") in objects and objects[walk["object"]].get("walk_position"):
+        elif isinstance(walk.get("object"), int) and walk["object"] in objects \
+                and objects[walk["object"]].get("walk_position"):
             settled = tuple(objects[walk["object"]]["walk_position"])
         else:
             continue

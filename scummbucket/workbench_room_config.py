@@ -31,7 +31,7 @@ def object_states(placement, depth, duration_ms):
     return states
 
 
-def actor_recipes(actors, depth, *, bases=True):
+def actor_recipes(actors, depth, *, bases=True, duration_ms=DEFAULT_DURATION_MS):
     """Recipe actors for kit actors placed by room scripts. Positions are feet anchors.
 
     Stateful playback runs the costume's own commands as the engine does when an actor appears
@@ -49,6 +49,13 @@ def actor_recipes(actors, depth, *, bases=True):
                    "tick_ms": ACTOR_TICK_MS, "position": actor["position"], "depth": depth, "if_present": True,
                    "walk_box": True}
                   for index, frame in enumerate(frames)]
+        if bases and actor.get("gestures"):
+            # Researched gesture loops (MI1 Room 36 poodles), each only touching its own limbs.
+            from .workbench_room_overrides import gesture_states
+            last = states[-1]["at_ms"]
+            for at_ms, animation in gesture_states(actor["gestures"], last + ACTOR_TICK_MS, duration_ms):
+                if at_ms > states[-1]["at_ms"]:
+                    states.append(dict(states[0], at_ms=at_ms, animation=animation))
         out.append({"id": actor["id"], "costume": actor["costume"], "stateful": True, "states": states})
     return out
 
@@ -70,7 +77,11 @@ def configuration_recipe(configuration, *, bases=True):
               "duration_ms": duration,
               "room_configuration": configuration, "objects": objects}
     if configuration.get("actors"):
-        recipe["actors"] = actor_recipes(configuration["actors"], 1, bases=bases)
+        recipe["actors"] = actor_recipes(configuration["actors"], 1, bases=bases, duration_ms=duration)
+    view = configuration.get("camera_view")
+    if view:
+        # Show only what the entry script's camera range lets the game show (MI1 Room 51).
+        recipe["camera"], recipe["size"] = [view["x"], 0], [view["width"], view["height"]]
     if configuration.get("palette_cycle"):
         recipe["palette_cycle"] = configuration["palette_cycle"]
     return recipe

@@ -26,7 +26,7 @@ DEFAULT_ARRANGEMENT = "typical"
 SEQUENCE_LABEL = "suggested sequence (script-backed, timing partly AUTHORED)"
 
 
-def kit_configuration(asset, record, inventory, states=None, keyframes=None, actors=None):
+def kit_configuration(asset, record, inventory, states=None, keyframes=None, actors=None, camera=None):
     """Configuration for a room asset, or None when the room has no image objects.
 
     `states` maps object id -> chosen image state (1-based); missing objects use state 1.
@@ -76,10 +76,12 @@ def kit_configuration(asset, record, inventory, states=None, keyframes=None, act
         # the C4/C9 reviews authored for MI1 rooms. Rooms without cycles drop it when compiled.
         configuration["palette_cycle"] = dict(V4_CYCLE_TIMING)
         configuration.setdefault("duration_ms", ANIMATED_DURATION_MS)
+    if camera:
+        configuration["camera_view"] = camera
     if actors:
         configuration["actors"] = [{key: actor[key] for key in
                                     ("id", "actor", "costume", "position", "facing", "animation", "stand", "init",
-                                     "label", "conditional")} for actor in actors]
+                                     "label", "conditional", "gestures") if key in actor} for actor in actors]
         configuration.setdefault("duration_ms", ANIMATED_DURATION_MS)
     return configuration
 

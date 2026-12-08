@@ -39,6 +39,7 @@ from .room_objects import load_inventory as load_room_objects, semantic_overlay 
 from .workbench_descriptions import overlays as generated_descriptions
 from .workbench_tree import VIEWS as TREE_VIEWS, layout as tree_layout
 from .workbench_phases import apply_phase, phase_options, restarted_scripts
+from .workbench_room_overrides import apply_actor_overrides, filter_runs, room_camera, room_override
 from .workbench_room_kit import (ARRANGEMENTS, DEFAULT_ARRANGEMENT, KIT_ROLE, click_areas, hidden_by_default,
                                  room_actors,
                                  kit_configuration, shared_boxes, typical_arrangement,
@@ -106,6 +107,7 @@ class Workbench:
         self.object_sequences = {}
         self.kit_actors = {}
         self.kit_hidden = set()
+        self.kit_camera = {}
         self.room_phase = {}
         self.external_actors = {}
         self.library = self.new_library()
@@ -505,7 +507,8 @@ class Workbench:
         room_id = self.records[asset_id]["metadata"].get("id")
         game, edition = inventory["game"], inventory["edition"]
         context = self.object_evidence.room_context(game, edition, room_id) or {}
-        runs = self.object_evidence.room_sequences(game, edition, room_id)
+        runs = filter_runs(self.object_evidence.room_sequences(game, edition, room_id),
+                           room_override(game, room_id))
         return apply_phase(context, self.object_evidence.document(game, edition), room_id,
                            self.room_phase.get(asset_id, {}), runs,
                            external_actors=self.external_actors.get(asset_id, False))
@@ -525,14 +528,20 @@ class Workbench:
             chosen, gone = {}, set()
         keyframes = suggestions if self.object_sequences.get(asset_id, True) else None
         # Objects a script animates are shown so their sequence plays.
-        _, _, phase_states, _ = self.room_phase_view(asset_id)
+        context, _, phase_states, _ = self.room_phase_view(asset_id)
+        override = room_override(asset_id.game, self.records[asset_id]["metadata"].get("id"))
+        gone = set(gone) | set(override.get("hide_objects", ()))
         hidden = {f"room-object-{obj}" for obj in gone if obj not in states and obj not in (keyframes or {})
                   and not phase_states.get(obj)}
         hidden |= {f"room-object-{obj}" for obj, state in phase_states.items() if state == 0 and obj not in states}
         states = {**chosen, **{obj: state for obj, state in phase_states.items() if state}, **states}
         actors = self.room_actors(asset_id) if self.kit_actors.get(asset_id, True) else []
         hidden |= {actor["id"] for actor in actors if actor["hidden"]}
-        return kit_configuration(asset_id, self.records[asset_id], inventory, states, keyframes, actors), hidden
+        metadata = self.records[asset_id]["metadata"]
+        width, height = metadata.get("size") or (metadata.get("width"), metadata.get("height"))
+        camera = room_camera(context, width, height) if self.kit_camera.get(asset_id, True) else None
+        return kit_configuration(asset_id, self.records[asset_id], inventory, states, keyframes, actors,
+                                 camera), hidden
 
     def room_actors(self, asset_id):
         """Actors the room's scripts place here (SCRIPT-STATIC ALIGNED), from the object-states evidence."""
@@ -543,7 +552,9 @@ class Workbench:
         context, _, _, _ = self.room_phase_view(asset_id)
         costumes = {record["metadata"].get("id") for key, record in self.records.items()
                     if record["kind"] == "costume" and key.game == asset_id.game}
-        return [actor for actor in room_actors(context, room_id, inventory) if actor["costume"] in costumes]
+        actors = [actor for actor in room_actors(context, room_id, inventory) if actor["costume"] in costumes]
+        return apply_actor_overrides(actors, room_override(inventory["game"], room_id),
+                                     self.room_phase.get(asset_id, {}))
 
     def current_room_objects(self):
         catalogue = self.paths.get(self.game.get())
@@ -1395,6 +1406,23 @@ class Workbench:
 
                     ttk.Checkbutton(panel, variable=external, command=toggle_external,
                                     text="Also include actors placed by cutscenes and global scripts").pack(anchor="w")
+                override = room_override(inventory["game"], game_room)
+                if override.get("note"):
+                    ttk.Label(panel, foreground=MUTED, wraplength=520, justify="left",
+                              text=f"Room research applied: {override['note']} (docs/research/"
+                                   "MI1_ROOM_LEFTOVERS_20261208.md, SCRIPT-STATIC ALIGNED).").pack(anchor="w")
+                metadata = self.records[asset]["metadata"]
+                width, height = metadata.get("size") or (metadata.get("width"), metadata.get("height"))
+                view = room_camera(context, width, height)
+                if view:
+                    crop = tk.BooleanVar(value=self.kit_camera.get(asset, True))
+
+                    def toggle_crop(crop=crop):
+                        self.kit_camera[asset] = crop.get()
+                        rebuild_kit()
+
+                    ttk.Checkbutton(panel, variable=crop, command=toggle_crop,
+                                    text=f"Show only the game's {view['label']}").pack(anchor="w")
                 actors = self.room_actors(asset)
                 if actors:
                     include = tk.BooleanVar(value=self.kit_actors.get(asset, True))

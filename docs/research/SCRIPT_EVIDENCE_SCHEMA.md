@@ -241,6 +241,12 @@ MI1 Room 28 local 208, called from local 210 with `Local[0] = 341 + 3 * getRando
                {"script": "room 28 local 208", "called_from": "room 28 local 210", "offset": 40, "recursive": true}]}
 ```
 
+## Room phases (added 8 December 2026, schema string unchanged)
+
+`guard` on room_context records and conditional entry states, top-level `variable_writers`, and
+per room `phase_variables`, `external`, `walk_destinations`, `script_composed` and `composition`.
+Fields, examples, counts and limits: [ROOM_PHASES_20261208](ROOM_PHASES_20261208.md).
+
 ## Library (Workbench side)
 
 `ObjectStateLibrary(folder)`: `verb_names(game, edition)`, `costume(game, edition, id)`,

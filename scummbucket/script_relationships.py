@@ -821,6 +821,87 @@ def scene_event(body, offset, limit, opcode, text, version):
     return None
 
 
+# ---------------------------------------------------------------------------
+# Object tests and result probes used as conditions (SCUMM v4 and v5)
+#
+# ENGINE-SOURCE BACKED, ScummVM tree TOOLS\ScummVM-MI2-iMUSE-Trace-20261128:
+#   script_v4.cpp  ScummEngine_v4::setupOpcodes: 0x0F/0x4F/0x8F/0xCF o4_ifState,
+#                  0x2F/0x6F/0xAF/0xEF o4_ifNotState (object word PARAM_1, state byte
+#                  PARAM_2, then a jump word; jumpRelative(getState(a) == b) / (!= b)).
+#   script_v5.cpp  0x1D/0x9D o5_ifClassOfIs (object word PARAM_1, then (byte, class word
+#                  with that byte's PARAM_1) pairs until 0xFF, then a jump word; a class with
+#                  0x80 must be set, one without must be clear), 0x10/0x90 o5_getObjectOwner
+#                  and (v5 only) 0x0F/0x8F o5_getObjectState (getResultPos, then the object
+#                  word PARAM_1); ScummEngine_v5::jumpRelative (the jump is taken when the
+#                  condition is false, so descumm prints ``unless (condition) goto``).
+# ---------------------------------------------------------------------------
+
+def _jump_target(body, cursor, limit):
+    if cursor + 2 > limit:
+        raise ValueError(f"Truncated jump offset at {cursor:#x}")
+    return cursor + 2 + int.from_bytes(body[cursor:cursor + 2], "little", signed=True), cursor + 2
+
+
+def _result_word(body, cursor, limit):
+    if cursor + 2 > limit:
+        raise ValueError(f"Truncated result variable at {cursor:#x}")
+    word = int.from_bytes(body[cursor:cursor + 2], "little")
+    return cursor + (4 if word & 0x2000 else 2)
+
+
+def decode_condition(body, offset, limit, opcode, text, version):
+    """An object-state/class test or a getObjectOwner/getObjectState probe, or None.
+
+    Returns the decoded operands, the jump target when there is one, and ``verified``: the bytes
+    fill descumm's span exactly and their constants (and jump target) equal descumm's text.
+    """
+    low = opcode & 0x7F
+    row = {"offset": offset, "opcode": opcode, "text": text}
+    try:
+        if version == 4 and opcode & 0x3F in (0x0F, 0x2F):
+            row["test"] = "state"
+            row["comparison"] = "==" if opcode & 0x3F == 0x0F else "!="
+            row["object"], cursor = object_operand(body, offset + 1, limit, bool(opcode & 0x80), 2)
+            row["value"], cursor = object_operand(body, cursor, limit, bool(opcode & 0x40), 1)
+            row["target"], cursor = _jump_target(body, cursor, limit)
+            found = re.match(r"^unless \(getState\((.*)\) (?:==|!=) (.*)\) goto ([0-9A-Fa-f]+);$", text)
+            agrees = bool(found) and int(found[3], 16) == row["target"] \
+                and printed_numbers(found[1]) + printed_numbers(found[2]) == operand_constants(
+                    {"object": row["object"], "value": row["value"]})
+        elif low == 0x1D:
+            row["test"] = "class"
+            row["object"], cursor = object_operand(body, offset + 1, limit, bool(opcode & 0x80), 2)
+            classes = []
+            while True:
+                if cursor >= limit:
+                    raise ValueError(f"Missing ifClassOfIs terminator at {offset:#x}")
+                sub = body[cursor]
+                cursor += 1
+                if sub == 0xFF:
+                    break
+                value, cursor = object_operand(body, cursor, limit, bool(sub & 0x80), 2)
+                classes.append(value)
+            row["classes"] = classes
+            row["target"], cursor = _jump_target(body, cursor, limit)
+            found = re.match(r"^unless \(classOfIs\((.*)\)\) goto ([0-9A-Fa-f]+);$", text)
+            agrees = bool(found) and int(found[2], 16) == row["target"] \
+                and printed_numbers(found[1]) == operand_constants({"object": row["object"], "classes": classes})
+        elif low == 0x10 or (version >= 5 and low == 0x0F):
+            row["probe"] = "owner" if low == 0x10 else "state"
+            cursor = _result_word(body, offset + 1, limit)
+            row["object"], cursor = object_operand(body, cursor, limit, bool(opcode & 0x80), 2)
+            found = re.match(r"^\S+ = (?:getObjectOwner|getObjectState)\((.*)\);$", text)
+            agrees = bool(found) and printed_numbers(found[1]) == operand_constants({"object": row["object"]})
+        else:
+            return None
+        if cursor != limit:
+            raise ValueError(f"consumed {cursor - offset} bytes, descumm placed the next instruction "
+                             f"{limit - offset} bytes on")
+    except ValueError as exc:
+        return dict(row, verified=False, reason=str(exc))
+    return dict(row, verified=agrees, reason=None if agrees else "differs from descumm text")
+
+
 def animation_command(value):
     """Actor::animateActor meaning of a v3-v6 animateActor operand."""
     chore = 0x3F - (value >> 2) + 2

@@ -639,7 +639,7 @@ def build_evidence(source, exe, *, workers=4):
     summary["counted_loops"] = loop_summary
     sounds = sound_evidence(rows)
     scene, summary["scene"] = scene_evidence(rows, inventory, costumes, sounds)
-    return {
+    document = {
         "schema": SCHEMA, "game": inventory["game"], "edition": inventory["edition"], "scumm_version": version,
         "sources": inventory["sources"],
         "disassembler": {"tool": "ScummVM Tools descumm", "executable": Path(exe).name,
@@ -660,6 +660,14 @@ def build_evidence(source, exe, *, workers=4):
         "sounds": sounds,
         **scene,
     }
+    # Room phases (additive): guards, variable writers, phase variables, external operations,
+    # walk destinations and script_composed (``room_phases``).
+    from . import room_phases
+
+    summary["room_phases"] = room_phases.annotate(document, rows, version, rects, inventory)
+    document["room_phases"] = {"evidence": room_phases.ALIGNED, "engine_source": room_phases.ENGINE_SOURCE,
+                               "limits": room_phases.LIMITS, "interpretation": room_phases.INTERPRETATION}
+    return document
 
 
 def write_evidence(document, folder):

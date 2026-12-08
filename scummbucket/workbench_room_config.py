@@ -32,16 +32,22 @@ def object_states(placement, depth, duration_ms):
 
 
 def actor_recipes(actors, depth, *, bases=True):
-    """Recipe actors for kit actors placed by room scripts. Positions are feet anchors."""
+    """Recipe actors for kit actors placed by room scripts. Positions are feet anchors.
+
+    Stateful playback runs the costume's own commands as the engine does when an actor appears
+    (ScummVM Actor::showActor): the init frame, then the stand frame, then one tick later the
+    animation the script started. Animations the costume lacks at that facing are skipped.
+    """
     out = []
     for actor in actors or ():
-        # Stateful playback runs the costume's own commands, as the engine does: the stand pose is
-        # set first and the script's animation is started over it one tick later.
-        state = {"at_ms": 0, "animation": actor["stand"], "facing": actor["facing"],
-                 "tick_ms": ACTOR_TICK_MS, "position": actor["position"], "depth": depth}
-        states = [state]
-        if bases and actor["animation"] != actor["stand"]:
-            states.append(dict(state, at_ms=ACTOR_TICK_MS, animation=actor["animation"]))
+        frames = [actor.get("init", 1), actor["stand"]]
+        if bases and actor["animation"] not in frames:
+            frames.append(actor["animation"])
+        elif not bases:
+            frames = [actor["stand"]]
+        states = [{"at_ms": index * ACTOR_TICK_MS, "animation": frame, "facing": actor["facing"],
+                   "tick_ms": ACTOR_TICK_MS, "position": actor["position"], "depth": depth, "if_present": True}
+                  for index, frame in enumerate(frames)]
         out.append({"id": actor["id"], "costume": actor["costume"], "stateful": True, "states": states})
     return out
 

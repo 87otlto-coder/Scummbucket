@@ -50,14 +50,16 @@ def scene_catalogue_keys(spec, catalogue):
                 continue
             # v5 catalogues record each decoded IMxx state by archive offset; the compiled sequence
             # must come from that same state chunk.
-            tag = component["image"]
-            state = next((row for row in metadata.get("states", ())
-                          if row.get("tag", "").casefold() == tag.casefold() and row.get("status") == "decoded"),
-                         None)
-            sequence = spec["sequences"].get(f"object-{component['object']}-{tag}", {}).get("provenance", {})
-            if (state is None or sequence.get("state_tag") != tag
-                    or sequence.get("source_offset") != state.get("source_offset")):
-                raise ValueError(f"Room configuration object provenance differs for {key}")
+            tags = dict.fromkeys([component["image"],
+                                  *(tag for _, tag in component.get("timeline", ()) if tag)])
+            for tag in tags:
+                state = next((row for row in metadata.get("states", ())
+                              if row.get("tag", "").casefold() == tag.casefold()
+                              and row.get("status") == "decoded"), None)
+                sequence = spec["sequences"].get(f"object-{component['object']}-{tag}", {}).get("provenance", {})
+                if (state is None or sequence.get("state_tag") != tag
+                        or sequence.get("source_offset") != state.get("source_offset")):
+                    raise ValueError(f"Room configuration object provenance differs for {key}")
     for sequence in spec["sequences"].values():
         provenance = sequence["provenance"]
         if "costume_id" not in provenance:

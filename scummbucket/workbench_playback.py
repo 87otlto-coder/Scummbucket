@@ -140,6 +140,8 @@ def room_component(scene, name, semantic):
     for component in configuration.get("components", ()):
         if name == f"room-object-{component['object']}":
             return component["category"]
+    if any(name == actor["id"] for actor in configuration.get("actors", ())):
+        return "Script-placed actors"
     rows = scene.track_provenance.get(name, ())
     if name.startswith("foreground"):
         return "Foreground"
@@ -156,13 +158,16 @@ def room_component_rows(scene):
     """Describe editable base tracks without inferring their runtime role."""
     configured = {f"room-object-{row['object']}": row
                   for row in scene.source.get("room_configuration", {}).get("components", ())}
+    actors = {row["id"]: row for row in scene.source.get("room_configuration", {}).get("actors", ())}
     rows = []
     for name, _, _ in scene.entities:
         config = configured.get(name)
         provenance = scene.track_provenance.get(name, ())
         object_ids = {row["object_id"] for row in provenance if "object_id" in row}
         costumes = {row["costume_id"] for row in provenance if "costume_id" in row}
-        if config:
+        if name in actors:
+            label = f"Actor · {actors[name]['label']}"
+        elif config:
             label = (f"{config['label']} · object {config['object']}" if config.get("label")
                      else f"Object {config['object']} · {config['category']}")
         elif len(object_ids) == 1:

@@ -72,8 +72,8 @@ def kit_configuration(asset, record, inventory, states=None, keyframes=None, act
         configuration["duration_ms"] = animated_duration(keyframes)
     if actors:
         configuration["actors"] = [{key: actor[key] for key in
-                                    ("id", "actor", "costume", "position", "facing", "animation", "stand", "label",
-                                     "conditional")} for actor in actors]
+                                    ("id", "actor", "costume", "position", "facing", "animation", "stand", "init",
+                                     "label", "conditional")} for actor in actors]
         configuration.setdefault("duration_ms", ANIMATED_DURATION_MS)
     return configuration
 
@@ -277,15 +277,24 @@ def room_actors(context, room_id, inventory=None):
         actor["conditional"] |= bool(event.get("conditional"))
         if event["script"] not in actor["scripts"]:
             actor["scripts"].append(event["script"])
-        costume = event.get("costume") or (event.get("costume_in_script") or {}).get("costume")
-        if isinstance(costume, int):
-            actor["costume"] = costume
         operation = event["operation"]
+        costume = event.get("costume") if operation == "actorOps" else None
+        if costume is None and "costume" not in actor:
+            costume = (event.get("costume_in_script") or {}).get("costume")
+        if isinstance(costume, int):
+            if actor.get("placed_by") and actor.get("costume") not in (None, costume):
+                # A new costume after placement starts another moment of the scene (MI1 Room 28
+                # local 205: the cook at the table in costume 37, then costume 26); keep the first.
+                actor["left"] = True
+                continue
+            actor["costume"] = costume
         if operation == "actorOps":
             if event.get("name"):
                 actor["name"] = event["name"]
             if isinstance(event.get("stand_frame"), int):
                 actor["stand_frame"] = event["stand_frame"]
+            if isinstance(event.get("init_frame"), int):
+                actor["init_frame"] = event["init_frame"]
         elif operation == "putActorInRoom":
             if event.get("room") == room_id:
                 actor["in_room"], actor["placed_by"] = True, event["script"]
@@ -317,6 +326,7 @@ def room_actors(context, room_id, inventory=None):
         placed.append({"id": f"room-actor-{number}", "actor": number, "costume": actor["costume"],
                        "name": actor.get("name"), "position": list(actor["position"]),
                        "facing": actor.get("facing", 180), "animation": animation, "stand": stand,
+                       "init": actor.get("init_frame", 1),
                        "conditional": actor["conditional"], "scripts": actor["scripts"], "label": label,
                        # Actors parked at the origin are usually off-screen helpers.
                        "hidden": tuple(actor["position"]) == (0, 0)})

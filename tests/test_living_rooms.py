@@ -32,6 +32,16 @@ class RoomActorTests(unittest.TestCase):
         ]}
         self.assertEqual(room_actors(context, 13), [])
 
+    def test_costume_change_after_placement_keeps_the_first_costume(self):
+        context = {"actors": [event("local 205", "actorOps", costume=37),
+                              event("local 205", "putActorInRoom", room=28),
+                              event("local 205", "putActor", x=428, y=125),
+                              event("local 205", "animateActor", animation_command={"command": "start_animation",
+                                                                                    "frame": 7}),
+                              event("local 205", "actorOps", costume=26)]}
+        [actor] = room_actors(context, 28)
+        self.assertEqual((actor["costume"], actor["animation"]), (37, 7))
+
     def test_origin_actor_starts_hidden(self):
         context = {"actors": [event("a", "actorOps", costume=3), event("a", "putActorInRoom", room=4),
                               event("a", "putActor", x=0, y=0)]}
@@ -55,7 +65,8 @@ class TimelineTests(unittest.TestCase):
         self.assertEqual(recipe["duration_ms"], 12000)
         [compiled] = recipe["actors"]
         self.assertTrue(compiled["stateful"])
-        self.assertEqual([s["animation"] for s in compiled["states"]], [3, 6])
+        self.assertEqual([s["animation"] for s in compiled["states"]], [1, 3, 6])
+        self.assertEqual([s["at_ms"] for s in compiled["states"]], [0, 100, 200])
         self.assertEqual([s["animation"] for s in actor_recipes([actor], 1, bases=False)[0]["states"]], [3])
 
 

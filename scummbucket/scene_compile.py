@@ -10,7 +10,7 @@ from tempfile import TemporaryDirectory
 from .archive_v4 import V4Archive
 from .classic_costume import ClassicCostume
 from .compiled_scene import integer, load_scene, pair
-from .costume_playback import CostumePlayback, direct_poses, pose_png, scaled_pose
+from .costume_playback import DIRECTION_SLOTS, CostumePlayback, direct_poses, pose_png, scaled_pose
 from .inspector import chunks, inspect_archive
 from .object_images import _decode_zplane, decode_object_state, encode_png
 from .palette_probe import MAX_SIMULATED_TICKS, advance_palette, decode_room_background_indexed, prepare_cycles
@@ -386,6 +386,15 @@ def compile_scene(archive, recipe, output):
             stateful = actor.get("stateful", False)
             if type(stateful) is not bool:
                 raise ValueError("Actor stateful must be a boolean")
+            # "if_present": the engine ignores an animation the costume lacks at this facing
+            # (ScummVM ClassicCostumeLoader::costumeDecodeData returns when anim > numAnim).
+            authored_states = [state for state in authored_states if not state.get("if_present") or
+                               4 * integer(state["animation"], "COST animation")
+                               + DIRECTION_SLOTS.get(state["facing"], 0) <= costume.max_animation_slot]
+            if not authored_states:
+                raise ValueError(f"COST {resource_id} has none of the actor's animations")
+            authored_states[0] = dict(authored_states[0], at_ms=0)
+            authored_states = [{k: v for k, v in state.items() if k != "if_present"} for state in authored_states]
             player = CostumePlayback(costume) if stateful else None
             for state_number, state in enumerate(authored_states):
                 dynamic = False

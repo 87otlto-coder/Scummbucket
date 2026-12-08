@@ -74,5 +74,46 @@ class ImportCacheAccessTests(unittest.TestCase):
             self.assertTrue(all("(I)" in entry for entry in entries), entries)
 
 
+class RestoreLockedLibraryTests(unittest.TestCase):
+    def test_saved_import_this_account_cannot_open_is_forgotten_not_failed(self):
+        from scummbucket import workbench
+
+        class Status:
+            value = ""
+
+            def set(self, value):
+                self.value = value
+
+        class Preferences:
+            def __init__(self, data):
+                self.data = data
+
+            def save(self, data):
+                self.data = data
+
+        with tempfile.TemporaryDirectory() as directory:
+            cache = Path(directory) / "game-libraries"
+            locked = cache / "abc" / "catalogue.json"
+            row = {"path": str(locked), "edition": "dos-vga", "origin": "game-files"}
+            fake = mock.Mock()
+            fake.import_cache = cache
+            fake.paths, fake.editions, errors = {}, {}, []
+            fake.game.get.return_value = ""
+            fake.status = Status()
+            fake.preferences = Preferences({"libraries": {"a": row}})
+            fake.report_error = lambda operation, error: errors.append((operation, error))
+            fake.submit = lambda label, prepare, complete, failed=None: complete(prepare())
+
+            def denied(path):
+                raise PermissionError(13, "Permission denied", str(Path(path).with_name("game-import.json")))
+
+            with mock.patch.object(workbench, "import_receipt", denied):
+                workbench.Workbench.restore_libraries(fake, (row,), str(locked))
+            self.assertEqual(errors, [])
+            self.assertEqual(fake.preferences.data["libraries"], {})
+            self.assertIn("Skipped 1 saved game import", fake.status.value)
+            fake.mount.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()

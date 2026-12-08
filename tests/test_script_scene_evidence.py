@@ -194,6 +194,31 @@ class AnalysisTests(unittest.TestCase):
         self.assertTrue(put["after_first_yield"])
         self.assertEqual(context["locals_started"][0]["script"], 200)
 
+    def test_room_scroll_and_camera_in_room_context(self):
+        # MI1 Room 51 shape (v4): RoomScroll(224,272); setCameraAt(224); actorFollowCamera(VAR_EGO).
+        entry = bytes([0x33, 0x01, 224, 0, 16, 1, 0x32, 224, 0, 0xD2, 1, 0, 0x00])
+        entry_text = ("[0000] (33) RoomScroll(224,272);\n[0006] (32) setCameraAt(224);\n"
+                      "[0009] (D2) actorFollowCamera(VAR_EGO);\n[000C] (00) stopObjectCode();\nEND")
+        events = object_events(entry, entry_text, 4)
+        scroll, camera, follow, _ = events
+        self.assertEqual((scroll["kind"], scroll["operation"]), ("camera", "roomScroll"))
+        self.assertEqual((scroll["operands"]["min_x"]["value"], scroll["operands"]["max_x"]["value"]), (224, 272))
+        self.assertTrue(scroll["text_agrees"] and camera["text_agrees"])
+        self.assertEqual(camera["operands"]["x"], {"mode": "constant", "value": 224})
+        self.assertEqual(follow["operands"]["actor"]["mode"], "variable")
+        context = scene.room_context([row("entry", events, room=51)], [])[51]
+        self.assertEqual([item["operation"] for item in context["camera"]],
+                         ["roomScroll", "setCameraAt", "actorFollowCamera"])
+        view = scene.camera_view(context["camera"], 432)
+        self.assertEqual((view["min_x"], view["max_x"], view["visible_x"]), (224, 272, [64, 432]))
+        self.assertEqual(view["default"], {"min_x": 160, "max_x": 272})
+        # o5_roomOps clamps into [half screen, width - half screen]; other roomOps are not camera events.
+        self.assertEqual(scene.camera_view(context["camera"], 400)["max_x"], 240)
+        color = object_events(bytes([0x33, 0x02, 3, 0, 7, 0, 0x00]),
+                              "[0000] (33) RoomColor(3,7);\n[0006] (00) stopObjectCode();\nEND", 4)
+        self.assertEqual(color[0]["kind"], "other")
+        self.assertIsNone(scene.camera_view([], 432))
+
     def test_played_in_follows_one_global_call(self):
         glob = bytes([0x1C, 9, 0x00])
         glob_text = "[0000] (1C) startSound(9);\n[0002] (00) stopObjectCode();\nEND"

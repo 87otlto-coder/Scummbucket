@@ -153,6 +153,7 @@ The entry script (ENCD) plus every room-local script it starts with a constant n
 | `sound_starts[]`, `sound_stops[]` | `operation`, `sound`, `mode` (`constant`, `resolved_variable`, `soundcard_variable` with `soundcard`, or unresolved with `sound: null`) |
 | `actors[]` | Actor records (above) from those scripts |
 | `object_operations[]` | Object events (setState, drawObject, setClass, setOwnerOf, pickupObject) |
+| `camera[]` | `operation` (`roomScroll` with `operands.min_x`/`max_x`, `setCameraAt` with `operands.x`, `actorFollowCamera` with `operands.actor`), `text_agrees`. Added 8 December 2026 (additive). `script_scene_evidence.camera_view(camera, room_width)` turns constant roomScroll values into the clamped camera-centre range and `visible_x` |
 | `locals_started[]`, `globals_started[]` | `script`, `offset`, `conditional`, `operation` |
 | every event | `script`, `offset`, `conditional` (not unconditional in its script, or started by a conditional call); for started locals `via_entry_offset` and `after_first_yield` (after the script's first breakHere/delay/wait) |
 

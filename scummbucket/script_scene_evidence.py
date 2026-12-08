@@ -412,7 +412,7 @@ def room_context(rows, setups, room_names=None, sound_tables=None):
             continue
         room = row["room"]
         context = {"room_name": room_names.get(room), "entry_script": row["label"], "sound_starts": [],
-                   "sound_stops": [], "actors": [], "object_operations": [], "locals_started": [],
+                   "sound_stops": [], "actors": [], "object_operations": [], "camera": [], "locals_started": [],
                    "globals_started": [], "evidence": "SCRIPT-STATIC ALIGNED"}
         sure = unconditional(row["events"])
         scripts = [(row, False, None)]
@@ -447,11 +447,44 @@ def room_context(rows, setups, room_names=None, sound_tables=None):
                     record = records[event["offset"]]
                     context["actors"].append(dict(base, **{k: v for k, v in record.items()
                                                            if k not in ("offset", "conditional")}))
+                elif event["kind"] == "camera" and "operands" in event:
+                    context["camera"].append(dict(base, operation=event["operation"],
+                                                  operands=event["operands"], text_agrees=event["text_agrees"]))
                 elif event["kind"] == "object":
                     context["object_operations"].append(dict(base, **{k: v for k, v in event_summary(event).items()
                                                                      if k not in ("offset", "kind")}))
         rooms[room] = context
     return rooms
+
+
+def camera_view(camera, room_width, screen_width=320):
+    """The room's horizontal camera range after the entry scripts' constant roomScroll operations.
+
+    ENGINE-SOURCE BACKED: room.cpp ScummEngine::startScene sets VAR_CAMERA_MIN_X to half the
+    screen and VAR_CAMERA_MAX_X to roomWidth minus half the screen before the entry script
+    runs; script_v5.cpp o5_roomOps SO_ROOM_SCROLL clamps both values into that range;
+    camera.cpp ScummEngine::setCameraAt and moveCamera keep the camera centre between them.
+    Returns None when no roomScroll with constant operands is found. Later scripts, other
+    rooms' globals and conditional branches can still change the limits at runtime.
+    """
+    half = screen_width // 2
+    low, high = half, max(half, room_width - half)
+    found = None
+    for event in camera:
+        if event["operation"] != "roomScroll":
+            continue
+        values = [event["operands"][key] for key in ("min_x", "max_x")]
+        if any(value.get("mode") != "constant" for value in values):
+            return None
+        a, b = (min(max(value["value"], half), room_width - half) for value in values)
+        found = {"min_x": a, "max_x": b, "script": event["script"], "offset": event["offset"],
+                 "conditional": event["conditional"]}
+    if found is None:
+        return None
+    found["visible_x"] = [found["min_x"] - half, found["max_x"] + half]
+    found["default"] = {"min_x": low, "max_x": high}
+    found["evidence"] = "SCRIPT-STATIC ALIGNED values; ENGINE-SOURCE BACKED clamping"
+    return found
 
 
 def sound_values(operand, tables):

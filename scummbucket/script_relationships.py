@@ -560,6 +560,9 @@ SCENE_OPS = (
      (("object", 0x80, 2), ("room", 0x40, 1), ("x", None, 2), ("y", None, 2))),
     (lambda op: op & 0x7F == 0x72, "loadRoom", "room", (("room", 0x80, 1),)),
     (lambda op: op & 0x7F == 0x62, "stopScript", "script", (("script", 0x80, 1),)),
+    # o5_setCameraAt: camera centre x word (PARAM_1); clamped by VAR_CAMERA_MIN_X/MAX_X.
+    (lambda op: op & 0x7F == 0x32, "setCameraAt", "camera", (("x", 0x80, 2),)),
+    (lambda op: op & 0x7F == 0x52, "actorFollowCamera", "camera", (("actor", 0x80, 1),)),
 )
 _STRING_SUBOPS = ("Name", "Text")
 
@@ -804,6 +807,22 @@ def scene_event(body, offset, limit, opcode, text, version):
             return {"kind": "cutscene", "operation": "override", "decode_error": "override span", "text_agrees": False}
         operation = "beginOverride" if body[offset + 1] else "endOverride"
         return {"kind": "cutscene", "operation": operation, "text_agrees": text.startswith(operation)}
+    if opcode & 0x3F == 0x33 and offset + 1 < limit and body[offset + 1] & 0x1F == 1:
+        # o5_roomOps SO_ROOM_SCROLL (v4 and v5: the subopcode byte comes first and its bits
+        # 0x80/0x40 say whether min/max are variables; only v3 reads them before it).
+        out = {"kind": "camera", "operation": "roomScroll"}
+        sub = body[offset + 1]
+        try:
+            low, cursor = signed_operand(body, offset + 2, limit, bool(sub & 0x80), 2)
+            high, cursor = signed_operand(body, cursor, limit, bool(sub & 0x40), 2)
+            if cursor != limit:
+                raise ValueError(f"roomScroll at {offset:#x} does not fill the descumm span")
+        except ValueError as exc:
+            return dict(out, decode_error=str(exc), text_agrees=False)
+        operands = {"min_x": low, "max_x": high}
+        name, printed = parse_call(text)
+        return dict(out, operands=operands, text_agrees=name == "RoomScroll" and printed is not None
+                    and signed_numbers(printed) == constants(operands))
     for test, name, kind, spec in SCENE_OPS:
         if not test(opcode):
             continue

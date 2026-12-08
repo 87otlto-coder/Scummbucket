@@ -1,7 +1,7 @@
 import unittest
 
 from scummbucket.workbench_room_config import actor_recipes, configuration_recipe, object_states
-from scummbucket.workbench_room_kit import room_actors
+from scummbucket.workbench_room_kit import TURN_GAP_MS, animated_duration, room_actors, suggested_keyframes
 
 
 def event(script, operation, actor=6, **fields):
@@ -57,6 +57,39 @@ class TimelineTests(unittest.TestCase):
         self.assertTrue(compiled["stateful"])
         self.assertEqual([s["animation"] for s in compiled["states"]], [3, 6])
         self.assertEqual([s["animation"] for s in actor_recipes([actor], 1, bases=False)[0]["states"]], [3])
+
+
+def pirate_run(obj, local0, steps, script="room 28 local 208"):
+    return {"object": obj, "room": 28, "script": script, "repeats": False, "origin": "counted-loop",
+            "steps": [{"state": state} for state in steps], "times_ms": [0, 100, 200, 300, 400, 500][:len(steps)],
+            "block_ms": 600, "binding": {"Local[0]": local0}}
+
+
+class CountedLoopTurnTests(unittest.TestCase):
+    inventory = {"rooms": {"28": {"objects": [
+        {"object": obj, "image_states": 1, "has_image": True, "role": "scenery"} for obj in range(341, 350)]}}}
+
+    def test_flipbook_bindings_take_turns(self):
+        runs = [pirate_run(base + part, base, [1 if i in (part, 5 - part) else 0 for i in range(6)])
+                for base in (341, 344, 347) for part in range(3)]
+        runs.append(pirate_run(341, 341, [1, 0, 0], script="room 28 local 209"))
+        chosen = suggested_keyframes(runs, self.inventory, 28)
+        turn = 600 + TURN_GAP_MS
+        self.assertEqual(chosen[341]["repeat_ms"], 3 * turn)
+        self.assertEqual(chosen[341]["keyframes"][0], (0, 1))
+        self.assertEqual(chosen[344]["keyframes"][0], (turn, 1))
+        self.assertEqual(chosen[347]["keyframes"][0], (2 * turn, 1))
+        self.assertIn("local 208", chosen[341]["description"])
+        self.assertEqual(animated_duration(chosen), 12000)
+
+    def test_single_binding_plays_as_before(self):
+        chosen = suggested_keyframes([pirate_run(341, 341, [1, 0, 1])], self.inventory, 28)
+        self.assertIsNone(chosen[341]["repeat_ms"])
+        self.assertEqual(chosen[341]["keyframes"], [(0, 1), (100, 0), (200, 1)])
+
+    def test_long_rounds_lengthen_the_preview(self):
+        self.assertEqual(animated_duration({1: {"repeat_ms": 20000}}), 20000)
+        self.assertEqual(animated_duration({1: {"repeat_ms": 90000}}), 30000)
 
 
 if __name__ == "__main__":

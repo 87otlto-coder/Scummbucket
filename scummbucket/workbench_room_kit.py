@@ -7,6 +7,8 @@ applies entry-script states where known, shows one object per shared box and hid
 "As the game starts" and "Everything" are the strict and the unfiltered alternatives.
 """
 
+import json
+
 KIT_ROLE = "room_configuration_objects"
 CATEGORIES = {"object": "Interactive scenery", "scenery": "Decorative scenery"}
 
@@ -57,7 +59,7 @@ def kit_configuration(asset, record, inventory, states=None, keyframes=None, act
             component["repeat_ms"] = suggestion.get("repeat_ms")
             component["timeline"] = [[time, state_tag(state) if state else None] for time, state in
                                      repeated(suggestion["keyframes"], suggestion.get("repeat_ms"),
-                                              ANIMATED_DURATION_MS)]
+                                              animated_duration(keyframes))]
             component["label"] += f" · {SEQUENCE_LABEL}"
         components.append(component)
     if not components:
@@ -67,7 +69,7 @@ def kit_configuration(asset, record, inventory, states=None, keyframes=None, act
             "game": asset.game, "edition": asset.edition, "physical_room": room_id, "logical_room": room_id,
             "room_sha256": checksum, "components": components, "generated": "room-object-kit"}
     if keyframes:
-        configuration["duration_ms"] = ANIMATED_DURATION_MS
+        configuration["duration_ms"] = animated_duration(keyframes)
     if actors:
         configuration["actors"] = [{key: actor[key] for key in
                                     ("id", "actor", "costume", "position", "facing", "animation", "stand", "label",
@@ -146,30 +148,84 @@ def click_areas(inventory, room_id):
     return boxes
 
 
+# Pause between two passes of a counted loop that a caller starts with one argument at a time
+# (Room 28 local 210 waits 24-42 jiffies; the midpoint is used). AUTHORED.
+TURN_GAP_MS = 550
+TURN_LABEL = "takes turns in argument order; the game picks at random (AUTHORED order and gap)"
+
+
+def _binding(run):
+    return json.dumps(run.get("binding") or {}, sort_keys=True)
+
+
+def _usable(run, images):
+    obj = run.get("object")
+    return obj in images and all(0 <= step["state"] <= max(1, images[obj]) for step in run["steps"])
+
+
 def suggested_keyframes(runs, inventory, room_id):
     """object id -> (keyframes, description) for image objects with a script-backed sequence.
 
     `runs` are evidence-file sequences for the room. The first run per object whose states all
     have decoded images (or are 0, hidden) is used; identical runs from other blocks are skipped.
+
+    Counted-loop runs that play once per argument binding (a caller starting the same flipbook on
+    one pirate after another) are scheduled in turns: binding k starts at k * (pass + gap), and the
+    round repeats. Only the first such script per object is used (MI1 Room 28 starts 208 or 209
+    depending on an object class; 208 is taken).
     """
     room = (inventory or {}).get("rooms", {}).get(str(room_id), {})
     images = {item["object"]: item["image_states"] for item in room.get("objects", ())
               if item["has_image"] and item["role"] in CATEGORIES}
+    runs = [run for run in runs or () if _usable(run, images)]
+    turns = {}
+    for run in runs:
+        if run.get("origin") == "counted-loop" and not run.get("repeats"):
+            bindings = turns.setdefault(run["script"], [])
+            if _binding(run) not in bindings:
+                bindings.append(_binding(run))
+    turns = {script: bindings for script, bindings in turns.items() if len(bindings) > 1}
     chosen = {}
-    for run in runs or ():
-        obj = run.get("object")
-        if obj not in images or obj in chosen:
+    for run in runs:
+        obj = run["object"]
+        if obj in chosen:
             continue
         states = [step["state"] for step in run["steps"]]
-        if any(not 0 <= state <= max(1, images[obj]) for state in states):
-            continue
         frames = list(zip(run["times_ms"], states))
+        bindings = turns.get(run["script"]) if run.get("origin") == "counted-loop" else None
+        if bindings:
+            # Every run of this script for this object, placed in its binding's turn.
+            turn = run["block_ms"] + TURN_GAP_MS
+            frames, seen = [], set()
+            for other in runs:
+                key = _binding(other)
+                if other["object"] != obj or other["script"] != run["script"] or key in seen:
+                    continue
+                seen.add(key)
+                at = bindings.index(key) * turn
+                frames += [(at + time, step["state"]) for time, step in zip(other["times_ms"], other["steps"])]
+            frames.sort(key=lambda frame: frame[0])
+            description = (f"{run['script']} · {len(bindings)} argument bindings, {run['block_ms']} ms each · "
+                           + TURN_LABEL)
+            chosen[obj] = {"keyframes": frames, "repeat_ms": len(bindings) * turn, "description": description,
+                           "timing_evidence": run.get("timing_evidence", []), "origin": "counted-loop",
+                           "assumptions": run.get("assumptions", [])}
+            continue
         description = (" → ".join(str(state) for state in states)
                        + f" over {run['times_ms'][-1]} ms · {run['script']}"
                        + (f" · repeats every {run['block_ms']} ms" if run.get("repeats") else ""))
+        if run.get("origin") == "counted-loop":
+            description += " · counted loop"
         chosen[obj] = {"keyframes": frames, "repeat_ms": run["block_ms"] if run.get("repeats") else None,
-                       "description": description, "timing_evidence": run.get("timing_evidence", [])}
+                       "description": description, "timing_evidence": run.get("timing_evidence", []),
+                       "origin": run.get("origin", "straight-line"), "assumptions": run.get("assumptions", [])}
     return chosen
+
+
+def animated_duration(keyframes):
+    """Preview length: 12 s, or long enough for one full round of the longest repeat (at most 30 s)."""
+    longest = max((entry.get("repeat_ms") or 0 for entry in (keyframes or {}).values()), default=0)
+    return min(max(ANIMATED_DURATION_MS, longest), 30000)
 
 
 def repeated(keyframes, repeat_ms, duration):

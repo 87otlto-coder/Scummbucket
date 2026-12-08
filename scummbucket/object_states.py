@@ -605,6 +605,9 @@ def build_evidence(source, exe, *, workers=4):
     for run in runs:
         times, run["timing_evidence"] = step_times(run["steps"] + [{"at": run["block_end"]}])
         run["times_ms"], run["block_ms"] = times[:-1], times[-1]
+    from . import script_loops
+
+    loop_runs, loop_scripts, loop_summary = script_loops.analyse(rows, rects, version)
     statuses = Counter(row["status"] for row in rows)
     kinds = Counter(row["kind"] for row in rows)
     texts = Counter()
@@ -633,6 +636,7 @@ def build_evidence(source, exe, *, workers=4):
         "single_image_hidden_objects": len(hidden),
         "single_image_hidden_objects_referenced": len(referenced),
     }
+    summary["counted_loops"] = loop_summary
     sounds = sound_evidence(rows)
     scene, summary["scene"] = scene_evidence(rows, inventory, costumes, sounds)
     return {
@@ -647,7 +651,10 @@ def build_evidence(source, exe, *, workers=4):
                            "game progress and other scripts decide what is actually shown."),
         "summary": summary,
         "entry_states": {str(room): value for room, value in sorted(entries.items())},
-        "sequences": runs,
+        # Straight-line block runs first (unchanged), then counted-loop runs ("origin": "counted-loop").
+        "sequences": runs + loop_runs,
+        "counted_loops": {"evidence": ENTRY_LABEL, "engine_source": script_loops.ENGINE_SOURCE,
+                          "limits": script_loops.LIMITS, "scripts": loop_scripts},
         "references": {str(obj): refs for obj, refs in sorted(references.items())},
         "scripts": scripts,
         "sounds": sounds,
@@ -725,6 +732,14 @@ class ObjectStateLibrary:
         """Verb handlers of one object with their ordered events, or None."""
         handlers = (self.document(game, edition) or {}).get("object_handlers", {})
         return handlers.get(f"{room_id}:{object_id}")
+
+    def counted_loops(self, game, edition, room_id):
+        """Counted-loop records (``script_loops``) of scripts walked for a room: each script's object
+        loops, and per visit the call path, argument binding, loop status (resolved or UNKNOWN with
+        reasons) and the unrolled object operations. Empty for files without the section."""
+        scripts = (self.document(game, edition) or {}).get("counted_loops", {}).get("scripts", ())
+        return [record for record in scripts
+                if record.get("room") == room_id or any(visit.get("room") == room_id for visit in record["visits"])]
 
 
 def entered_arrangement(inventory, room_id, entered):

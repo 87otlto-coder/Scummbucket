@@ -175,11 +175,80 @@ number (one level). Starts only (`startSound`, `startMusic`).
 `rooms_with_entry_context`, `rooms_with_sound_on_entry`, `rooms_with_actors_on_entry`,
 `scene_events_excluded_unverified`, `sounds_with_played_in`.
 
+## Counted loops (added 8 December 2026, schema string unchanged)
+
+`script_loops.analyse` adds `counted_loops` and appends loop runs to `sequences`. Both are
+additive: every earlier field, and every earlier `sequences` entry (in the same order, first), is
+byte-for-byte what the previous build wrote; `summary.sequences` still counts only the
+straight-line runs. Files without these sections are still read.
+
+### Walks
+
+A walk executes one script statically for one binding of its locals. It starts at every room entry
+script (locals 0, `runEntryScript`) and every object verb handler entry (locals unknown), and
+follows `startScript`/`chainScript` with a constant (or resolved) script number into the room's
+local scripts and into global scripts, up to 4 call levels; calls inside global scripts are not
+followed. A loop no walk reaches is then walked from the script start with unknown arguments and,
+if still unreached, from the start of the block before it. Values are numbers, value sets
+(`getRandomNr(max)` gives 0..max, ScummVM `o5_getRandomNr`; a global whose every write in the
+game is a constant gives 0 or one of those constants) or unknown with a reason.
+
+* Forward jumps on unknown or mixed conditions fork (both outcomes kept as `assumptions`, at most
+  16 walks per script and binding; past that only the fall-through is followed and recorded).
+* A loop's own exit test that cannot be decided stops the walk: the loop is UNKNOWN with the reason.
+  A polling loop (body only yields and reads engine state, e.g. `isScriptRunning`) is passed as an
+  unknown wait (`wait_loop` assumption; AUTHORED duration).
+* A global the walk knew before a yield is still used after it, recorded as an assumption
+  ("no other script changes it while this script waits").
+* Bounds: 20000 instructions and 512 object operations per walk, 32 bindings per call site,
+  64 values per set. Reaching one makes the loop UNKNOWN ("unrolling bound").
+* A walk that returns to an earlier state at a loop start ends as a repeating cycle.
+
+### `counted_loops`
+
+| Field | Meaning |
+| --- | --- |
+| `evidence`, `engine_source`, `limits` | Label, ScummVM functions relied on, the bounds above |
+| `scripts[]` | One record per script with an object loop (setState/drawObject inside a backward jump) |
+| `scripts[].loops[]` | Static loops: `loop` [target, back-edge offset], `object_offsets`, `variable_operand`, `timed`, `instructions[]` (`offset`, `end`, `op`, `text`, `verified`: the decoded instructions with their descumm spans) |
+| `scripts[].visits[]` | One per distinct (start, binding, inherited globals): `room`, `call_path`, `binding`, `binding_sources`, `inherited`, `walks`, `stops`, `unverified`, `also_reached` (other call paths with the same binding) |
+| `visits[].loops[]` | `loop`, `status` (`resolved` or `UNKNOWN`), `walks_reaching`, `iterations` (back-edges taken + 1), `reasons[]` (`reason`, `walks`) |
+| `visits[].flipbooks[]` | At most 4 walks: `draws` [[object, state, offset, [frames, jiffies, variable delays, waits]] …] (at most 48), `draws_total`, `repeats`, `cycle`, `assumptions` (at most 12, then `{"more": n}`), `stop` |
+| `call_path[]` | `script`; for calls `called_from`, `offset`, `operation`, `recursive` (startScript's 0x40 flag), `call_in_loop`, `binding_problem`; for roots `verbs`/`entry`, `standalone`, `started_at` |
+
+### Loop runs in `sequences`
+
+Same step shape as the straight-line runs (`object`, `room`, `script`, `block`, `repeats`,
+`steps[]` with `state`, `how`, `offset`, `at`, `block_end`, `times_ms`, `block_ms`,
+`timing_evidence`, `evidence`), plus `origin: "counted-loop"`, `call_path`, `binding`,
+`binding_sources`, `assumptions`, `also_via` (identical runs from other walks) and
+`lead_in_operations` (operations before a repeating cycle that are not part of it). `how` is
+`counted_loop` or `peer_reset`. A run is written only for walks in which a resolved loop took a
+back-edge; `repeats` runs hold one period.
+
+MI1 Room 28 local 208, called from local 210 with `Local[0] = 341 + 3 * getRandomNr(Var[163])`
+(abridged):
+
+```json
+{"object": 341, "room": 28, "script": "room 28 local 208", "repeats": false, "origin": "counted-loop",
+ "steps": [{"state": 1, "how": "counted_loop", "offset": 16}, {"state": 0, "how": "peer_reset", "offset": 16},
+           "...", {"state": 1, "how": "counted_loop", "offset": 39}],
+ "times_ms": [0, 100, 200, 300, 400, 500], "block_ms": 600,
+ "binding": {"Local[0]": 341}, "binding_sources": {"Local[0]": "getRandomNr(3)"},
+ "call_path": [{"script": "room 28 entry"},
+               {"script": "room 28 local 204", "called_from": "room 28 entry", "offset": 41},
+               {"script": "room 28 local 210", "called_from": "room 28 local 204", "offset": 74},
+               {"script": "room 28 local 208", "called_from": "room 28 local 210", "offset": 40, "recursive": true}]}
+```
+
 ## Library (Workbench side)
 
 `ObjectStateLibrary(folder)`: `verb_names(game, edition)`, `costume(game, edition, id)`,
 `room_context(game, edition, room)`, `object_handlers(game, edition, room, object)`, plus the
 schema 1 `entered` and `room_sequences`. All return None or empty for a schema 1 file.
+`counted_loops(game, edition, room)` returns the `counted_loops.scripts` records walked for a room
+(empty for files built before 8 December 2026). `room_sequences` now also returns the loop runs;
+the straight-line runs come first.
 
 ## What none of this says
 

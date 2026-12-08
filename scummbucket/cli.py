@@ -396,6 +396,10 @@ def main(argv=None) -> int:
               f"{summary['objects_referenced']} objects referenced, "
               f"{summary['entry_rooms_with_settled_states']} rooms with entry states, "
               f"{summary['sequences']} suggested sequences")
+        loops = summary["counted_loops"]
+        print(f"Counted loops: {loops['sequences']} loop sequences in {len(loops['rooms_with_sequences'])} rooms; "
+              f"{loops['timed_variable_object_loops_resolved']} of {loops['timed_variable_object_loops']} timed "
+              f"variable-object loops resolved, {loops['timed_variable_object_loops_unknown']} UNKNOWN")
         return 1 if failed else 0
 
     if args.command == "music-labels" and _is_mi1(args.input):

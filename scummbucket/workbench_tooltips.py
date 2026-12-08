@@ -73,7 +73,7 @@ HELP = {
     "Export PNG loop…": "Render the inspected loop range and the requested repetitions to PNG frames.",
     "Depth": "Draw smaller depth values first. Draw order controls ties. Alt+Up/Down adjusts this layer by one depth unit.",
     "Viewport width": "Set the width of the authored camera frame in native pixels. Editor zoom is separate.",
-    "Import or register…": "Import original game files, register a local library, or open a compiled scene.",
+    "Import game files…": "Import your original DOS game folder or ZIP. Portable packages and compiled scenes are under Advanced.",
     "Room layers…": "Choose which reconstructed tracks to show, including palette and optional cast.",
     "Link room ZIP…": "Verify and remember a supplemental local compiled scene for this room.",
     "Set waypoint": "Add or replace a position and animation at the specified time.",

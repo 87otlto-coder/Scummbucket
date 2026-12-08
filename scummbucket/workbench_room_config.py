@@ -3,36 +3,94 @@
 from .workbench_palette import archive_room_package
 
 ASSEMBLED_TRACKS = ("Structural scenery", "Decorative scenery", "Interactive scenery")
+ACTOR_TRACK = "Script-placed actors"
 
 
-def configuration_recipe(configuration):
+DEFAULT_DURATION_MS = 4800
+ACTOR_TICK_MS = 100
+
+
+def object_states(placement, depth, duration_ms):
+    """Compiled states of one component: a single still, or its script-backed timeline.
+
+    Timeline entries are [at_ms, image tag or None]; None (object state 0) hides the object and keeps
+    the previous image so the compiled state still names a decoded picture.
+    """
+    timeline = placement.get("timeline") or [[0, placement["image"]]]
+    if timeline[0][0] != 0:
+        timeline = [[0, placement["image"]], *timeline]
+    states, image = [], placement["image"]
+    for at_ms, tag in sorted(timeline, key=lambda frame: frame[0]):
+        if at_ms >= duration_ms:
+            break
+        if states and states[-1]["at_ms"] == at_ms:
+            states.pop()
+        image = tag or image
+        states.append({"at_ms": at_ms, "image": image, "position": placement["position"],
+                       "depth": depth, "visible": tag is not None})
+    return states
+
+
+def actor_recipes(actors, depth, *, bases=True):
+    """Recipe actors for kit actors placed by room scripts. Positions are feet anchors."""
+    out = []
+    for actor in actors or ():
+        # Stateful playback runs the costume's own commands, as the engine does: the stand pose is
+        # set first and the script's animation is started over it one tick later.
+        state = {"at_ms": 0, "animation": actor["stand"], "facing": actor["facing"],
+                 "tick_ms": ACTOR_TICK_MS, "position": actor["position"], "depth": depth}
+        states = [state]
+        if bases and actor["animation"] != actor["stand"]:
+            states.append(dict(state, at_ms=ACTOR_TICK_MS, animation=actor["animation"]))
+        out.append({"id": actor["id"], "costume": actor["costume"], "stateful": True, "states": states})
+    return out
+
+
+def configuration_recipe(configuration, *, bases=True):
     objects = []
+    duration = configuration.get("duration_ms", DEFAULT_DURATION_MS)
     for order, placement in enumerate(configuration["components"]):
         if placement["category"] not in ASSEMBLED_TRACKS:
             raise ValueError("Unsupported room component category")
         objects.append({
             "id": f"room-object-{placement['object']}",
             "object": placement["object"],
-            "states": [{"at_ms": 0, "image": placement["image"], "position": placement["position"],
-                        "depth": order - len(configuration["components"]), "visible": True}],
+            "states": object_states(placement, order - len(configuration["components"]), duration),
         })
     if not objects or len({item["id"] for item in objects}) != len(objects):
         raise ValueError("A room configuration needs distinct visual components")
-    recipe = {"room": configuration["physical_room"], "duration_ms": 4800,
+    recipe = {"room": configuration["physical_room"],
+              "duration_ms": duration,
               "room_configuration": configuration, "objects": objects}
+    if configuration.get("actors"):
+        recipe["actors"] = actor_recipes(configuration["actors"], 1, bases=bases)
     if configuration.get("palette_cycle"):
         recipe["palette_cycle"] = configuration["palette_cycle"]
     return recipe
 
 
 def room_configuration_scene(library, asset, catalogue, source, cache, configuration):
-    def validate(scene):
-        if scene.source.get("room_configuration") != configuration:
-            raise ValueError("Cached room configuration differs from its source evidence")
+    """Compile a room configuration. Actors whose costume animation cannot be packaged fall back to
+    their stand pose, then are left out. Returns (scene, package path, note or None)."""
+    def compile_with(recipe):
+        def validate(scene):
+            if scene.source.get("room_configuration") != recipe["room_configuration"]:
+                raise ValueError("Cached room configuration differs from its source evidence")
 
-    return archive_room_package(library, asset, catalogue, source, cache,
-                                configuration_recipe(configuration), validate=validate,
-                                label="configuration-v1")
+        return archive_room_package(library, asset, catalogue, source, cache, recipe, validate=validate,
+                                    label="configuration-v2")
+
+    if not configuration.get("actors"):
+        return (*compile_with(configuration_recipe(configuration)), None)
+    try:
+        return (*compile_with(configuration_recipe(configuration)), None)
+    except ValueError as first:
+        try:
+            return (*compile_with(configuration_recipe(configuration, bases=False)),
+                    f"Actors shown in their stand pose ({first})")
+        except ValueError as second:
+            reduced = {key: value for key, value in configuration.items() if key != "actors"}
+            return (*compile_with(configuration_recipe(reduced)), f"Actors left out ({second})")
 
 
 def available_configurations(asset, record):

@@ -8,7 +8,7 @@ python -m pip install -e '.[workbench,fontstudio]'
 python -m scummbucket.workbench
 ```
 
-Under **Import or register**, choose **Game folder** or **Game file or ZIP** and select an original DOS VGA game folder,
+Under **Import game files**, choose **Game folder** or **Game file or ZIP** and select an original DOS VGA game folder,
 one of its resource files, or a ZIP containing the original game files.
 Monkey Island uses `000.LFL` and the matching disk files. Monkey Island 2
 uses `MONKEY2.000` and `MONKEY2.001`. Refer to **Coverage** for details
@@ -23,7 +23,7 @@ source. It remembers local imports, the active game, window geometry and
 annotations in `%LOCALAPPDATA%\ScummBucket\workbench.json`. Use
 `--settings` to select a separate profile.
 
-Under **Import or register**, choose **Register portable catalogue** to
+Under **Import game files → Advanced**, choose **Register portable catalogue** to
 reuse a local catalogue and its associated media in place. Select the M4
 portable `catalogue.json` or the consolidated M5 `library/catalogue.json`
 under your private fixture output folder. The Workbench validates archive
@@ -40,7 +40,7 @@ installation has moved.
 
 ## Quick start
 
-1. Choose **Import or register** and select your original DOS game files.
+1. Choose **Import game files** and select your original DOS game files.
    Wait for the new library to appear in the top selector.
 2. In **Explore**, choose a category or search for a room, character, or cue.
    Choose an animation and facing in the media list. Known initialized

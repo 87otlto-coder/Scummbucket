@@ -24,7 +24,7 @@ from .asset_media import digest_file
 from .asset_semantics import CLASSIFICATIONS
 from .workbench_classify import ClassificationReview
 from .workbench_palette import NoVisiblePaletteChange, palette_scene
-from .workbench_room_config import (ASSEMBLED_TRACKS, available_configurations,
+from .workbench_room_config import (ACTOR_TRACK, ASSEMBLED_TRACKS, available_configurations,
                                     room_configuration_scene)
 from .workbench_sources import SourceLibrary, resolve_project_source, verified_scene_sources
 from .workbench_studio import audio_studio, checked_font, font_dialog, matching_archive, room_evidence
@@ -39,6 +39,7 @@ from .room_objects import load_inventory as load_room_objects, semantic_overlay 
 from .workbench_descriptions import overlays as generated_descriptions
 from .workbench_tree import VIEWS as TREE_VIEWS, layout as tree_layout
 from .workbench_room_kit import (ARRANGEMENTS, DEFAULT_ARRANGEMENT, KIT_ROLE, click_areas, hidden_by_default,
+                                 room_actors,
                                  kit_configuration, shared_boxes, typical_arrangement,
                                  multi_state_objects, suggested_keyframes)
 from .object_states import FOLDER as OBJECT_STATES_FOLDER, ObjectStateLibrary, entered_arrangement
@@ -71,6 +72,7 @@ class Workbench:
         self.object_evidence = ObjectStateLibrary(preferences.path.parent / OBJECT_STATES_FOLDER)
         self.object_arrangement = {}
         self.object_sequences = {}
+        self.kit_actors = {}
         self.library = self.new_library()
         self.paths = {}
         self.libraries = {}
@@ -160,7 +162,7 @@ class Workbench:
         self.games = ttk.Combobox(header, textvariable=self.game, width=43, state="readonly")
         self.games.pack(side="left", padx=22)
         self.games.bind("<<ComboboxSelected>>", self.change_library)
-        self.import_button = ttk.Button(header, text="Import or register…", command=self.choose_game_files)
+        self.import_button = ttk.Button(header, text="Import game files…", command=self.choose_game_files)
         self.import_button.pack(side="left")
         self.verify_button = ttk.Button(header, text="Validate library", command=self.validate)
         self.verify_button.pack(side="left", padx=8)
@@ -323,7 +325,7 @@ class Workbench:
         self.room_mode.pack(side="left", padx=5)
         self.room_mode.bind("<<ComboboxSelected>>", self.select_room_mode)
         self.components = {"Background", "Palette cycling", "Animated objects", "Environmental actors",
-                           "Foreground", *ASSEMBLED_TRACKS}
+                           "Foreground", ACTOR_TRACK, *ASSEMBLED_TRACKS}
         self.layer_button = ttk.Button(modes, text="Room layers…", command=self.room_layers, state="disabled")
         self.layer_button.pack(side="left")
         self.show_click_areas = tk.BooleanVar(value=False)
@@ -472,10 +474,24 @@ class Workbench:
             chosen, gone = typical_arrangement(inventory, room_id, entered)
         else:
             chosen, gone = {}, set()
-        hidden = {f"room-object-{obj}" for obj in gone if obj not in states}
+        keyframes = suggestions if self.object_sequences.get(asset_id, True) else None
+        # Objects a script animates are shown so their sequence plays.
+        hidden = {f"room-object-{obj}" for obj in gone if obj not in states and obj not in (keyframes or {})}
         states = {**chosen, **states}
-        keyframes = suggestions if self.object_sequences.get(asset_id) else None
-        return kit_configuration(asset_id, self.records[asset_id], inventory, states, keyframes), hidden
+        actors = self.room_actors(asset_id) if self.kit_actors.get(asset_id, True) else []
+        hidden |= {actor["id"] for actor in actors if actor["hidden"]}
+        return kit_configuration(asset_id, self.records[asset_id], inventory, states, keyframes, actors), hidden
+
+    def room_actors(self, asset_id):
+        """Actors the room's scripts place here (SCRIPT-STATIC ALIGNED), from the object-states evidence."""
+        inventory = self.current_room_objects()
+        if not inventory:
+            return []
+        room_id = self.records[asset_id]["metadata"].get("id")
+        context = self.object_evidence.room_context(inventory["game"], inventory["edition"], room_id)
+        costumes = {record["metadata"].get("id") for key, record in self.records.items()
+                    if record["kind"] == "costume" and key.game == asset_id.game}
+        return [actor for actor in room_actors(context, room_id, inventory) if actor["costume"] in costumes]
 
     def current_room_objects(self):
         catalogue = self.paths.get(self.game.get())
@@ -507,7 +523,7 @@ class Workbench:
         game, edition = identity
         label = next((key for key, value in self.paths.items() if value == path), None)
         if label is None:
-            kind = "Game files" if receipt else "Portable"
+            kind = "Game files" if receipt else "Portable package"
             base = f"{GAMES.get(game, game)} / {edition} · {kind}"
             label = base
             index = 2
@@ -572,8 +588,10 @@ class Workbench:
         menu.add_command(label="Game folder…", command=self.choose_game_folder)
         menu.add_command(label="Game file or ZIP…", command=self.choose_game_archive)
         menu.add_separator()
-        menu.add_command(label="Register portable catalogue…", command=self.register_portable)
-        menu.add_command(label="Open compiled scene ZIP…", command=self.import_scene)
+        advanced = tk.Menu(menu, tearoff=False)
+        advanced.add_command(label="Register portable catalogue (exported package)…", command=self.register_portable)
+        advanced.add_command(label="Open compiled scene ZIP…", command=self.import_scene)
+        menu.add_cascade(label="Advanced", menu=advanced)
         try:
             menu.tk_popup(self.import_button.winfo_rootx(),
                           self.import_button.winfo_rooty() + self.import_button.winfo_height())
@@ -639,8 +657,9 @@ class Workbench:
         self.records = dict(self.library.query(*identity)) if identity else {}
         receipt = self.import_info.get(label)
         self.status.set(f"Game files: {receipt['source']}" if receipt else
-                        str(self.paths[label]) if identity else
-                        "Import your original DOS VGA game files or register a local portable catalogue.")
+                        f"Portable package {self.paths[label]} — an exported catalogue without the game-import "
+                        "extras (decoded object names, room kits, costume motion). Import the game files for those."
+                        if identity else "Import your original DOS VGA game files to begin.")
         self.refresh()
         if event is not None:
             self.save_settings()
@@ -1144,7 +1163,7 @@ class Workbench:
                 compiled = False
             if not compiled:
                 raise ValueError("That file isn't a compiled room scene (it has no scene.json). Game files are "
-                                 "added with Import or register…, and assembled rooms are built in the Workbench.")
+                                 "added with Import game files…, and assembled rooms are built in the Workbench.")
             checksum = digest_file(path)
             room, _ = library.open_scene_package(asset.game, asset.edition, path)
             if room != asset or digest_file(path) != checksum:
@@ -1190,6 +1209,8 @@ class Workbench:
         panel.pack(fill="both", expand=True)
         configured = self.unfiltered_scene.source.get("room_configuration", {}) if self.unfiltered_scene else {}
         tracks = tuple(dict.fromkeys(row["category"] for row in configured.get("components", ())))
+        if configured.get("actors"):
+            tracks += (ACTOR_TRACK,)
         layers = ["Background", *(tracks or ROOM_TRACKS), "Depth masks"]
         if self.unfiltered_scene and self.unfiltered_scene.palette_frames:
             layers.insert(1, "Palette cycling")
@@ -1259,15 +1280,43 @@ class Workbench:
                     self.root.after_idle(self.room_layers)
 
                 chooser.bind("<<ComboboxSelected>>", arrange)
+                def rebuild_kit():
+                    kit, hidden = self.room_kit(asset)
+                    self.room_variants[KIT_ROLE] = kit
+                    self.components = {name for name in self.components
+                                       if not name.startswith("Hide room/room-actor-")}
+                    self.components.update("Hide room/" + name for name in hidden if name.startswith("room-actor-"))
+                    dialog.destroy()
+                    self.choose_media()
+                    self.root.after_idle(self.room_layers)
+
+                actors = self.room_actors(asset)
+                if actors:
+                    include = tk.BooleanVar(value=self.kit_actors.get(asset, True))
+
+                    def toggle_actors(include=include):
+                        self.kit_actors[asset] = include.get()
+                        rebuild_kit()
+
+                    ttk.Checkbutton(panel, variable=include, command=toggle_actors,
+                                    text=f"Include actors placed by room scripts ({len(actors)})").pack(anchor="w")
+                    for actor in actors:
+                        ttk.Label(panel, foreground=MUTED,
+                                  text=f"  {actor['label']} at {tuple(actor['position'])}"
+                                       + (" · parked off-screen, hidden" if actor["hidden"] else "")).pack(anchor="w")
+                    ttk.Label(panel, foreground=MUTED, wraplength=520, justify="left",
+                              text="Costume, position, facing and animation come from the entry script and the locals "
+                                   "it starts (SCRIPT-STATIC ALIGNED). Conditional actors appear only in some "
+                                   "game states. Toggle each one under the room's layers.").pack(anchor="w")
                 if suggestions:
-                    sequence = tk.BooleanVar(value=bool(self.object_sequences.get(asset)))
+                    sequence = tk.BooleanVar(value=self.object_sequences.get(asset, True))
 
                     def toggle_sequences(sequence=sequence):
                         self.object_sequences[asset] = sequence.get()
-                        self.room_variants[KIT_ROLE] = self.room_kit(asset)[0]
+                        rebuild_kit()
 
                     ttk.Checkbutton(panel, variable=sequence, command=toggle_sequences,
-                                    text=f"Suggest script-backed state sequences as Create keyframes "
+                                    text=f"Animate script-backed state sequences, also offered as Create keyframes "
                                          f"({len(suggestions)} object(s))").pack(anchor="w")
                     for obj, suggestion in sorted(suggestions.items()):
                         ttk.Label(panel, foreground=MUTED, text=f"  object {obj}: {suggestion['description']}"
@@ -1382,9 +1431,10 @@ class Workbench:
         def prepare():
             if archive:
                 if configuration:
-                    result = room_configuration_scene(library, asset_id, catalogue, archive,
-                                                      self.preferences.path.parent / "room-variants", configuration)
-                    return "archive_configuration", (*result, archive)
+                    scene, package, note = room_configuration_scene(
+                        library, asset_id, catalogue, archive, self.preferences.path.parent / "room-variants",
+                        configuration)
+                    return "archive_configuration", (scene, package, archive, note)
                 try:
                     result = palette_scene(library, asset_id, catalogue, archive,
                                            self.preferences.path.parent / "palette-previews")
@@ -1485,8 +1535,12 @@ class Workbench:
             self.timing_note.set(self.timing.label)
             self.seek(0)
         elif kind in {"scene", "archive_palette", "archive_configuration"}:
-            if kind != "scene":
+            note = None
+            if kind == "archive_configuration":
+                payload, path, archive, note = payload
+            elif kind != "scene":
                 payload, path, archive = payload
+            if kind != "scene":
                 self.archive_preview = path
                 digest = self.library.catalogue_digest(self.asset_id.game,self.asset_id.edition)
                 paths = dict(self.preferences.data.get("palette_archives",{}), **{digest:archive})
@@ -1500,9 +1554,16 @@ class Workbench:
                 mode = "Assembled" if configuration else "Animated"
                 self.room_mode.set("Layers" if show_layers else mode)
                 if configuration:
-                    palette = " · palette cadence authored" if payload.background_animated else " · static scenery"
-                    self.timing_note.set(configuration["label"] + palette)
-                    if not payload.background_animated:
+                    sequenced = sum(1 for row in configuration["components"] if row.get("timeline"))
+                    actors = len(configuration.get("actors", ())) if not (note or "").startswith("Actors left") else 0
+                    living = ([f"{sequenced} script sequence(s), SCRIPT-STATIC ALIGNED"] if sequenced else []) + (
+                        [f"{actors} script-placed actor(s)"] if actors else [])
+                    palette = " · palette cadence authored" if payload.background_animated else ""
+                    self.timing_note.set(configuration["label"] + palette
+                                         + (" · " + " · ".join(living) if living else
+                                            "" if payload.background_animated else " · static scenery")
+                                         + (f" · {note}" if note else ""))
+                    if not payload.background_animated and not living:
                         from .workbench_playback import Playback
                         self.timing = Playback("Static assembled configuration", payload.duration_ms, STEP, pose=True)
                 else:

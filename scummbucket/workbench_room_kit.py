@@ -23,7 +23,7 @@ DEFAULT_ARRANGEMENT = "typical"
 SEQUENCE_LABEL = "suggested sequence (script-backed, timing partly AUTHORED)"
 
 
-def kit_configuration(asset, record, inventory, states=None, keyframes=None):
+def kit_configuration(asset, record, inventory, states=None, keyframes=None, actors=None):
     """Configuration for a room asset, or None when the room has no image objects.
 
     `states` maps object id -> chosen image state (1-based); missing objects use state 1.
@@ -55,14 +55,25 @@ def kit_configuration(asset, record, inventory, states=None, keyframes=None):
             suggestion = keyframes[item["object"]]
             component["keyframes"] = [[time, state] for time, state in suggestion["keyframes"]]
             component["repeat_ms"] = suggestion.get("repeat_ms")
+            component["timeline"] = [[time, state_tag(state) if state else None] for time, state in
+                                     repeated(suggestion["keyframes"], suggestion.get("repeat_ms"),
+                                              ANIMATED_DURATION_MS)]
             component["label"] += f" · {SEQUENCE_LABEL}"
         components.append(component)
     if not components:
         return None
     name = room.get("name")
-    return {"id": f"objects-{room_id}", "label": "Room objects" + (f" · {name}" if name else ""),
+    configuration = {"id": f"objects-{room_id}", "label": "Room objects" + (f" · {name}" if name else ""),
             "game": asset.game, "edition": asset.edition, "physical_room": room_id, "logical_room": room_id,
             "room_sha256": checksum, "components": components, "generated": "room-object-kit"}
+    if keyframes:
+        configuration["duration_ms"] = ANIMATED_DURATION_MS
+    if actors:
+        configuration["actors"] = [{key: actor[key] for key in
+                                    ("id", "actor", "costume", "position", "facing", "animation", "stand", "label",
+                                     "conditional")} for actor in actors]
+        configuration.setdefault("duration_ms", ANIMATED_DURATION_MS)
+    return configuration
 
 
 def hidden_by_default(inventory, room_id):
@@ -174,3 +185,84 @@ def repeated(keyframes, repeat_ms, duration):
         if len(fitting) < len(shifted) or cycle >= 500:
             return out
         cycle += 1
+
+
+# Preview length for animated kits: long enough for several cycles of typical script loops.
+ANIMATED_DURATION_MS = 12000
+ACTOR_TICK_MS = 100  # the costume previews' tick (6 jiffies, RUNTIME OBSERVED in Room 7)
+FACINGS = (0, 90, 180, 270)
+
+
+def _facing(direction):
+    return min(FACINGS, key=lambda facing: min(abs(direction - facing) % 360, 360 - abs(direction - facing) % 360))
+
+
+def room_actors(context, room_id, inventory=None):
+    """Actors the room's entry script (and the locals it starts) put in this room.
+
+    Ops are replayed in evidence order per constant actor number: costume and name from actorOps,
+    room from putActorInRoom, position from putActor / putActorAtObject, facing and animation from
+    animateActor. The first script that puts an actor in this room decides its placement; later
+    scripts (often the ones that walk it off or remove it) are not replayed for that actor. Only
+    actors with a costume and a position in this room are returned.
+    """
+    objects = {item["object"]: item for room in (inventory or {}).get("rooms", {}).values()
+               for item in room["objects"]}
+    actors, order = {}, []
+    for event in (context or {}).get("actors", ()):
+        number = event.get("actor")
+        if not isinstance(number, int):
+            continue
+        actor = actors.setdefault(number, {"actor": number, "conditional": False, "scripts": []})
+        if number not in order:
+            order.append(number)
+        if actor.get("placed_by") not in (None, event["script"]) or actor.get("left"):
+            continue
+        actor["conditional"] |= bool(event.get("conditional"))
+        if event["script"] not in actor["scripts"]:
+            actor["scripts"].append(event["script"])
+        costume = event.get("costume") or (event.get("costume_in_script") or {}).get("costume")
+        if isinstance(costume, int):
+            actor["costume"] = costume
+        operation = event["operation"]
+        if operation == "actorOps":
+            if event.get("name"):
+                actor["name"] = event["name"]
+            if isinstance(event.get("stand_frame"), int):
+                actor["stand_frame"] = event["stand_frame"]
+        elif operation == "putActorInRoom":
+            if event.get("room") == room_id:
+                actor["in_room"], actor["placed_by"] = True, event["script"]
+            elif actor.get("placed_by"):
+                actor["left"] = True  # the placing script removes it again; keep the placement
+            else:
+                actor["in_room"] = False
+        elif operation == "putActor" and isinstance(event.get("x"), int) and isinstance(event.get("y"), int):
+            actor["position"] = (event["x"], event["y"])
+        elif operation == "putActorAtObject" and event.get("object") in objects:
+            item = objects[event["object"]]
+            actor["position"] = tuple(item.get("walk_position") or item["position"])
+        elif operation == "animateActor":
+            command = event.get("animation_command") or {}
+            if command.get("command") in ("set_direction", "turn_to_direction") and "direction" in command:
+                actor["facing"] = _facing(command["direction"])
+            elif command.get("command") == "start_animation" and isinstance(command.get("frame"), int):
+                actor["animation"] = command["frame"]
+    placed = []
+    for number in order:
+        actor = actors[number]
+        if not actor.get("in_room") or "costume" not in actor or "position" not in actor:
+            continue
+        stand = actor.get("stand_frame", 3)
+        animation = actor.get("animation", stand)
+        label = (actor.get("name") or f"Actor {number}") + f" · costume {actor['costume']}"
+        if actor["conditional"]:
+            label += " · conditional"
+        placed.append({"id": f"room-actor-{number}", "actor": number, "costume": actor["costume"],
+                       "name": actor.get("name"), "position": list(actor["position"]),
+                       "facing": actor.get("facing", 180), "animation": animation, "stand": stand,
+                       "conditional": actor["conditional"], "scripts": actor["scripts"], "label": label,
+                       # Actors parked at the origin are usually off-screen helpers.
+                       "hidden": tuple(actor["position"]) == (0, 0)})
+    return placed
+

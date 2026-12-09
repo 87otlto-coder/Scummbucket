@@ -55,6 +55,15 @@ OVERRIDES = {
                    12: {"ignore_boxes": True, "z_plane": 1, "elevation": 5}},
         "note": "Voodoo Lady: cauldron contents and smoke ignore boxes, clipped by z-plane 1 (local 205)",
     },
+    ("monkey", 53): {
+        # Local 201 (bytes; the evidence does not yet carry actor setClass) loops Local[0] over
+        # actors 3-7, setClass(Local[0], [150, 148]): IgnoreBoxes and NeverClip. They are the
+        # chandeliers (costume 123) and curtain sections (costume 124), hung by elevation from
+        # y 144, so they keep their script positions and draw over the room. The room starts
+        # them only when VAR_MACHINE_SPEED == 2 (a fast machine), which the kit assumes.
+        "actors": {number: {"ignore_boxes": True} for number in range(3, 8)},
+        "note": "foyer: chandeliers and curtains (local 201) ignore walk boxes and are never clipped",
+    },
 }
 
 

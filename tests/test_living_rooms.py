@@ -54,6 +54,19 @@ class RoomActorTests(unittest.TestCase):
         self.assertEqual((actor["costume"], actor["elevation"]), (30, -19))
         self.assertIn("removed by local 206", actor["label"])  # a different script really removes it
 
+    def test_variable_actor_pinned_by_its_branch(self):
+        # MI1 Room 53 local 201: actorOps(Local[0]) inside "if Local[0] == 3" dresses actor 3.
+        local = {"variable": "Local[0]", "indexed": False}
+        pin = lambda value, branch="then": {"variable": "Local[0]", "test": "==", "value": value, "branch": branch}
+        context = {"actors": [event("local 201", "actorOps", actor=local, costume=123, guard=[pin(3)]),
+                              event("local 201", "actorOps", actor=local, costume=124,
+                                    guard=[pin(3, "else"), pin(4)]),
+                              event("local 201", "putActorInRoom", actor=3, room=53),
+                              event("local 201", "putActor", actor=3, x=366, y=144),
+                              event("local 201", "actorOps", actor=3, elevation=144)]}
+        [actor] = room_actors(context, 53)
+        self.assertEqual((actor["actor"], actor["costume"], actor["elevation"]), (3, 123, 144))
+
     def test_origin_actor_starts_hidden(self):
         context = {"actors": [event("a", "actorOps", costume=3), event("a", "putActorInRoom", room=4),
                               event("a", "putActor", x=0, y=0)]}

@@ -292,6 +292,20 @@ def _facing(direction):
     return min(FACINGS, key=lambda facing: min(abs(direction - facing) % 360, 360 - abs(direction - facing) % 360))
 
 
+def guarded_actor(event):
+    """The actor number, also when the operand is a variable the enclosing branch pins with
+    ``var == N`` (MI1 Room 53 local 201: a loop over Local[0] = 3..7 dresses each actor in an
+    if/else-if chain on Local[0])."""
+    number = event.get("actor")
+    if isinstance(number, int) or not isinstance(number, dict) or number.get("indexed"):
+        return number
+    for guard in reversed(event.get("guard") or ()):
+        if (guard.get("variable") == number.get("variable") and guard.get("test") == "=="
+                and guard.get("branch") == "then" and isinstance(guard.get("value"), int)):
+            return guard["value"]
+    return number
+
+
 def room_actors(context, room_id, inventory=None):
     """Actors the room's entry script (and the locals it starts) put in this room.
 
@@ -305,7 +319,7 @@ def room_actors(context, room_id, inventory=None):
                for item in room["objects"]}
     actors, order = {}, []
     for event in (context or {}).get("actors", ()):
-        number = event.get("actor")
+        number = guarded_actor(event)
         if not isinstance(number, int):
             continue
         actor = actors.setdefault(number, {"actor": number, "conditional": False, "scripts": []})

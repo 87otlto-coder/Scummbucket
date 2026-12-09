@@ -530,6 +530,18 @@ class Workbench:
         return apply_phase(context, document, room_id, self.current_phase(asset_id, context, document), runs,
                            external_actors=self.external_actors.get(asset_id, False))
 
+    def room_camera_view(self, asset_id, image):
+        """The part of a room the entry script's camera range shows, when the kit's crop is on."""
+        if not self.kit_camera.get(asset_id, True):
+            return None
+        inventory = self.current_room_objects()
+        if not inventory:
+            return None
+        room_id = self.records[asset_id]["metadata"].get("id")
+        context = self.object_evidence.room_context(inventory["game"], inventory["edition"], room_id) or {}
+        view = room_camera(context, image.width, image.height)
+        return view if view and view["height"] == image.height else None
+
     def current_phase(self, asset_id, context=None, document=None):
         """The chosen phase values, or the room's game-start default until the user picks."""
         if asset_id in self.room_phase:
@@ -1751,9 +1763,13 @@ class Workbench:
             else:
                 self.seek(0)
         elif kind == "image":
-            self.image = payload
+            view = self.room_camera_view(self.asset_id, payload) if record["kind"] == "room" else None
+            self.image = payload.crop((view["x"], 0, view["x"] + view["width"], view["height"])) if view else payload
+            self.image_offset = (view["x"], 0) if view else (0, 0)
             self.draw()
-            self.preview_note.set(f"{payload.width} × {payload.height} px · decoded library image")
+            self.preview_note.set(f"{payload.width} × {payload.height} px · decoded library image" + (
+                f" · showing the game's {view['label']}; the stored image is wider (export keeps it whole)"
+                if view else ""))
             if record["kind"] == "room":
                 self.room_mode.set("Static")
                 partial = record["metadata"].get("palette_cycles")
@@ -2203,7 +2219,8 @@ class Workbench:
                 or self.records[asset]["kind"] != "room"):
             return
         room_id = self.records[asset]["metadata"].get("id")
-        camera = self.scene.camera_at(int(self.position)) if self.scene is not None else (0, 0)
+        camera = (self.scene.camera_at(int(self.position)) if self.scene is not None
+                  else getattr(self, "image_offset", (0, 0)))
         for x, y, w, h, label in click_areas(self.current_room_objects(), room_id):
             x0, y0 = left + (x - camera[0]) * ratio, top + (y - camera[1]) * ratio
             self.canvas.create_rectangle(x0, y0, x0 + w * ratio, y0 + h * ratio, outline="#ffd75e",

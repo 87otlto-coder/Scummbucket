@@ -107,7 +107,9 @@ class StudioIntegrationTest(unittest.TestCase):
             path = base / "hardware.json"
             path.write_text(json.dumps(manifest), encoding="utf-8")
             rows = load_auditions(path, record)
-            self.assertEqual(rows[-1][2], wav_path)
+            # load_auditions resolves the path; on a Windows runner the temp folder can be a short
+            # 8.3 name (RUNNER~1) that resolve() expands, so compare resolved paths.
+            self.assertEqual(rows[-1][2], wav_path.resolve())
             record["metadata"]["renditions"][0]["sha256"] = "b" * 64
             with self.assertRaisesRegex(ValueError, "source fingerprint"):
                 load_auditions(path, record)

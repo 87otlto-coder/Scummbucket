@@ -24,6 +24,20 @@ class RoomOverrideTests(unittest.TestCase):
                                        room_override("monkey", 36), {"Bit[15]": 1})[0]
         self.assertNotIn("gestures", asleep)
 
+    def test_voodoo_cauldron_is_kept_clipped_and_unboxed(self):
+        override = room_override("monkey", 29)
+        self.assertIn(395, override["hide_objects"])
+        cauldron, smoke = apply_actor_overrides(
+            [{"actor": 4, "facing": 180, "label": "Actor 4 · removed by room 29 local 206, hidden",
+              "hidden": True, "elevation": -19},
+             {"actor": 12, "facing": 180, "label": "Actor 12", "hidden": False}], override, {})
+        self.assertFalse(cauldron["hidden"])
+        self.assertNotIn("removed by", cauldron["label"])
+        self.assertEqual((smoke["elevation"], smoke["z_plane"], smoke["ignore_boxes"]), (5, 1, True))
+        [state] = actor_recipes([dict(cauldron, id="room-actor-4", costume=30, position=[327, 105],
+                                      animation=1, stand=1, init=1, z_plane=1)], 1)[0]["states"][:1]
+        self.assertEqual((state["walk_box"], state["elevation"], state["z_plane"]), (False, -19, 1))
+
     def test_gestures_become_actor_states(self):
         events = gesture_states([(4, 7), (5, 15)], 200, 3000)
         self.assertEqual(events[0], (700, 4))

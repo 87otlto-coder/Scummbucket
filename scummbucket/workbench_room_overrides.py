@@ -37,6 +37,24 @@ OVERRIDES = {
                        "gestures_unless": ("Bit[15]", 1)}},
         "note": "poodles: init (asleep) pose, then local 202's five gestures (random waits AUTHORED at 30 jiffies)",
     },
+    ("monkey", 29): {
+        # Object 395 (the risen skull cauldron) starts at state 0 in the index and no script sets
+        # it; at rest the cauldron is sunk and costume 30 shows only its bubbling surface. It
+        # rises (local 203: animation 7, elevation -19 to 0) only during the fortune-telling
+        # vision, then sinks again (local 204).
+        "hide_objects": {395: "risen skull cauldron: state 0, set by no script"},
+        # Local 205 (decoded from its bytes; the evidence file does not yet carry actor setClass):
+        # setClass(4, [150, 149]) and setClass(12, [150, 149]) set classes 22 (IgnoreBoxes) and
+        # 21 (AlwaysClip) on the cauldron contents (costume 30) and the smoke (costume 76), so both
+        # keep their script position and are masked by z-plane 1 (the cauldron's rim in the
+        # background). The smoke's elevation is Var[100] = -19 + 24 = 5, set just before.
+        # Local 206 parks actor 4 in room 0 only while the camera is at x 160 (Var[2], where the
+        # cauldron is off-screen) and local 200 puts it back before panning to 336; the kit shows
+        # the whole room, so it keeps the cauldron.
+        "actors": {4: {"ignore_boxes": True, "z_plane": 1, "shown": True},
+                   12: {"ignore_boxes": True, "z_plane": 1, "elevation": 5}},
+        "note": "Voodoo Lady: cauldron contents and smoke ignore boxes, clipped by z-plane 1 (local 205)",
+    },
 }
 
 
@@ -50,9 +68,12 @@ def apply_actor_overrides(actors, override, chosen):
         patch = override.get("actors", {}).get(actor["actor"])
         if not patch:
             continue
-        for key in ("facing", "animation"):
+        for key in ("facing", "animation", "ignore_boxes", "z_plane", "elevation"):
             if key in patch:
                 actor[key] = patch[key]
+        if patch.get("shown") and actor.get("hidden"):
+            actor["hidden"] = False
+            actor["label"] = actor["label"].split(" · removed by ")[0]
         unless = patch.get("gestures_unless")
         if patch.get("gestures") and not (unless and chosen.get(unless[0]) == unless[1]):
             actor["gestures"] = [list(pair) for pair in patch["gestures"]]

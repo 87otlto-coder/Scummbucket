@@ -81,7 +81,7 @@ def kit_configuration(asset, record, inventory, states=None, keyframes=None, act
     if actors:
         configuration["actors"] = [{key: actor[key] for key in
                                     ("id", "actor", "costume", "position", "facing", "animation", "stand", "init",
-                                     "label", "conditional", "gestures") if key in actor} for actor in actors]
+                                     "label", "conditional", "gestures", "elevation", "ignore_boxes", "z_plane") if key in actor} for actor in actors]
         configuration.setdefault("duration_ms", ANIMATED_DURATION_MS)
     return configuration
 
@@ -316,7 +316,18 @@ def room_actors(context, room_id, inventory=None):
             # actor 4 down, local 205 gives it the cauldron, costume 30).
             if (event["operation"] == "actorOps" and isinstance(event.get("costume"), int)
                     and "costume" not in actor and not actor.get("left")):
-                actor["costume"] = event["costume"]
+                actor["costume"], actor["costume_by"] = event["costume"], event["script"]
+                if isinstance(event.get("elevation"), int):
+                    actor["elevation"] = event["elevation"]
+            elif (event["operation"] == "actorOps" and isinstance(event.get("elevation"), int)
+                  and event["script"] == actor.get("costume_by")):
+                actor["elevation"] = event["elevation"]
+            elif (event["operation"] == "putActorInRoom" and event.get("room") == 0
+                  and event["script"] == actor.get("costume_by")):
+                # The script that dressed the actor parks it in room 0 until the placing script
+                # shows it (MI1 Room 29 local 205: the cauldron contents, costume 30, wait for
+                # local 200 to put actor 4 in the room). Preparation, not removal.
+                pass
             elif (event["operation"] == "putActorInRoom" and actor.get("placed_by")
                   and event.get("room") != room_id and "removed_by" not in actor):
                 actor["removed_by"] = event["script"]  # another script takes it out again
@@ -336,6 +347,8 @@ def room_actors(context, room_id, inventory=None):
                 continue
             actor["costume"] = costume
         if operation == "actorOps":
+            if isinstance(event.get("elevation"), int):
+                actor["elevation"] = event["elevation"]
             if event.get("name"):
                 actor["name"] = event["name"]
             if isinstance(event.get("stand_frame"), int):
@@ -403,6 +416,7 @@ def room_actors(context, room_id, inventory=None):
                        "name": actor.get("name"), "position": list(actor["position"]),
                        "facing": actor.get("facing", 180), "animation": animation, "stand": stand,
                        "init": actor.get("init_frame", 1),
+                       **({"elevation": actor["elevation"]} if actor.get("elevation") else {}),
                        "conditional": actor["conditional"], "scripts": actor["scripts"], "label": label,
                        # Actors parked at the origin are usually off-screen helpers.
                        "hidden": tuple(actor["position"]) == (0, 0) or shared or offscreen

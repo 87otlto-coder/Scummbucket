@@ -162,8 +162,9 @@ class RoundTwoTests(unittest.TestCase):
                           ev("local 205", "actorOps", costume=30), ev("local 205", "putActorInRoom", room=0)]}
         [actor] = room_actors(ctx, 29)
         self.assertEqual(actor["costume"], 30)
-        self.assertTrue(actor["hidden"])
-        self.assertIn("removed by local 205", actor["label"])
+        # local 205 dressed the actor, so parking it in room 0 is preparation, not removal.
+        self.assertFalse(actor["hidden"])
+        self.assertNotIn("removed by", actor["label"])
 
 
 class DefaultPhaseTests(unittest.TestCase):

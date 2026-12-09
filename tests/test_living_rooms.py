@@ -42,6 +42,18 @@ class RoomActorTests(unittest.TestCase):
         [actor] = room_actors(context, 28)
         self.assertEqual((actor["costume"], actor["animation"]), (37, 7))
 
+    def test_dressing_script_parks_the_actor_without_removing_it(self):
+        # MI1 Room 29: local 200 places actor 4, local 205 gives it costume 30 at elevation -19 and
+        # parks it in room 0 until local 200 shows it.
+        context = {"actors": [event("local 200", "putActorInRoom", actor=4, room=29),
+                              event("local 200", "putActor", actor=4, x=327, y=105),
+                              event("local 205", "actorOps", actor=4, costume=30, elevation=-19),
+                              event("local 205", "putActorInRoom", actor=4, room=0),
+                              event("local 206", "putActorInRoom", actor=4, room=0)]}
+        [actor] = room_actors(context, 29)
+        self.assertEqual((actor["costume"], actor["elevation"]), (30, -19))
+        self.assertIn("removed by local 206", actor["label"])  # a different script really removes it
+
     def test_origin_actor_starts_hidden(self):
         context = {"actors": [event("a", "actorOps", costume=3), event("a", "putActorInRoom", room=4),
                               event("a", "putActor", x=0, y=0)]}

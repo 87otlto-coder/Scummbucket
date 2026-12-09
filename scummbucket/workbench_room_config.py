@@ -47,7 +47,8 @@ def actor_recipes(actors, depth, *, bases=True, duration_ms=DEFAULT_DURATION_MS)
             frames = [actor["stand"]]
         states = [{"at_ms": index * ACTOR_TICK_MS, "animation": frame, "facing": actor["facing"],
                    "tick_ms": ACTOR_TICK_MS, "position": actor["position"], "depth": depth, "if_present": True,
-                   "walk_box": True}
+                   "walk_box": not actor.get("ignore_boxes"),
+                   **{key: actor[key] for key in ("z_plane", "elevation") if actor.get(key)}}
                   for index, frame in enumerate(frames)]
         if bases and actor.get("gestures"):
             # Researched gesture loops (MI1 Room 36 poodles), each only touching its own limbs.

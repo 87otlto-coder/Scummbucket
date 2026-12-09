@@ -245,32 +245,49 @@ def compile_scene(archive, recipe, output):
     width, height = bg["width"], bg["height"]
     mask_names = list(recipe.get("room_masks", []))
     actors_recipe = recipe.get("actors", [])
-    if any(state.get("walk_box") for actor in actors_recipe for state in actor["states"]):
+    if any(state.get("walk_box") or "z_plane" in state or "elevation" in state
+           for actor in actors_recipe for state in actor["states"]):
         # Actors placed "in the room": scale and depth mask from the walk box under their feet.
+        # Actors that ignore boxes keep their position; "z_plane" names the mask the script forces
+        # (class AlwaysClip, ScummVM Actor::classChanged sets _forceClip) and "elevation" lifts the
+        # drawing above the feet anchor (drawn at y - elevation; sorting and masks use the feet).
         boxes, slots = room_walk_boxes(v4, room_id, None if v4 is not None else data,
                                        () if v4 is not None else room_chunks)
         assembled_v4 = v4 is not None and "room_configuration" in recipe and "zp01" in bg["masks"]
+
+        def plane_mask(plane):
+            if assembled_v4 and plane == 1:
+                return "assembled-room"
+            name = f"zp{plane:02d}" if v4 is not None else f"ZP{plane:02d}"
+            available = bg["masks"] if v4 is not None else plane_chunks
+            if name not in available:
+                return None
+            if name not in mask_names:
+                mask_names.append(name)
+            return name
+
         actors_recipe = []
         for actor in recipe["actors"]:
             states = []
             for state in actor["states"]:
                 state = dict(state)
+                plane = None
                 if state.pop("walk_box", False):
                     x, y = adjust_into_box(boxes, *pair(state["position"], "position"))
                     state["position"] = [x, y]
                     scale, plane = actor_placement(boxes, slots, x, y)
                     if "scale_percent" not in state:
                         state.setdefault("native_scale", scale)
-                    if plane and "occlusion_mask" not in state:
-                        if assembled_v4 and plane == 1:
-                            state["occlusion_mask"] = "assembled-room"
-                        else:
-                            name = f"zp{plane:02d}" if v4 is not None else f"ZP{plane:02d}"
-                            available = bg["masks"] if v4 is not None else plane_chunks
-                            if name in available:
-                                if name not in mask_names:
-                                    mask_names.append(name)
-                                state["occlusion_mask"] = name
+                if "z_plane" in state:
+                    plane = integer(state.pop("z_plane"), "actor z-plane")
+                if plane and "occlusion_mask" not in state:
+                    name = plane_mask(plane)
+                    if name:
+                        state["occlusion_mask"] = name
+                if "elevation" in state:
+                    elevation = integer(state.pop("elevation"), "actor elevation", -32768)
+                    x, y = pair(state["position"], "position")
+                    state["position"] = [x, y - elevation]
                 states.append(state)
             actors_recipe.append(dict(actor, states=states))
 

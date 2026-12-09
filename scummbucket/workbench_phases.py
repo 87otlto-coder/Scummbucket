@@ -202,6 +202,14 @@ def apply_phase(context, document, room_id, chosen, runs, *, external_actors=Fal
     """
     if not chosen and not external_actors:
         return context, runs, {}, []
+    if not chosen:
+        # External actors only: with no phase chosen every branch passes, and applying both
+        # sides' object states (MI1 Room 28: the "after" loop that resets the pirates) would mix
+        # phases, so object states are left to the typical view.
+        actors = list(context.get("actors", ())) + [
+            dict(row, script=row["source_script"]) for row in context.get("external", ())
+            if row.get("kind") == "actor"]
+        return dict(context, actors=actors), runs, {}, []
     guards, callers = script_guards(document, room_id, context)
 
     def allowed(script, row):
@@ -264,3 +272,22 @@ def restarted_scripts(document, room_id):
                 label = f"room {room_id} local {event['script']}"
                 counts[label] = counts.get(label, 0) + 1
     return {label: count for label, count in counts.items() if count >= RESTART_SITES}
+
+
+FIRST_STORY_VAR = 100  # lower Var numbers include engine variables (ego, room, timers)
+
+
+def default_phase(options):
+    """The game-start version of a room: story variables (bits, and variables from Var[100])
+    at 0, as the engine initialises them; other variables are left at "Any". AUTHORED default,
+    so a room opens in one consistent version instead of mixing both branches (MI1 Room 28: the
+    drinking and the crying pirate leaders)."""
+    chosen = {}
+    for row in options:
+        name = row["variable"]
+        number = int(name[name.index("[") + 1:-1])
+        if name.startswith("Bit") or number >= FIRST_STORY_VAR:
+            zero = next((option for option in row["options"] if option["value"] == 0), None)
+            if zero:
+                chosen[name] = 0
+    return chosen

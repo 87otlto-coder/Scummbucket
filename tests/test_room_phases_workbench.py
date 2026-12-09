@@ -1,8 +1,8 @@
 import unittest
 
 from scummbucket.room_boxes import actor_placement, adjust_into_box, box_at, decode_v4_boxes
-from scummbucket.workbench_phases import (apply_phase, condition_passes, phase_options, restarted_scripts,
-                                          script_guards)
+from scummbucket.workbench_phases import (apply_phase, condition_passes, default_phase, phase_options,
+                                          restarted_scripts, script_guards)
 from scummbucket.workbench_room_kit import room_actors
 
 LESS = {"text": "(Var[195] < 3)", "test": "<", "variable": "Var[195]", "value": 3,
@@ -164,6 +164,21 @@ class RoundTwoTests(unittest.TestCase):
         self.assertEqual(actor["costume"], 30)
         self.assertTrue(actor["hidden"])
         self.assertIn("removed by local 205", actor["label"])
+
+
+class DefaultPhaseTests(unittest.TestCase):
+    def test_story_variables_start_at_zero_engine_variables_stay_any(self):
+        options = [{"variable": "Var[195]", "options": [{"label": "≤ 2", "value": 0}, {"label": "≥ 3", "value": 3}]},
+                   {"variable": "Var[4]", "options": [{"label": "= 0", "value": 0}]},
+                   {"variable": "Bit[15]", "options": [{"label": "clear", "value": 0}, {"label": "set", "value": 1}]}]
+        self.assertEqual(default_phase(options), {"Var[195]": 0, "Bit[15]": 0})
+
+    def test_external_actors_without_a_phase_do_not_apply_either_branchs_states(self):
+        ctx = dict(context(), external=[{"kind": "actor", "source_script": "global 7", "operation": "actorOps",
+                                         "actor": 9, "costume": 3}])
+        filtered, runs, states, notes = apply_phase(ctx, document(), 28, {}, RUNS, external_actors=True)
+        self.assertEqual((states, notes, runs), ({}, [], RUNS))
+        self.assertEqual(filtered["actors"][-1]["script"], "global 7")
 
 
 if __name__ == "__main__":

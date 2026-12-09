@@ -38,7 +38,7 @@ from .workbench_playback import MODES, ROOM_TRACKS, filter_room, room_component_
 from .room_objects import load_inventory as load_room_objects, semantic_overlay as room_object_overlay
 from .workbench_descriptions import overlays as generated_descriptions
 from .workbench_tree import VIEWS as TREE_VIEWS, layout as tree_layout
-from .workbench_phases import apply_phase, phase_options, restarted_scripts
+from .workbench_phases import apply_phase, default_phase, phase_options, restarted_scripts
 from .workbench_room_overrides import apply_actor_overrides, filter_runs, room_camera, room_override
 from .workbench_room_kit import (ARRANGEMENTS, DEFAULT_ARRANGEMENT, KIT_ROLE, click_areas, hidden_by_default,
                                  room_actors,
@@ -526,9 +526,22 @@ class Workbench:
         context = self.object_evidence.room_context(game, edition, room_id) or {}
         runs = filter_runs(self.object_evidence.room_sequences(game, edition, room_id),
                            room_override(game, room_id))
-        return apply_phase(context, self.object_evidence.document(game, edition), room_id,
-                           self.room_phase.get(asset_id, {}), runs,
+        document = self.object_evidence.document(game, edition)
+        return apply_phase(context, document, room_id, self.current_phase(asset_id, context, document), runs,
                            external_actors=self.external_actors.get(asset_id, False))
+
+    def current_phase(self, asset_id, context=None, document=None):
+        """The chosen phase values, or the room's game-start default until the user picks."""
+        if asset_id in self.room_phase:
+            return self.room_phase[asset_id]
+        if context is None:
+            inventory = self.current_room_objects()
+            if not inventory:
+                return {}
+            room_id = self.records[asset_id]["metadata"].get("id")
+            context = self.object_evidence.room_context(inventory["game"], inventory["edition"], room_id) or {}
+            document = self.object_evidence.document(inventory["game"], inventory["edition"])
+        return default_phase(phase_options(context, document))
 
     def room_kit(self, asset_id):
         """The room-object kit in the chosen arrangement, and the entity names it starts hidden."""
@@ -571,7 +584,7 @@ class Workbench:
                     if record["kind"] == "costume" and key.game == asset_id.game}
         actors = [actor for actor in room_actors(context, room_id, inventory) if actor["costume"] in costumes]
         return apply_actor_overrides(actors, room_override(inventory["game"], room_id),
-                                     self.room_phase.get(asset_id, {}))
+                                     self.current_phase(asset_id))
 
     def current_room_objects(self):
         catalogue = self.paths.get(self.game.get())
@@ -1386,7 +1399,11 @@ class Workbench:
                               text="Story variables the room's scripts test (SCRIPT-STATIC ALIGNED). Pick values to "
                                    "keep only the actors, object states and sequences that version of the room "
                                    "shows. 'Any' ignores a variable.").pack(anchor="w")
-                    chosen = dict(self.room_phase.get(asset, {}))
+                    chosen = dict(self.current_phase(asset, context, document))
+                    if asset not in self.room_phase and chosen:
+                        ttk.Label(panel, foreground=MUTED, wraplength=520, justify="left",
+                                  text="Opened at the game-start version: story variables at 0 "
+                                       "(AUTHORED default). Pick 'Any' to see every branch.").pack(anchor="w")
                     for row in options:
                         line = ttk.Frame(panel)
                         line.pack(anchor="w", fill="x")
@@ -1397,7 +1414,7 @@ class Workbench:
                         pick = tk.StringVar(value=current)
 
                         def choose(_=None, row=row, pick=pick):
-                            values = dict(self.room_phase.get(asset, {}))
+                            values = dict(self.current_phase(asset, context, document))
                             match = next((option for option in row["options"] if option["label"] == pick.get()), None)
                             if match is None:
                                 values.pop(row["variable"], None)

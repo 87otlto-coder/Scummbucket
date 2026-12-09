@@ -1,5 +1,6 @@
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -62,16 +63,31 @@ class ImportCacheAccessTests(unittest.TestCase):
         # tempfile.mkdtemp folders carry an explicit owner-only ACL on Python 3.13+.
         # The staging folder must carry only inherited entries so a renamed library
         # gets the same access as the rest of the cache.
+        # Whether a plain mkdir gets inherited "(I)" entries or explicit copies of the parent's
+        # depends on the machine (GitHub's runner gives explicit copies), so the staging folder
+        # is compared with a plain mkdir beside it rather than with a fixed expectation.
+        def acl(folder):
+            lines = subprocess.run(["icacls", str(folder)], capture_output=True, text=True,
+                                   check=True).stdout.splitlines()
+            return sorted(line.replace(str(folder), "").strip() for line in lines
+                          if ":" in line and not line.startswith("Successfully"))
+
         with tempfile.TemporaryDirectory() as directory:
             cache = Path(directory) / "cache"
             cache.mkdir()
+            control = cache / "plain-mkdir"
+            control.mkdir()
             with staging_directory(cache, ".import-") as folder:
-                lines = subprocess.run(["icacls", str(folder)], capture_output=True, text=True,
-                                       check=True).stdout.splitlines()
-            entries = [line.replace(str(folder), "").strip() for line in lines
-                       if ":" in line and not line.startswith("Successfully")]
+                entries = acl(folder)
             self.assertTrue(entries)
-            self.assertTrue(all("(I)" in entry for entry in entries), entries)
+            self.assertEqual(entries, acl(control))
+            if sys.version_info >= (3, 13):
+                # Python 3.13+ gives mkdtemp folders an owner-only ACL; staging must not.
+                owner_only = Path(tempfile.mkdtemp(dir=cache))
+                try:
+                    self.assertNotEqual(entries, acl(owner_only))
+                finally:
+                    shutil.rmtree(owner_only, ignore_errors=True)
 
 
 class RestoreLockedLibraryTests(unittest.TestCase):

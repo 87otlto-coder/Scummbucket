@@ -56,8 +56,8 @@ rebuild before the Workbench can show camera ranges).
 
 | Check | Result |
 | --- | --- |
-| Owner's local Windows suite (8 December, integration with room fixes) | 874 run, 24 skipped, 0 failed |
-| Hosted Windows CI | Last runs 6 December (feature/c1-asset-intelligence pull requests), four failed. The integration line is under test in pull request #34. |
+| Owner's local Windows suite (9 December, integration at `3a2c709`) | 885 run, 24 skipped, 0 failed |
+| Hosted Windows CI (pull request #34, integration at `3a2c709`, 9 December) | 885 run, 23 skipped, 0 failed. The one failure in every run since 6 December was a test comparing the runner's short temp path (`RUNNER~1`) with its expanded form; fixed in `5ac1bab`. |
 | Assembled-room sweep | All 274 room kits of both games build with and without a phase and external actors (cloud check, 8 December). |
 | Native recaptures (6 December) | Room 24 RNG 64/64 and Rooms 7, 24, 35 independent Z-planes (215 frames) with zero mismatches; Room 7 navigation export 1,149 frames exact. |
 

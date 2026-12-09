@@ -421,7 +421,7 @@ class Workbench:
         cache = self.import_cache.resolve()
 
         def prepare():
-            verified, errors, rebuilt = [], [], {}
+            verified, errors, rebuilt, locked = [], [], {}, []
             for row in rows:
                 try:
                     path = Path(row["path"]).resolve()
@@ -438,13 +438,20 @@ class Workbench:
                             path = new_path
                     prepared = self.prepare_library(path, row["edition"], verify=receipt is None)
                     verified.append((path, receipt, prepared))
+                except PermissionError as exc:
+                    if row.get("origin") != "game-files":
+                        errors.append((row.get("path", "settings entry"), exc))
+                        continue
+                    # An import folder another Windows identity created (see workbench_import.
+                    # staging_directory). It is left on disk; importing again builds beside it.
+                    locked.append(str(Path(row["path"]).resolve()))
                 except (ValueError, OSError, TypeError, KeyError, BadZipFile) as exc:
                     errors.append((row.get("path", "settings entry") if isinstance(row, dict) else "settings entry", exc))
-            return verified, errors, rebuilt
+            return verified, errors, rebuilt, locked
 
         def complete(result):
             self.restore_future = None
-            verified, errors, rebuilt = result
+            verified, errors, rebuilt, locked = result
             prior = self.paths.get(self.game.get())
             for path, receipt, prepared in verified:
                 if path not in self.paths.values():
@@ -465,6 +472,16 @@ class Workbench:
                 self.preferences.save(dict(self.preferences.data, libraries=libraries))
                 self.save_settings()
                 self.status.set(f"Rebuilt {len(rebuilt)} game import(s) for this Workbench version.")
+            if locked:
+                # Forget saved imports this account cannot open; the folders stay on disk.
+                libraries = {key: row for key, row in self.preferences.data["libraries"].items()
+                             if str(Path(row.get("path", "")).resolve()) not in locked}
+                self.preferences.save(dict(self.preferences.data, libraries=libraries))
+                self.save_settings()
+                self.status.set(
+                    f"Skipped {len(locked)} saved game import(s) Windows will not let this account open "
+                    f"({', '.join(Path(path).parent.name[:8] + '…' for path in locked)}). "
+                    "Import those game files again to rebuild them.")
 
         self.status.set("Checking saved local libraries in the background…")
         def failed(error):
@@ -693,7 +710,9 @@ class Workbench:
             self.status.set(
                 f"{operation} {receipt['asset_count']:,} assets and {receipt['references']:,} media links "
                 f"from {receipt['source']} · {receipt['decode_failures']:,} media issues, "
-                f"{receipt['unavailable_costume_selections']:,} unavailable costume selections. See Coverage.")
+                f"{receipt['unavailable_costume_selections']:,} unavailable costume selections. See Coverage."
+                + (f" Skipped {len(receipt['inaccessible_cache_folders'])} earlier import folder(s) Windows "
+                   "would not let this account open." if receipt.get("inaccessible_cache_folders") else ""))
 
         self.submit(f"Import original DOS game from {path}",
                     lambda: build_import(path, self.import_cache, self.import_progress.put),

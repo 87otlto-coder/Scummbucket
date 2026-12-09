@@ -14,6 +14,21 @@ from .scene_media import package_scene
 from .workbench_import import checked_archive
 
 
+_CODE_DIGEST = None
+
+
+def compiler_digest():
+    """Digest of this package's code. Compiled room packages are cached per recipe; a change in
+    how recipes compile (walk-box placement, masks, elevation) must not reuse an older package."""
+    global _CODE_DIGEST
+    if _CODE_DIGEST is None:
+        digest = sha256()
+        for path in sorted(Path(__file__).parent.glob("*.py")):
+            digest.update(path.name.encode() + b"\0" + path.read_bytes())
+        _CODE_DIGEST = digest.hexdigest()[:16]
+    return _CODE_DIGEST
+
+
 class NoVisiblePaletteChange(ValueError):
     """The palette schedule leaves the visible background unchanged."""
 
@@ -47,7 +62,16 @@ def archive_room_package(library, asset, catalogue_path, source, cache, recipe,
     digest = library.catalogue_digest(*identity)
     cache.mkdir(parents=True, exist_ok=True)
     recipe_digest = sha256(json.dumps(recipe, sort_keys=True).encode()).hexdigest()
-    target = cache / f"{label}-{digest}-{recipe_digest}.zip"
+    code = compiler_digest()
+    target = cache / f"{label}-{code}-{digest}-{recipe_digest}.zip"
+    stale_names = [*cache.glob(f"{label}-*-{digest}-{recipe_digest}.zip"),
+                   cache / f"{label}-{digest}-{recipe_digest}.zip"]  # named before the code digest
+    for stale in stale_names:
+        if stale != target:
+            try:
+                stale.unlink()  # the same recipe compiled by older code
+            except OSError:
+                pass
 
     def open_checked(path):
         room, scene = library.open_scene_package(*identity, path)

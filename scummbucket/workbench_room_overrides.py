@@ -25,8 +25,16 @@ OVERRIDES = {
     ("monkey", 60): {
         # Global 110 case 8 turns Smirk (costume 107) to facing 90 with animateCostume(3,249);
         # only the facing-90 selectors define his head (limb 9).
-        "actors": {3: {"facing": 90}},
-        "note": "Smirk faces 90 (global 110), the only facing whose animations draw his head",
+        # Global 110 dresses the player's fighter (Var[268]) in costume 44 and sets direction 270
+        # (animateActor 248); costume 44's fencing art points its sword east at that facing.
+        # Global 98 plays each exchange as a legs + sword-arm pair; these are its second fighter's
+        # pairs for cases 1-7 (case 8 is the disarm, 7 + 13, left out). Six breakHere-delays per
+        # exchange; the 900 ms step is AUTHORED.
+        "actors": {3: {"facing": 90},
+                   1: {"costume": 44, "facing": 270, "animation": 3,
+                       "routine": [(7, 15), (10, 16), (11, 15), (8, 15), (7, 17), (10, 14), (7, 15)],
+                       "routine_step_ms": 900}},
+        "note": "gym: Smirk faces 90 (global 110); Guybrush fences in costume 44 with global 98's exchanges",
     },
     ("monkey", 36): {
         # Local 202 runs five copies on entry while Bit[15] is 0, each repeating: wait
@@ -77,12 +85,16 @@ def apply_actor_overrides(actors, override, chosen):
         patch = override.get("actors", {}).get(actor["actor"])
         if not patch:
             continue
-        for key in ("facing", "animation", "ignore_boxes", "z_plane", "elevation"):
+        if "costume" in patch and patch["costume"] != actor.get("costume"):
+            actor["label"] = actor["label"].replace(f"costume {actor.get('costume')}", f"costume {patch['costume']}", 1)
+        for key in ("costume", "facing", "animation", "ignore_boxes", "z_plane", "elevation", "routine_step_ms"):
             if key in patch:
                 actor[key] = patch[key]
         if patch.get("shown") and actor.get("hidden"):
             actor["hidden"] = False
             actor["label"] = actor["label"].split(" · removed by ")[0]
+        if patch.get("routine"):
+            actor["routine"] = [list(step) for step in patch["routine"]]
         unless = patch.get("gestures_unless")
         if patch.get("gestures") and not (unless and chosen.get(unless[0]) == unless[1]):
             actor["gestures"] = [list(pair) for pair in patch["gestures"]]
@@ -109,6 +121,18 @@ def gesture_states(gestures, start_ms, duration_ms, wait_jiffies=30):
             events.append((at, animation))
             at += wait + frames * FRAME_MS
     return sorted(events)
+
+
+def routine_states(routine, start_ms, duration_ms, step_ms):
+    """[(at_ms, animation)] cycling scripted exchanges: each step starts its animations one
+    tick apart (legs, then sword arm), and the cycle repeats until the duration."""
+    events, at, index = [], start_ms, 0
+    while routine and at < duration_ms:
+        for offset, animation in enumerate(routine[index % len(routine)]):
+            events.append((at + offset * 100, animation))
+        at += step_ms
+        index += 1
+    return events
 
 
 def room_camera(context, width, height):

@@ -57,6 +57,14 @@ def actor_recipes(actors, depth, *, bases=True, duration_ms=DEFAULT_DURATION_MS)
             for at_ms, animation in gesture_states(actor["gestures"], last + ACTOR_TICK_MS, duration_ms):
                 if at_ms > states[-1]["at_ms"]:
                     states.append(dict(states[0], at_ms=at_ms, animation=animation))
+        if bases and actor.get("routine"):
+            # Researched exchange loops (MI1 Room 60 fencing), legs then sword arm each step.
+            from .workbench_room_overrides import routine_states
+            last = states[-1]["at_ms"]
+            for at_ms, animation in routine_states(actor["routine"], last + ACTOR_TICK_MS, duration_ms,
+                                                   actor.get("routine_step_ms", 900)):
+                if at_ms > states[-1]["at_ms"] and at_ms < duration_ms:
+                    states.append(dict(states[0], at_ms=at_ms, animation=animation))
         out.append({"id": actor["id"], "costume": actor["costume"], "stateful": True, "states": states})
     return out
 

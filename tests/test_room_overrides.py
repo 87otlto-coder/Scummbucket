@@ -38,6 +38,18 @@ class RoomOverrideTests(unittest.TestCase):
                                       animation=1, stand=1, init=1, z_plane=1)], 1)[0]["states"][:1]
         self.assertEqual((state["walk_box"], state["elevation"], state["z_plane"]), (False, -19, 1))
 
+    def test_gym_guybrush_fences_in_costume_44(self):
+        [guybrush] = apply_actor_overrides([{"actor": 1, "costume": 1, "facing": 90, "animation": 12,
+                                             "label": "Actor 1 · costume 1"}], room_override("monkey", 60), {})
+        self.assertEqual((guybrush["costume"], guybrush["facing"], guybrush["animation"]), (44, 270, 3))
+        self.assertIn("costume 44", guybrush["label"])
+        recipe = actor_recipes([dict(guybrush, id="room-actor-1", position=[134, 123], stand=3, init=1)], 1,
+                               duration_ms=3000)[0]
+        animations = [state["animation"] for state in recipe["states"]]
+        self.assertEqual(animations[:6], [1, 3, 7, 15, 10, 16])
+        times = [state["at_ms"] for state in recipe["states"]]
+        self.assertEqual(times, sorted(set(times)))
+
     def test_gestures_become_actor_states(self):
         events = gesture_states([(4, 7), (5, 15)], 200, 3000)
         self.assertEqual(events[0], (700, 4))

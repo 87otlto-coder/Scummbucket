@@ -81,7 +81,8 @@ def kit_configuration(asset, record, inventory, states=None, keyframes=None, act
     if actors:
         configuration["actors"] = [{key: actor[key] for key in
                                     ("id", "actor", "costume", "position", "facing", "animation", "stand", "init",
-                                     "label", "conditional", "gestures", "elevation", "ignore_boxes", "z_plane") if key in actor} for actor in actors]
+                                     "label", "conditional", "gestures", "elevation", "ignore_boxes", "z_plane",
+                                     "routine", "routine_step_ms") if key in actor} for actor in actors]
         configuration.setdefault("duration_ms", ANIMATED_DURATION_MS)
     return configuration
 

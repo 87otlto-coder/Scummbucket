@@ -2291,6 +2291,9 @@ class Workbench:
             "<minus>": lambda: self.editor.adjust_layer("scale", -5),
             "<KP_Add>": lambda: self.editor.adjust_layer("scale", 5),
             "<KP_Subtract>": lambda: self.editor.adjust_layer("scale", -5),
+            "<x>": lambda: self.editor.flip_layer(),
+            "<comma>": lambda: self.editor.cycle_animation(-1),
+            "<period>": lambda: self.editor.cycle_animation(1),
             "<h>": lambda: self.editor.toggle_layer_property("visible"),
             "<l>": lambda: self.editor.toggle_layer_property("locked"),
             "<Control-bracketright>": lambda: self.editor.move_layer(1),
@@ -2328,6 +2331,7 @@ class Workbench:
         messagebox.showinfo("Scene editor shortcuts",
             "Ctrl+Z Undo · Ctrl+Y or Ctrl+Shift+Z Redo\nCtrl+S Save · Ctrl+Shift+S Save As\n"
             "Ctrl+D Deselect · Ctrl+Shift+D Duplicate · Delete Remove\nArrow keys Move 1 pixel · Shift+arrows Move 10 pixels\n"
+            "X Flip left/right · , and . Previous/next animation · Ctrl+wheel Resize\n"
             "+/− Scale 5% · H Visibility · L Lock · Ctrl+[/] Draw order\n"
             "Alt+Up/Down Depth 1 · Alt+Left/Right Phase 100 ms · R Facing · F2 Rename · M Depth mask\n"
             "Wheel Zoom · Middle drag or Space+drag Pan\nF Fit · Home Start timeline · Esc Cancel gesture or deselect",

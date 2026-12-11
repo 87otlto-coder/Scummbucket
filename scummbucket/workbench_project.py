@@ -7,6 +7,7 @@ from tempfile import NamedTemporaryFile
 
 from .asset_library import AssetId
 from .asset_media import digest_file
+from .layer_groups import Group, validate as validate_groups
 from .workbench_composition import Layer, Waypoint
 from .workbench_loops import LoopRegion
 
@@ -84,6 +85,7 @@ def project_document(editor):
         "camera": sorted(model.camera_points.items()), "viewport_width": model.viewport_width,
         "palette_excerpt": model.palette_excerpt, "room_clip": model.room_clip,
         "hidden_room_components": sorted(model.hidden_room_components),
+        "groups": {key: asdict(group) for key, group in model.groups.items()},
         "loop": asdict(editor.loop_region), "repeat": editor.loop_enabled.get(),
         "playhead": editor.position, "selected": editor.selected(),
         "view": asdict(editor.view),
@@ -143,7 +145,16 @@ def restore_recipe(data, base):
             points.append(Waypoint(point["time"], tuple(position), point["role"], point.get("jump", False), point.get("facing_override", False)))
         if type(row["scale"]) is not int or not 1 <= row["scale"] <= 400:
             raise ValueError("Invalid layer scale in project")
+        if type(row.get("flip", False)) is not bool or not (row.get("group") is None or isinstance(row["group"], str)):
+            raise ValueError("Invalid layer flip or group in project")
         layers[key] = Layer(asset=asset, points=points, **row)
+    groups = {}
+    for group_id, raw in (data.get("groups") or {}).items():
+        try:
+            groups[group_id] = Group(**raw)
+        except TypeError as exc:
+            raise ValueError("Invalid group in project") from exc
+    validate_groups(layers, groups)
     duration = data["duration"]
     if type(duration) is not int or not 1 <= duration <= 600_000:
         raise ValueError("Invalid project duration")
@@ -155,7 +166,7 @@ def restore_recipe(data, base):
                                any(not isinstance(key, str) for key in hidden) or
                                set(hidden) - {key for key, _, _ in base.base.entities}):
         raise ValueError("Project contains an unknown room component")
-    model = replace(base, duration=duration, layers=layers,
+    model = replace(base, duration=duration, layers=layers, groups=groups,
                     hidden_room_components=base.hidden_room_components if hidden is None else frozenset(hidden),
                     camera_points={time: tuple(xy) for time, xy in data["camera"]},
                     viewport_width=data["viewport_width"],

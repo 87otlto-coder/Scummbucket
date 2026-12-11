@@ -502,24 +502,3 @@ def build_labels(source, output, *, evidence=None, special_edition_search=None):
     }
     (output / "music-labels.json").write_text(json.dumps(document, indent=2), encoding="utf-8")
     return document
-
-
-def find_special_edition(root):
-    """Look (read-only) for MI1 Special Edition files under ``root``.
-
-    The MI1 Special Edition ships ``Monkey1.pak``; audio banks are XACT ``.xwb``/``.xsb``.
-    Banks in a folder whose path names MI2 (``mi2``, ``monkey2``) are left out.
-    """
-    from pathlib import Path
-
-    root = Path(root)
-    found = []
-    if root.is_dir():
-        for path in root.rglob("*"):
-            name = path.name.casefold()
-            lowered = str(path.parent).casefold()
-            if not path.is_file() or "mi2" in lowered or "monkey2" in lowered:
-                continue
-            if name == "monkey1.pak" or path.suffix.casefold() in (".xwb", ".xsb"):
-                found.append({"path": str(path), "size": path.stat().st_size})
-    return {"status": "present" if found else "absent", "searched": str(root), "files": found}

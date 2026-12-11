@@ -9,9 +9,10 @@ import unittest
 from scummbucket.archive_v4 import V4Archive
 from scummbucket.asset_library import AssetId
 from scummbucket.asset_semantics import parse_overlay
-from scummbucket.mi1_music import (AD_LEAD_IN, ad_header, ad_midi, compare_notes, find_special_edition,
+from scummbucket.mi1_music import (AD_LEAD_IN, ad_header, ad_midi, compare_notes,
                                    midi_notes, parse_ro, read_track, ro_midi, vlq)
 from scummbucket.music_labels import SCHEMA, midi_duration
+from scummbucket.special_edition_labels import find_special_edition
 from scummbucket.object_states import sound_evidence, soundcard_tables
 from scummbucket.room_delivery import catalogue_renditions
 from scummbucket.script_relationships import object_events, sound_operation_name
@@ -239,8 +240,9 @@ class LabelsAndOverlayTests(unittest.TestCase):
             library = MusicLibrary(directory)
             adlib = library.options(AssetId("monkey", "dos-vga-floppy", "sound:116"))
             mt32 = library.options(AssetId("monkey", "dos-vga-floppy", "sound:166"))
-        self.assertEqual(adlib[0][0], "DOS music · AdLib · MIDI preview · approximation")
-        self.assertEqual(mt32[0][0], "DOS music · Roland MT-32 · MIDI preview")
+        # Owner decision (11 December 2026): every MIDI preview says it is not the game's instruments.
+        self.assertEqual(adlib[0][0], "General MIDI approximation (not the game's instruments) · AdLib notes")
+        self.assertEqual(mt32[0][0], "General MIDI approximation (not the game's instruments) · Roland MT-32 notes")
 
     def test_special_edition_search_reports_absence_and_skips_mi2_banks(self):
         with tempfile.TemporaryDirectory() as directory:

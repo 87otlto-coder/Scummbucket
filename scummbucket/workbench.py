@@ -34,6 +34,8 @@ from .workbench_project import MULTI_SCHEMA, project_document, read_project, ref
 from .workbench_tooltips import tooltips
 from .workbench_errors import record_error
 from .workbench_music import MidiPlayer, MusicLibrary
+from . import workbench_native_audio as native_audio_ui
+from .special_edition_settings import enabled as special_edition_enabled
 from .workbench_playback import MODES, ROOM_TRACKS, filter_room, room_component_rows
 from .room_objects import load_inventory as load_room_objects, semantic_overlay as room_object_overlay
 from .workbench_descriptions import overlays as generated_descriptions
@@ -97,7 +99,8 @@ class Workbench:
     def __init__(self, root, preferences, catalogues=()):
         self.root = root
         self.preferences = preferences
-        self.music = MusicLibrary(preferences.path.parent / "music-labels")
+        self.music = MusicLibrary(preferences.path.parent / "music-labels",
+                                  special_edition=special_edition_enabled(preferences))
         self.midi = MidiPlayer()
         self.audio_midi = None
         self.room_objects = {}
@@ -205,6 +208,8 @@ class Workbench:
         self.verify_button.pack(side="left", padx=8)
         self.coverage_button = ttk.Button(header, text="Coverage", command=self.coverage)
         self.coverage_button.pack(side="left")
+        self.native_audio_button = ttk.Button(header, text="Native audio ▾", command=self.native_audio_menu)
+        self.native_audio_button.pack(side="left", padx=8)
 
         self.tabs = tabs = ttk.Notebook(root)
         tabs.pack(fill="both", expand=True, padx=14)
@@ -621,7 +626,22 @@ class Workbench:
         self.room_objects[Path(path).resolve()] = inventory
         identity = library.register(path, edition=edition, verify=verify)
         self.attach_registered_audio(library)
+        if Path(path).resolve().is_relative_to(self.import_cache.resolve()):
+            # Native audio rendered from these game files (Native audio › Render…) attaches itself.
+            folder = native_audio_ui.native_audio.library_folder(
+                self.preferences.path.parent, *identity, library.catalogue_digest(*identity))
+            problem = native_audio_ui.attach_rendered(library, folder)
+            if problem:
+                self.audio_problems.append(problem)
         return library, identity
+
+    def native_audio_menu(self):
+        menu = native_audio_ui.menu(self)
+        try:
+            menu.tk_popup(self.native_audio_button.winfo_rootx(),
+                          self.native_audio_button.winfo_rooty() + self.native_audio_button.winfo_height())
+        finally:
+            menu.grab_release()
 
     def attach_registered_audio(self, library):
         """Attach every registered rendered-audio folder that was made from this library's game files."""
@@ -1025,7 +1045,10 @@ class Workbench:
         self.options = (media_options(self.records[asset_id], self.preferences.annotation(asset_id), motion)
                         if asset_id else [])
         if asset_id and self.records[asset_id]["kind"] == "sound":
-            self.options.extend(self.music.options(asset_id))
+            native = any(suffix == ".wav" for _, _, suffix in self.options)
+            self.options.extend(self.music.options(
+                asset_id, include_midi=not native or native_audio_ui.show_midi(self.preferences),
+                include_special_edition=special_edition_enabled(self.preferences)))
         self.linked_rooms = {}
         self.room_variants = {}
         self.archive_preview = None
@@ -1648,7 +1671,11 @@ class Workbench:
         self.export.configure(state="disabled")
         self.compose.configure(state="disabled")
         if index < 0:
-            self.preview_note.set(no_media_note(self.records[self.asset_id]) if self.asset_id else "")
+            note = no_media_note(self.records[self.asset_id]) if self.asset_id else ""
+            if self.asset_id and self.records[self.asset_id]["kind"] == "sound":
+                lines = native_audio_ui.sound_notes(self, self.asset_id)
+                note = " ".join(lines) if lines else note
+            self.preview_note.set(note)
             return
         self.preview_note.set("Loading and checking media…")
         asset_id, (_, role, _) = self.asset_id, self.options[index]
@@ -1827,18 +1854,24 @@ class Workbench:
             self.audio, self.audio_midi = path, seconds
             sequences = row.get("sequences", 1)
             self.preview_note.set(
-                f"DOS MIDI · {seconds:.1f} s · Windows General MIDI playback (instrument sounds approximate)"
+                f"{native_audio_ui.GM_LABEL} · notes only, {seconds:.1f} s"
                 + (f" · first of {sequences} sequences" if sequences > 1 else ""))
+            self.timing_note.set(" ".join(native_audio_ui.sound_notes(self, self.asset_id)))
         else:
             self.audio, rendition = payload
+            role = self.options[self.role.current()][1]
             provenance = "Verified native rendition" if rendition else "Packaged WAV"
-            if self.music.handles(self.options[self.role.current()][1]):
-                provenance = "Special Edition recording decoded from your local banks"
+            if self.music.handles(role):
+                provenance = "Special Edition recording decoded from your local banks (parked, opt-in)"
+            else:
+                provenance = native_audio_ui.wav_note(self.library, self.asset_id, role) or provenance
             self.preview_note.set(provenance + " · Windows audio playback")
+            if record["kind"] == "sound":
+                self.timing_note.set(" ".join(native_audio_ui.sound_notes(self, self.asset_id)))
         self.set_transport()
         _, role, suffix = self.options[self.role.current()]
         if (role not in self.linked_rooms and not role.endswith("_initialized") and not self.archive_preview
-                and not self.music.handles(role)) or (self.scene is not None and (
+                and (not self.music.handles(role) or role.startswith("music_midi_"))) or (self.scene is not None and (
                     role in self.linked_rooms or self.archive_preview)):
             self.export.configure(state="normal")
         record = self.records[self.asset_id]
@@ -2314,12 +2347,20 @@ class Workbench:
         _, role, suffix = self.options[self.role.current()]
         if self.scene is not None and (role in self.linked_rooms or self.archive_preview):
             return self.export_assembled(asset_id, role)
+        if role.startswith("music_midi_"):
+            role = native_audio_ui.export_midi(self, asset_id, role)
+            if role is None:
+                return
+            suffix = ".mid" if role.startswith("music_midi_") else ".wav"
         output = filedialog.asksaveasfilename(parent=self.root, defaultextension=suffix,
                                              initialfile=asset_id.key.replace(":", "-") + "-" + role + suffix)
         if output:
             library = self.library
-            self.submit(f"Export media to {output}",
-                        lambda: library.export_media(asset_id, role, output),
+            if role.startswith("music_midi_"):
+                action = lambda: native_audio_ui.export_midi_file(self, asset_id, role, output)
+            else:
+                action = lambda: library.export_media(asset_id, role, output)
+            self.submit(f"Export media to {output}", action,
                         lambda _: self.status.set(f"Media saved to {output}"))
 
     def export_assembled(self, asset_id, role):
@@ -2398,6 +2439,7 @@ class Workbench:
             if callback is not None:
                 self.root.after_cancel(callback)
         self.executor.shutdown(wait=False, cancel_futures=True)
+        native_audio_ui.stop(self)  # renders in progress finish; the rest resumes next time
         self.root.destroy()
 
 

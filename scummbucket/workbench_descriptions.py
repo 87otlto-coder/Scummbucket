@@ -10,9 +10,10 @@ from collections import defaultdict
 
 SCHEMA = "scummbucket-semantic-overlay/1"
 NOT_CLASSIFIED_KINDS = frozenset({"room", "font", "script"})
-# Validated on MI2: all 91 Special Edition music cues have an MT-32 (ROL) rendition and none has
-# a digital (SBL) one; unnamed MIDI cues split cleanly at 10 s (<= 8.1 s effects started by room
-# scripts, >= 10 s pieces no room script starts).
+# Research check on MI2 (against the parked Special Edition cue list, docs/SPECIAL_EDITION_PARKED.md):
+# every music cue has an MT-32 (ROL) rendition and none a digital (SBL) one, and MIDI lengths split
+# cleanly at 10 s (<= 8.1 s effects started by room scripts, >= 10 s pieces). The rule itself uses
+# only game-file facts: renditions and MIDI length.
 MUSIC_SECONDS = 10.0
 
 
@@ -241,7 +242,7 @@ def mi1_sound_overlay(catalogue, labels=None):
 
 
 def sound_overlay(catalogue, labels):
-    """Sound roles: MI2 from renditions, Special Edition naming and MIDI length; MI1 from its renditions."""
+    """Sound roles from game files: MI2 from renditions and MIDI length; MI1 from its renditions."""
     if catalogue.get("game") == "monkey":
         return mi1_sound_overlay(catalogue, labels)
     if catalogue.get("game") != "monkey2":
@@ -258,16 +259,15 @@ def sound_overlay(catalogue, labels):
         evidence = [f"ARCHIVE DECODED: renditions {renditions}"]
         if "ROL" not in tags or "SBL" in tags:
             classification = "sound_effect"
-            evidence.append("No MT-32 (ROL) rendition or a digital (SBL) sample; every Special Edition "
-                            "music cue has ROL and none has SBL")
+            evidence.append("No MT-32 (ROL) rendition, or a digital (SBL) sample: MI2 music always has an "
+                            "MT-32 version and is never sampled")
         else:
             seconds = next((row["duration_seconds"] for row in label.get("midi", ()) if row["tag"] == "ROL"), None)
             if seconds is None:
                 continue
             classification = "music" if seconds >= MUSIC_SECONDS else "sound_effect"
-            evidence.append(f"MT-32 MIDI lasts {seconds:.1f} s and the cue is not in the Special Edition "
-                            f"music bank; unnamed cues under {MUSIC_SECONDS:.0f} s are room-script effects, "
-                            "longer ones are music")
+            evidence.append(f"MT-32 MIDI lasts {seconds:.1f} s; cues under {MUSIC_SECONDS:.0f} s are "
+                            "room-script effects, longer ones are music")
         rows.append(_row(catalogue, asset["key"], name=label.get("display_name"), classification=classification,
                          tags=["music" if classification == "music" else "sound effect"], evidence=evidence))
     return rows

@@ -4,6 +4,11 @@
 readable names and makes them playable in the Workbench. Game data, remaster audio and the
 generated index all stay on your machine; nothing here is committed.
 
+> **11 December 2026:** Special Edition naming and playback are parked
+> ([SPECIAL_EDITION_PARKED.md](SPECIAL_EDITION_PARKED.md)). By default the Workbench names every sound
+> from the game files (sound number, the rooms or global scripts that start it) and ignores the Special
+> Edition fields below unless the opt-in is on. Native playback: [NATIVE_AUDIO.md](NATIVE_AUDIO.md).
+
 ## What it uses
 
 | Input | Role | Evidence label |
@@ -68,13 +73,19 @@ The index goes to `%LOCALAPPDATA%\ScummBucket\music-labels\monkey-dos-vga-floppy
 | descumm of every script | startSound/stopSound with constant or variable operands; the global-script-1 sound-card table | SCRIPT-STATIC ALIGNED |
 | Special Edition search | Records whether MI1 Special Edition files exist (none so far) | — |
 
-In the Workbench, MI1 music shows **DOS music · Roland MT-32 · MIDI preview** or
-**DOS music · AdLib · MIDI preview · approximation**: AdLib instruments are OPL settings with no
-General MIDI equivalent, so only the notes are reproduced. Sound descriptions name the rooms that
+In the Workbench, a MIDI preview is labelled **General MIDI approximation (not the game's
+instruments) · AdLib notes** or **· Roland MT-32 notes**: AdLib instruments are OPL settings with no
+General MIDI equivalent and MT-32 timbres are mapped, so only the notes are reproduced. Where a
+native render exists the preview is hidden unless **Native audio ▾ › Show approximate MIDI previews**
+is on (see [NATIVE_AUDIO.md](NATIVE_AUDIO.md)). Sound descriptions name the rooms that
 start each sound and, for music, the AdLib/MT-32 partner with the note-comparison result. See
 `docs/research/MI1_AUDIO_EVIDENCE_20261207.md`.
 
 ## Rendering MI1 music with the game's own instruments
+
+**Superseded for everyday use (11 December 2026):** the Workbench now renders and attaches every
+synthesized sound of a game-files library itself (**Native audio ▾ › Render native audio for this
+library**, see [NATIVE_AUDIO.md](NATIVE_AUDIO.md)). The batch command below still works for scripted runs.
 
 The MIDI previews above use General MIDI timbres. To hear MI1 music as the game plays it, render each
 piece through the ScummVM audio renderer (OPL emulation for AdLib, munt for MT-32 with your ROMs), the

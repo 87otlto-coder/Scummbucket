@@ -60,7 +60,13 @@ def music_seconds(labels, *, tail=3):
 
 def run(game, renderer, catalogue, checklist, output, *, existing=(), runtime_bin=None,
         rom_dir=None, default_seconds=None, limit=None, workers=1, source_archive=None,
-        sounds=None, seconds_by_sound=None):
+        sounds=None, seconds_by_sound=None, progress=None, cancelled=None):
+    """Render the checklist's pending renditions into ``output`` (resumable).
+
+    ``progress(done, total, result)`` is called after each finished rendition; when
+    ``cancelled()`` returns true, renditions not yet started are cancelled. A checklist row with
+    ``"recovery": true`` is rendered with the MI1 bounded-prefix recovery the catalogue records.
+    """
     validate_catalogue(catalogue)
     if checklist["schema"] != "scummbucket-audio-capture-checklist/1" or checklist["sources"] != catalogue["sources"]:
         raise ValueError("Capture checklist and catalogue provenance differ")
@@ -94,6 +100,7 @@ def run(game, renderer, catalogue, checklist, output, *, existing=(), runtime_bi
 
     media = {}
     attempts = 0
+    finished = 0
 
     def checkpoint():
         replace_json(output / "media.json", {"schema": "scummbucket-media-input/1",
@@ -107,7 +114,8 @@ def run(game, renderer, catalogue, checklist, output, *, existing=(), runtime_bi
             if evidence is None:
                 result["capture"] = str(directory)
                 render(game, renderer, directory, sound=sound, hardware=hardware, seconds=seconds,
-                       runtime_bin=runtime_bin, rom_dir=rom_dir, keep_raw=False, source_archive=source_archive)
+                       runtime_bin=runtime_bin, rom_dir=rom_dir, keep_raw=False, source_archive=source_archive,
+                       allow_bounded_prefix=bool(jobs[key].get("recovery")))
                 evidence, _, _ = verified_capture(directory, catalogue["sources"])
                 status = "rendered"
             else:
@@ -131,6 +139,8 @@ def run(game, renderer, catalogue, checklist, output, *, existing=(), runtime_bi
     try:
         with ThreadPoolExecutor(max_workers=workers) as executor:
             for budget_phase in (True, False):
+                if cancelled is not None and cancelled():
+                    break
                 futures = []
                 for key, row in jobs.items():
                     budget = row.get("capture_budget")
@@ -161,10 +171,18 @@ def run(game, renderer, catalogue, checklist, output, *, existing=(), runtime_bi
                     futures.append(executor.submit(process, key, seconds, directory, evidence, result))
                 try:
                     for future in as_completed(futures):
+                        if future.cancelled():
+                            continue
                         original, result, links = future.result()
                         original.update(result)
                         media.update(links)
                         checkpoint()
+                        finished += 1
+                        if progress is not None:
+                            progress(finished, len(jobs), original)
+                        if cancelled is not None and cancelled():
+                            for other in futures:
+                                other.cancel()
                 except KeyboardInterrupt:
                     for future in futures:
                         future.cancel()

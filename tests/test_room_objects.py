@@ -54,8 +54,10 @@ class RoomObjectTests(unittest.TestCase):
                     "semantics": {"tags": list(tags), "classification": classification}}
         self.assertIn("text-only", no_media_note(rec("object", ["inventory item"])))
         self.assertIn("click area", no_media_note(rec("object")))
-        self.assertIn("MI1 sound effects", no_media_note(rec("sound", source={"tag": "SO"})))
-        self.assertIn("music labels", no_media_note(rec("sound", classification="music", source={"tag": "SO"})))
+        # Sounds with AdLib/MT-32/PC-speaker data now render natively (owner plan, 11 December 2026).
+        effect = rec("sound", source={"tag": "SO"}, renditions=[{"tag": "ADL "}, {"tag": "SPK "}])
+        self.assertIn("Render native audio", no_media_note(effect))
+        self.assertIn("no playable rendition", no_media_note(rec("sound", source={"tag": "SO"})))
         self.assertIn("no data", no_media_note(rec("sound", ["missing resource"])))
 
     def test_room_names_decode_for_both_index_formats(self):

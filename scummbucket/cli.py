@@ -415,8 +415,11 @@ def main(argv=None) -> int:
             output = Path(root) / "ScummBucket" / "music-labels" / f"{mi1_music.GAME}-{mi1_music.EDITION}"
         try:
             evidence = build_evidence(args.input, args.descumm) if args.descumm else None
-            search = (mi1_music.find_special_edition(args.special_edition_root)
-                      if args.special_edition_root else None)
+            search = None
+            if args.special_edition_root:
+                from .special_edition_labels import find_special_edition  # parked, opt-in only
+
+                search = find_special_edition(args.special_edition_root)
             document = mi1_music.build_labels(args.input, output, evidence=evidence, special_edition_search=search)
         except (ValueError, OSError, KeyError) as exc:
             print(f"Music labels failed: {exc}", file=sys.stderr)

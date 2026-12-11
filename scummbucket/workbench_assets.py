@@ -413,10 +413,10 @@ def no_media_note(record):
     if kind == "sound":
         if "missing resource" in tags:
             return "No preview: the game files have no data for this sound slot."
-        if (record["metadata"].get("source", {}).get("tag") == "SO"
-                and record["semantics"].get("classification") != "music"):
-            return ("No preview yet: MI1 sound effects are AdLib effect programs and PC-speaker beeps, "
-                    "which the Workbench can't play yet. Music plays as MIDI once music labels are built.")
-        return "No preview: build music labels (music-labels command) to get MIDI previews for this sound."
+        tags = {row["tag"] for row in record["metadata"].get("renditions", ())}
+        if tags & {"ADL ", "ROL ", "SPK "}:
+            return ("No native render yet. Choose Native audio › Render native audio for this library "
+                    "(or Render this sound) to render it with the game's own instruments.")
+        return "No preview: this sound slot has no playable rendition in the game files."
     return "No playable media. Inspect coverage for unsupported or initialization-dependent selections."
 

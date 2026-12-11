@@ -6,10 +6,11 @@ import unittest
 from scummbucket.asset_library import AssetId, AssetLibrary
 from scummbucket.asset_semantics import parse_overlay
 from scummbucket.music_labels import (
-    build_labels, humanize, midi_duration, parse_cue_map, parse_implementation, playable_midi,
-    room_names, script_sound_starts,
+    build_labels, game_file_view, midi_duration, playable_midi, room_names, script_sound_starts,
 )
-from scummbucket.workbench_music import MusicLibrary, render_stream
+from scummbucket.special_edition_labels import humanize, parse_cue_map, parse_implementation
+from scummbucket.special_edition_music import render_stream
+from scummbucket.workbench_music import MusicLibrary
 
 
 def rnam(entries):
@@ -146,10 +147,21 @@ class MusicLabelTests(unittest.TestCase):
             document["sounds"]["177"]["midi"] = [{"tag": "ROL", "file": "177_ROL.mid", "sequences": 1,
                                                   "duration_seconds": 1.0}]
             (index / "music-labels.json").write_text(json.dumps(document), encoding="utf-8")
-            music = MusicLibrary(Path(folder) / "labels")
             asset = AssetId("monkey2", "dos-vga", "sound:177")
-            roles = [role for _, role, _ in music.options(asset)]
+            # Default: the Special Edition is parked, so neither its media nor its names appear.
+            music = MusicLibrary(Path(folder) / "labels")
+            self.assertEqual([role for _, role, _ in music.options(asset, include_special_edition=True)],
+                             ["music_midi_ROL"])
+            with self.assertRaisesRegex(ValueError, "parked"):
+                music.prepare(asset, "se_new_100", Path(folder) / "cache")
+            names = {row["key"]: row for row in music.overlays()[0]["assets"]}
+            self.assertNotIn("Fat Creep", json.dumps(names))
+            self.assertTrue(names["sound:177"]["display_name"].startswith("Audio cue 177"))
+            # Opt-in: the parked media and names come back unchanged.
+            music = MusicLibrary(Path(folder) / "labels", special_edition=True)
+            roles = [role for _, role, _ in music.options(asset, include_special_edition=True)]
             self.assertEqual(roles, ["music_midi_ROL", "se_original_68", "se_new_100"])
+            self.assertEqual([role for _, role, _ in music.options(asset, include_midi=False)], [])
             kind, (path, seconds, _) = music.prepare(asset, "music_midi_ROL", Path(folder) / "cache")
             self.assertEqual((kind, path.name, seconds), ("midi", "177_ROL.mid", 1.0))
             with self.assertRaisesRegex(ValueError, "vgmstream-cli was not found"):

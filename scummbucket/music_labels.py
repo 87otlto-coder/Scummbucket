@@ -1,21 +1,16 @@
-"""Name MI2 DOS sounds from Special Edition cue tables and DOS script usage.
+"""Name MI2 DOS sounds from the game files: DOS script usage, room names and MIDI renditions.
 
-The Special Edition keys its music by the original DOS sound numbers
-(``track177`` and ``mx177_SE_FatCreepBridge_lp`` both belong to DOS sound
-177). This module joins three local sources and keeps their evidence apart:
+The index records which room or global script starts each sound (descumm-verified script
+relationships), the RNAM room names, and a MIDI conversion of every AdLib/MT-32 rendition. The
+Workbench names sounds from those game-file facts only (``game_file_view``).
 
-* Special Edition cue names (a cue map CSV listing bank, stream and cue name)
-* the Special Edition music implementation table (bar length, loop point)
-* DOS script relationships: which room or global script starts each sound
-
-The result is a private index for the Workbench. It carries a standard
-semantic overlay (``scummbucket-semantic-overlay/1``) for names and a playback
-map for DOS MIDI previews and Special Edition recordings. Nothing here is
-committed: it is generated from the owner's files.
+Special Edition cue tables are parked (docs/SPECIAL_EDITION_PARKED.md): ``build_labels`` still
+accepts ``cue_map``/``implementation``/``remaster_folder`` for a later compatibility effort and keeps
+what they add in separate fields, and ``special_edition_labels`` holds that code. Nothing here is
+committed: the index is generated from the owner's files.
 """
 
 from collections import Counter, defaultdict
-import csv
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -27,8 +22,6 @@ import zipfile
 SCHEMA = "scummbucket-music-labels/1"
 OVERLAY_SCHEMA = "scummbucket-semantic-overlay/1"
 MI2_INDEX = re.compile(r"MONKEY2\.000", re.I)
-ORIGINAL_CUE = re.compile(r"track(?P<sound>\d+)(?:_(?P<part>T?\d+))?$")
-NEW_CUE = re.compile(r"mx(?P<sound>\d+)_SE_(?P<name>[A-Za-z0-9]+)(?P<rest>(?:_[A-Za-z0-9]+)*)$")
 START_OPERATIONS = {"startSound", "startMusic"}
 ROOM_TAGS = {"LSCR", "ENCD", "EXCD", "VERB"}
 TAG_NAMES = {"ROL": "Roland MT-32", "ADL": "AdLib", "SPK": "PC speaker", "SBL": "Sound Blaster"}
@@ -67,50 +60,6 @@ def room_names(index, key=0x69):
         names[body[cursor]] = raw.split(b"\0")[0].decode("ascii", "replace")
         cursor += 10
     return names
-
-
-def humanize(name):
-    """FatCreepBridge -> Fat Creep Bridge; Dread01 -> Dread."""
-    base = re.sub(r"\d+$", "", name) or name
-    words = re.findall(r"[A-Z]+(?=[A-Z][a-z]|\b|\d)|[A-Z]?[a-z]+|[A-Z]+|\d+", base)
-    return " ".join(words) or base
-
-
-def parse_cue_map(path):
-    """Read a Special Edition cue map (columns Bank, Stream, CueName)."""
-    rows = []
-    with open(path, newline="", encoding="utf-8-sig") as stream:
-        for row in csv.DictReader(stream):
-            if not {"Bank", "Stream", "CueName"} <= row.keys():
-                raise ValueError("Cue map needs Bank, Stream and CueName columns")
-            bank = row["Bank"].strip()
-            kind = ("original" if bank.casefold().startswith("musicoriginal") else
-                    "new" if bank.casefold().startswith("musicnew") else None)
-            cue = row["CueName"].strip()
-            match = (ORIGINAL_CUE if kind == "original" else NEW_CUE).fullmatch(cue) if kind else None
-            if not match:
-                continue
-            transition = ("T" in (match.groupdict().get("part") or "")
-                          or any(token.startswith("T") for token in (match.groupdict().get("rest") or "").split("_")))
-            rows.append({"bank": kind, "bank_file": bank, "stream": int(row["Stream"]), "cue": cue,
-                         "sound": int(match["sound"]), "transition": transition,
-                         "name": match.groupdict().get("name")})
-    return rows
-
-
-def parse_implementation(path):
-    """Read MI2_MUSIC_IMPLEMENTATION.csv rows keyed by DOS sound number."""
-    result = defaultdict(list)
-    with open(path, newline="", encoding="utf-8-sig") as stream:
-        for row in csv.DictReader(stream):
-            value = {key: (text or "").strip() for key, text in row.items() if key}
-            match = ORIGINAL_CUE.fullmatch(value.get("CUE_NAME", ""))
-            if match:
-                result[int(match["sound"])].append({
-                    "cue": value["CUE_NAME"], "transition": value.get("Transition_Type", ""),
-                    "bar_length": value.get("Bar_Length", ""), "offset": value.get("Offset", ""),
-                    "bars_total": value.get("Bars_Total", ""), "loop_to": value.get("Loop_To", "")})
-    return dict(result)
 
 
 def script_sound_starts(document):
@@ -258,15 +207,6 @@ def export_midi(source, folder):
     return dict(result)
 
 
-def _cue_display(rows):
-    bases = []
-    for row in rows:
-        label = humanize(row["name"])
-        if label not in bases:
-            bases.append(label)
-    return " / ".join(bases[:3]) + (" / …" if len(bases) > 3 else "")
-
-
 def _global_text(rows, names):
     parts = [f"script {row['script']}" + (f" stored with room {row['stored_in_room']} "
                                           f"({names.get(row['stored_in_room'], 'unnamed')})"
@@ -286,8 +226,13 @@ def build_labels(source, output, *, cue_map=None, implementation=None, scripts=N
     output.mkdir(parents=True, exist_ok=True)
     index = read_index(source)
     names = room_names(index)
-    cues = parse_cue_map(cue_map) if cue_map else []
-    implementation_rows = parse_implementation(implementation) if implementation else {}
+    cues, implementation_rows = [], {}
+    if cue_map or implementation:
+        # Special Edition inputs are parked (docs/SPECIAL_EDITION_PARKED.md) and only loaded when given.
+        from .special_edition_labels import parse_cue_map, parse_implementation, special_edition_row
+
+        cues = parse_cue_map(cue_map) if cue_map else []
+        implementation_rows = parse_implementation(implementation) if implementation else {}
     if isinstance(scripts, (str, Path)):
         scripts = json.loads(Path(scripts).read_bytes())
     if script_starts is not None:
@@ -321,42 +266,9 @@ def build_labels(source, output, *, cue_map=None, implementation=None, scripts=N
                  "implementation": implementation_rows.get(sound, []),
                  "midi": midi.get(sound, [])}
         if new:
-            display = _cue_display(new)
-            evidence.extend(f"Special Edition cue {row['cue']} ({row['bank_file']} stream {row['stream']})"
-                            for row in new[:4])
-            tags = ["music", "special edition name"]
-            words = {word.casefold() for row in new for word in re.findall(r"[A-Z][a-z]+", row["name"])}
-            matching = sorted(room for room in start_rooms
-                              if names.get(room) and set(re.split(r"[^a-z]+", names[room].casefold())) & words)
-            if start_rooms:
-                evidence.append(f"DOS room scripts start sound {sound} in {_room_text(start_rooms, names)}")
-            if global_starts.get(sound):
-                evidence.append(f"DOS global scripts start sound {sound}: {_global_text(global_starts[sound], names)}")
-            stored = sorted({row["stored_in_room"] for row in global_starts.get(sound, [])
-                             if row.get("stored_in_room") is not None})
-            stored_matching = [room for room in stored if room not in matching and names.get(room)
-                               and set(re.split(r"[^a-z]+", names[room].casefold())) & words]
-            if matching:
-                evidence.append(f"Room name agrees with the cue name: {_room_text(matching, names)}")
-                tags.append("room name agrees")
-            if stored_matching:
-                evidence.append("Storage room of the starting global script agrees with the cue name: "
-                                + _room_text(stored_matching, names))
-                if "room name agrees" not in tags:
-                    tags.append("storage room name agrees")
-            context = []
-            if start_rooms:
-                context.append(f"Started by DOS room scripts in {_room_text(start_rooms, names)}.")
-            if global_starts.get(sound):
-                context.append(f"Started by DOS {_global_text(global_starts[sound], names)}.")
-            description = (f"Special Edition name for DOS sound {sound}. "
-                           + (" ".join(context) if context else
-                              "No DOS script starts it with a fixed number; the name rests on the "
-                              "Special Edition tables."))
-            overlay.append({"game": "monkey2", "edition": edition, "key": f"sound:{sound}",
-                            "classification": "music", "display_name": f"{display} (cue {sound})",
-                            "description": description, "tags": tags, "evidence": evidence,
-                            "verification": "suggested"})
+            # Parked Special Edition naming: only reached when a cue map was supplied.
+            row, display = special_edition_row(sound, new, start_rooms, global_starts.get(sound, []), names, edition)
+            overlay.append(row)
             entry.update(display_name=display, status="named")
         elif start_rooms or global_starts.get(sound):
             where = "; ".join(filter(None, (_room_text(start_rooms, names),
@@ -366,7 +278,7 @@ def build_labels(source, output, *, cue_map=None, implementation=None, scripts=N
             evidence.append(f"DOS scripts start sound {sound}: {where}")
             overlay.append({"game": "monkey2", "edition": edition, "key": f"sound:{sound}",
                             "classification": "unclassified", "display_name": display,
-                            "description": f"No Special Edition name. Started by DOS scripts in {where}.",
+                            "description": f"Started by DOS scripts in {where}.",
                             "tags": ["script context"], "evidence": evidence, "verification": "unverified"})
             entry.update(display_name=display, status="script_context")
         else:
@@ -396,3 +308,54 @@ def load_labels(path):
     if document.get("schema") != SCHEMA:
         raise ValueError(f"Expected {SCHEMA}")
     return document
+
+
+def _where(entry, names):
+    rooms = {row["room"]: row["starts"] for row in entry.get("rooms", ())}
+    return "; ".join(filter(None, (_room_text(rooms, names), _global_text(entry.get("global_scripts", []), names))))
+
+
+def game_file_name(sound, entry, names):
+    """A name made only from game-file facts: the sound number and where scripts start it."""
+    rooms = [row for row in entry.get("rooms", ()) if row.get("name")]
+    if rooms:
+        return f"Audio cue {sound} · {rooms[0]['name']}"
+    stored = [row["stored_in_room"] for row in entry.get("global_scripts", ())
+              if row.get("stored_in_room") is not None and names.get(row["stored_in_room"])]
+    if stored:
+        return f"Audio cue {sound} · global script, {names[stored[0]]}"
+    return f"Audio cue {sound}"
+
+
+def game_file_view(document):
+    """The labels with every Special Edition-derived field removed (the Workbench default).
+
+    Names, descriptions and statuses are rebuilt from the game files (script starts, room names,
+    MIDI renditions). The stored document is not changed; its Special Edition fields stay in the
+    generated file for the opt-in (docs/SPECIAL_EDITION_PARKED.md).
+    """
+    names = {int(room): name for room, name in document.get("rooms", {}).items()}
+    sounds, overlay = {}, []
+    for number, entry in document.get("sounds", {}).items():
+        entry = dict(entry, special_edition=[], implementation=[])
+        entry.pop("display_name", None)
+        where = _where(entry, names)
+        if where:
+            name = game_file_name(int(number), entry, names)
+            entry.update(display_name=name, status="script_context")
+            overlay.append({"game": document["game"], "edition": document["edition"], "key": f"sound:{number}",
+                            "classification": "unclassified", "display_name": name,
+                            "description": f"Started by DOS scripts in {where}.",
+                            "tags": ["script context"],
+                            "evidence": [f"SCRIPT-STATIC ALIGNED: DOS scripts start sound {number}: {where}"],
+                            "verification": "unverified"})
+        else:
+            entry["status"] = "no_context"
+        sounds[number] = entry
+    if document.get("game") == "monkey":
+        overlay = []  # MI1 sounds are named by workbench_descriptions.mi1_sound_overlay
+    view = dict(document, sounds=sounds, remaster={"folder": None, "vgmstream": None},
+                overlay={"schema": OVERLAY_SCHEMA, "assets": overlay})
+    view.pop("special_edition", None)
+    return view
+

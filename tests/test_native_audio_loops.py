@@ -1,11 +1,14 @@
 import math
 import struct
 import tempfile
+import json
 import unittest
 import wave
 from pathlib import Path
 
 from scummbucket import mi1_music_loops, native_audio
+from scummbucket.asset_catalogue import SCHEMA
+from scummbucket.asset_library import AssetId, AssetLibrary
 
 RATE = 8000
 
@@ -63,6 +66,32 @@ class LoopTableTests(unittest.TestCase):
         self.assertIsNone(native_audio.loop_points("monkey", metadata, "music_midi_x"))
         self.assertIsNone(native_audio.loop_points(
             "monkey", {"id": 101, "renditions": [{"hardware": "adlib", "sha256": "f" * 64}]}, "audio_adlib_ab12"))
+
+
+class LibraryLookupTests(unittest.TestCase):
+    def test_loop_points_through_a_real_library(self):
+        digest = mi1_music_loops.LOOPS[151]["mt32"][2]
+        with tempfile.TemporaryDirectory() as folder:
+            catalogue = Path(folder, "catalogue.json")
+            catalogue.write_text(json.dumps({
+                "schema": SCHEMA, "game": "monkey", "edition": "dos-vga-floppy",
+                "sources": [{"label": "monkey/000.LFL", "size": 1, "sha256": "a" * 64, "xor_key": "0x00"}],
+                "assets": [{"kind": "sound", "key": "sound:151", "references": [],
+                            "metadata": {"id": 151, "renditions": [{"hardware": "mt32", "sha256": digest}]}},
+                           {"kind": "sound", "key": "sound:152", "references": [], "metadata": {"id": 152}},
+                           {"kind": "room", "key": "room:7", "references": [], "metadata": {"id": 7}}]}), encoding="utf-8")
+            library = AssetLibrary()
+            library.register(catalogue, edition="dos-vga-floppy")
+            asset = AssetId("monkey", "dos-vga-floppy", "sound:151")
+            self.assertEqual(native_audio.library_loop_points(library, asset, "audio_mt32_0123"),
+                             mi1_music_loops.LOOPS[151]["mt32"][:2])
+            self.assertIsNone(native_audio.library_loop_points(library, asset, "audio_adlib_0123"))
+            self.assertIsNone(native_audio.library_loop_points(
+                library, AssetId("monkey", "dos-vga-floppy", "sound:152"), "audio_mt32_0123"))
+            self.assertIsNone(native_audio.library_loop_points(
+                library, AssetId("monkey", "dos-vga-floppy", "room:7"), "audio_mt32_0123"))
+            self.assertIsNone(native_audio.library_loop_points(
+                library, AssetId("monkey", "dos-vga-floppy", "sound:999"), "audio_mt32_0123"))
 
 
 class LoopWavTests(unittest.TestCase):

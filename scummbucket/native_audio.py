@@ -582,3 +582,14 @@ def cached_loop(wav, points, folder=None):
         target.parent.mkdir(parents=True, exist_ok=True)
         loop_wav(wav, *points, target)
     return target
+
+
+def library_loop_points(library, asset_id, role):
+    """``loop_points`` for the catalogue record of ``asset_id`` in an ``AssetLibrary`` (``None`` if absent)."""
+    if not asset_id.key.startswith("sound:"):
+        return None
+    try:
+        _, record = library.query(asset_id.game, asset_id.edition, key=asset_id.key)[0]
+    except (IndexError, KeyError):
+        return None
+    return loop_points(asset_id.game, record.get("metadata", {}), role)

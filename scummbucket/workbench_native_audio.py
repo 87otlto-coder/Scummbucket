@@ -280,13 +280,7 @@ def wav_note(library, asset_id, role):
     if hardware == "soundblaster":
         return f"{title} · " + native_audio.ending_text({"hardware": "soundblaster"})
     parts = [f"Native {title} render (the game's own instruments, external ScummVM renderer)"]
-    points = None
-    if asset_id.key.startswith("sound:"):
-        try:
-            metadata = library.query(asset_id.game, asset_id.edition, key=asset_id.key)[0].get("metadata", {})
-            points = native_audio.loop_points(asset_id.game, metadata, role)
-        except (IndexError, KeyError, OSError):
-            points = None
+    points = native_audio.library_loop_points(library, asset_id, role)
     if points:
         parts.append(loop_text(*points))
     elif evidence:

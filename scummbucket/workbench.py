@@ -10,6 +10,7 @@ import json
 import os
 from pathlib import Path
 from queue import Empty, SimpleQueue
+import shutil
 import time
 import tkinter as tk
 from tkinter import simpledialog, filedialog, messagebox, ttk
@@ -39,6 +40,7 @@ from .special_edition_settings import enabled as special_edition_enabled
 from .workbench_playback import MODES, ROOM_TRACKS, filter_room, room_component_rows
 from .room_objects import load_inventory as load_room_objects, semantic_overlay as room_object_overlay
 from .workbench_descriptions import overlays as generated_descriptions
+from . import piano_roll, soundfonts, workbench_roll as roll_view, workbench_soundfonts
 from .workbench_tree import SORTS, VIEWS as TREE_VIEWS, layout as tree_layout, sort_rows
 from .workbench_phases import apply_phase, default_phase, phase_options, restarted_scripts
 from .workbench_room_overrides import apply_actor_overrides, filter_runs, room_camera, room_override
@@ -136,6 +138,9 @@ class Workbench:
         self.costume_palettes = {}
         self.costume_initializers = {}
         self.scene = self.image = self.photo = self.audio = None
+        self.roll = self.roll_geometry = self.roll_marks = self.roll_loop = None
+        self.audio_started = 0.0
+        self.side_kind = None
         self.timing = self.unfiltered_scene = None
         self.position = 0.0
         self.playing = False
@@ -1063,6 +1068,35 @@ class Workbench:
         else:
             self.select()
 
+    def load_roll(self, role):
+        """The piano roll for the selected sound: the notes of its MIDI version, with loop marks."""
+        self.roll = self.roll_marks = None
+        tag = roll_view.tag_for(role)
+        if tag is None or self.asset_id is None:
+            return
+        folder, _, entry = self.music.entry(self.asset_id)
+        row = next((row for row in (entry or {}).get("midi", []) if row["tag"] == tag), None)
+        if row is None:
+            return
+        try:
+            self.roll = piano_roll.parse_file(folder / "midi" / row["file"])
+        except (OSError, ValueError):
+            return
+        points = native_audio_ui.loop_points(self, self.asset_id, role)
+        self.roll_marks = (points,) if points else None
+
+    def update_playhead(self, now):
+        if self.roll is None or self.roll_geometry is None:
+            return
+        elapsed = now - self.audio_started
+        if self.roll_loop:
+            if self.roll_loop[0] == "whole":
+                elapsed %= max(self.roll_loop[1], 0.001)
+            else:
+                start, end = self.roll_loop[1]
+                elapsed = start + elapsed % max(end - start, 0.001)
+        roll_view.move_playhead(self.canvas, self.roll_geometry, elapsed)
+
     def change_loop(self):
         """Apply the Loop toggle immediately to audio that is already sounding."""
         self.preferences.save(dict(self.preferences.data, loop_audio=self.loop_audio.get()))
@@ -1131,6 +1165,7 @@ class Workbench:
         menu.add_command(label="Validate library", command=self.validate, state=state(self.verify_button))
         menu.add_command(label="Coverage", command=self.coverage, state=state(self.coverage_button))
         menu.add_cascade(label="Native audio", menu=native_audio_ui.menu(self))
+        menu.add_command(label="Soundfonts…", command=lambda: workbench_soundfonts.open_panel(self))
         menu.add_separator()
         menu.add_command(label="Link room ZIP…", command=self.link_room, state=state(self.link_button))
         menu.add_command(label="Costume palette…", command=self.choose_costume_palette,
@@ -1165,6 +1200,8 @@ class Workbench:
                 asset_id, include_midi=not native_audio_ui.midi_hidden(self, asset_id) and (
                     not native or native_audio_ui.show_midi(self.preferences)),
                 include_special_edition=special_edition_enabled(self.preferences)))
+            _, _, entry = self.music.entry(asset_id)
+            self.options.extend(soundfonts.options(self.preferences, (entry or {}).get("midi", [])))
         self.linked_rooms = {}
         self.room_variants = {}
         self.archive_preview = None
@@ -1498,7 +1535,7 @@ class Workbench:
             self.room_mode.set("Static")
             self.timing_note.set("Static-only or partial coverage · no compiled room animation linked.")
 
-    def open_side_panel(self, title):
+    def open_side_panel(self, title, kind="panel"):
         """A closeable pane at the right edge of Explore; returns its empty body frame."""
         self.close_side_panel()
         frame = ttk.Frame(self.panels, width=340)
@@ -1509,11 +1546,11 @@ class Workbench:
         body = ttk.Frame(frame)
         body.pack(fill="both", expand=True)
         self.panels.add(frame, weight=2)
-        self.side = frame
+        self.side, self.side_kind = frame, kind
         return body
 
     def close_side_panel(self):
-        frame, self.side = getattr(self, "side", None), None
+        frame, self.side, self.side_kind = getattr(self, "side", None), None, None
         if frame is not None:
             try:
                 self.panels.forget(frame)
@@ -1522,7 +1559,7 @@ class Workbench:
             frame.destroy()
 
     def room_layers(self):
-        holder = self.open_side_panel("Room layers")
+        holder = self.open_side_panel("Room layers", kind="layers")
         panel = scrollable_panel(holder, width=330)
         configured = self.unfiltered_scene.source.get("room_configuration", {}) if self.unfiltered_scene else {}
         tracks = tuple(dict.fromkeys(row["category"] for row in configured.get("components", ())))
@@ -1799,6 +1836,8 @@ class Workbench:
         generation = self.generation
         self.stop()
         self.scene = self.image = self.audio = self.audio_midi = None
+        self.roll = self.roll_marks = self.roll_loop = None
+        self.draw()
         self.timing = self.unfiltered_scene = None
         self.archive_preview = None
         self.position = 0.0
@@ -1808,7 +1847,8 @@ class Workbench:
         self.canvas.yview_moveto(0)
         self.set_transport()
         self.layer_button.configure(state="disabled")
-        self.close_side_panel()
+        if self.side_kind == "layers":
+            self.close_side_panel()
         self.timing_note.set("")
         index = self.role.current()
         self.export.configure(state="disabled")
@@ -1861,6 +1901,9 @@ class Workbench:
                 return "costume", costume_playback(source.preview_selection(asset_id, role,
                                                                            palette_context=palette_context,
                                                                            initialize_with=initializer))
+            if soundfonts.handles(role):
+                return "audio", soundfonts.prepare(self.preferences, self.music, asset_id, role,
+                                                   self.preferences.path.parent / "soundfont-renders")
             if self.music.handles(role):
                 return self.music.prepare(asset_id, role, self.preferences.path.parent / "music-cache")
             return open_preview(library, asset_id, role)
@@ -2004,13 +2047,18 @@ class Workbench:
             self.audio, rendition = payload
             role = self.options[self.role.current()][1]
             provenance = "Verified native rendition" if rendition else "Packaged WAV"
-            if self.music.handles(role):
+            if soundfonts.handles(role):
+                provenance = soundfonts.note(self.preferences, role)
+            elif self.music.handles(role):
                 provenance = "Special Edition recording decoded from your local banks (parked, opt-in)"
             else:
                 provenance = native_audio_ui.wav_note(self.library, self.asset_id, role) or provenance
             self.preview_note.set(provenance + " · Windows audio playback")
             if record["kind"] == "sound":
                 self.timing_note.set(" ".join(native_audio_ui.sound_notes(self, self.asset_id)))
+        if record["kind"] == "sound":
+            self.load_roll(self.options[self.role.current()][1])
+            self.draw()
         self.set_transport()
         _, role, suffix = self.options[self.role.current()]
         if (role not in self.linked_rooms and not role.endswith("_initialized") and not self.archive_preview
@@ -2361,6 +2409,7 @@ class Workbench:
                 self.preview_note.set(str(exc))
                 return
             self.audio_end = time.monotonic() + self.audio_midi
+            self.roll_loop = ("whole", self.audio_midi) if self.loop_audio.get() else None
         elif self.audio:
             with wave.open(str(self.audio), "rb") as audio:
                 duration = audio.getnframes() / audio.getframerate()
@@ -2370,20 +2419,23 @@ class Workbench:
                 winsound.PlaySound(str(loop), winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT
                                    | winsound.SND_LOOP)
                 self.audio_end = float("inf")
+                self.roll_loop = ("points", native_audio_ui.loop_points(self, self.asset_id, role))
             elif self.loop_audio.get():
                 winsound.PlaySound(str(self.audio), winsound.SND_FILENAME | winsound.SND_ASYNC
                                    | winsound.SND_NODEFAULT | winsound.SND_LOOP)
                 self.audio_end = float("inf")
+                self.roll_loop = ("whole", duration)
             else:
                 winsound.PlaySound(str(self.audio), winsound.SND_FILENAME | winsound.SND_ASYNC
                                    | winsound.SND_NODEFAULT)
                 self.audio_end = time.monotonic() + duration
+                self.roll_loop = None
         elif not self.scene:
             return
         if self.timing and self.position >= self.timing.duration - 1:
             self.seek(0)
         self.playing = True
-        self.last_tick = time.monotonic()
+        self.last_tick = self.audio_started = time.monotonic()
         self.play.configure(text="Stop" if self.audio else "Pause")
         if self.timing:
             self.timing_note.set(self.timing.label + " · playing")
@@ -2395,6 +2447,8 @@ class Workbench:
             else:
                 winsound.PlaySound(None, 0)
         self.playing = False
+        if self.roll is not None:
+            roll_view.move_playhead(self.canvas, self.roll_geometry, 0)
         self.play.configure(text="Play")
         if self.timing:
             self.timing_note.set(self.timing.label)
@@ -2421,6 +2475,8 @@ class Workbench:
                         self.audio_end = now + self.audio_midi
                     else:
                         self.stop()
+                else:
+                    self.update_playhead(now)
         except Exception as exc:
             self.report_error(f"Play {self.asset_id.key if self.asset_id else 'preview'}", exc)
             self.stop()
@@ -2432,7 +2488,13 @@ class Workbench:
             self.canvas.itemconfigure(self.canvas_image, image="")
             self.photo = None
             self.canvas.configure(scrollregion=(0, 0, 0, 0))
+            self.canvas.delete("roll")
+            self.roll_geometry = None
+            if self.roll is not None:
+                self.roll_geometry = roll_view.draw(self.canvas, self.roll, self.canvas.winfo_width(),
+                                                    self.canvas.winfo_height(), self.roll_marks)
             return
+        self.canvas.delete("roll")
         width, height = self.canvas.winfo_width(), self.canvas.winfo_height()
         iw, ih = self.image.size
         choice = self.zoom.get()
@@ -2514,6 +2576,11 @@ class Workbench:
             suffix = ".mid" if role.startswith("music_midi_") else ".wav"
         output = filedialog.asksaveasfilename(parent=self.root, defaultextension=suffix,
                                              initialfile=asset_id.key.replace(":", "-") + "-" + role + suffix)
+        if output and soundfonts.handles(role):
+            source = self.audio
+            self.submit(f"Export media to {output}", lambda: shutil.copyfile(source, output),
+                        lambda _: self.status.set(f"Media saved to {output}"))
+            return
         if output:
             library = self.library
             if role.startswith("music_midi_"):

@@ -87,7 +87,10 @@ Review third-party licenses before incorporating code. Respect ScummVM's GPL obl
 
 - Treat main as the stable integration branch.
 - Use development branches for substantial implementation work.
-- Never merge into main without explicit user approval.
+- Merging into main needs the owner's approval, but Claude no longer waits to be asked (relaxed
+  11 December 2026). When Claude judges it a good time (a milestone: integration is tested and
+  reviewed, nothing is half-finished), it tells the owner, says what would go in and what is not
+  included, and merges once the owner approves. Claude never merges into main on its own.
 - Keep commits focused and traceable to roadmap milestones.
 - Run relevant tests before reporting features complete.
 - Report failed tests and regressions, including unexpected failures.

@@ -112,7 +112,7 @@ rebuild before the Workbench can show camera ranges).
 
 ## Working rules
 
-Develop on a new branch from integration; the owner merges into integration and decides on `main`.
+Develop on a new branch from integration; the owner merges into integration. Claude proposes when integration should go into `main`, and merges it once the owner approves.
 Run the full suite before every push. CI uses Windows runners only (see
 [docs/ACTIONS_INCIDENT_2026-11-11.md](docs/ACTIONS_INCIDENT_2026-11-11.md)). Never modify the
 original game files, and keep game data, captures and remaster audio off GitHub. ScummVM source is

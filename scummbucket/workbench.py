@@ -1016,14 +1016,18 @@ class Workbench:
             return None
 
         by_key = {"asset:" + asset_id.key: asset_id for asset_id, _, _ in rows}
-        for iid, parent, text, is_open in tree_layout(rows, self.current_room_objects(), self.view.get(),
-                                                      character_group=character_group):
+        inventory = self.current_room_objects()
+        sound_rooms = (self.object_evidence.sound_rooms(inventory["game"], inventory["edition"])
+                       if inventory and self.view.get() == "By room" else None)
+        for iid, parent, text, is_open in tree_layout(rows, inventory, self.view.get(),
+                                                      character_group=character_group, sound_rooms=sound_rooms):
             self.tree.insert(parent, "end", iid=iid, text=text, open=is_open)
-            if iid in by_key:
-                self.visible[iid] = by_key[iid]
-                if by_key[iid] == self.asset_id:
+            asset = by_key.get(iid) or by_key.get(iid.partition("@room:")[0])
+            if asset is not None:
+                self.visible[iid] = asset
+                if asset == self.asset_id and (selected is None or "@room:" not in iid):
                     selected = iid
-        self.count.configure(text=f"{len(self.visible):,} of {len(self.records):,} assets")
+        self.count.configure(text=f"{len(set(self.visible.values())):,} of {len(self.records):,} assets")
         if selected:
             self.tree.selection_set(selected)
             self.tree.see(selected)
@@ -2221,8 +2225,16 @@ class Workbench:
         elif self.audio:
             with wave.open(str(self.audio), "rb") as audio:
                 duration = audio.getnframes() / audio.getframerate()
-            winsound.PlaySound(str(self.audio), winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT)
-            self.audio_end = time.monotonic() + duration
+            role = self.options[self.role.current()][1]
+            loop = native_audio_ui.loop_file(self, self.asset_id, role, self.audio)
+            if loop is not None:
+                winsound.PlaySound(str(loop), winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT
+                                   | winsound.SND_LOOP)
+                self.audio_end = float("inf")
+            else:
+                winsound.PlaySound(str(self.audio), winsound.SND_FILENAME | winsound.SND_ASYNC
+                                   | winsound.SND_NODEFAULT)
+                self.audio_end = time.monotonic() + duration
         elif not self.scene:
             return
         if self.timing and self.position >= self.timing.duration - 1:

@@ -68,6 +68,23 @@ When a rendition could not be rendered, the preview note says why in plain words
 MI2's 8 Sound Blaster samples (sounds 11, 13, 25, 26, 63 and 70–72) are decoded at import and all
 play. MI1 has 15 empty sound slots with no data.
 
+## Looping music (MI1)
+
+The game loops 12 AdLib and 12 MT-32 pieces of MI1 music: AdLib 100, 101, 103, 108, 109, 111-116, 118 and
+MT-32 150, 151, 153, 158, 159, 161-166, 168. An MT-32 (RO) stream jumps back to its first tick, an AdLib
+track to its 160-tick lead-in; the end times come from the game data (`scummbucket/mi1_music_loops.py`,
+checked against each rendition's SHA-256, so they only apply to the same bytes). Checked against the
+renders: 151's capture repeats every 22.445 s against 22.446 s from the data, and the renderer logged
+101's jump at 22.741 s against 22.762 s from the data.
+
+The rendered WAV is one pass plus the start of the next, so it ends mid-restart. The Workbench therefore
+plays these pieces as a seamless loop (a loop file built from the capture, cached in the temp folder,
+with a short cross-fade over the real continuation so there is no click). **Native audio ▾ › Loop music
+that loops in the game** turns that off to hear the plain capture once. The note under the player says
+where the game loops. Exporting still writes the plain capture.
+
+Play-once pieces (102, 110, 117, 152, 160, 167 and the four 9 s jingles 104-107 and 154-157) are not looped.
+
 ## Exporting music
 
 **Export media** on a MIDI preview explains that a `.mid` holds only the notes. It cannot carry

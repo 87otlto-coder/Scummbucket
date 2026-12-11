@@ -511,3 +511,74 @@ def sound_status(status, sound):
 def remove_extracted_game(folder):
     """Delete the extracted copy of the game files (the originals are untouched)."""
     shutil.rmtree(Path(folder) / "game", ignore_errors=True)
+
+
+def loop_wav(wav_path, start, end, output, *, fade_ms=40):
+    """Write one seamless loop of ``wav_path`` between ``start`` and ``end`` seconds.
+
+    The capture runs past ``end`` into the next pass, so the loop begins with that real
+    continuation (the last notes' release and the restart) and cross-fades into the pass proper;
+    the sample that follows the final one is then the one the capture itself had there. Pure
+    Python, 16-bit PCM only. Returns the loop length in seconds.
+    """
+    import array
+    import wave
+
+    with wave.open(str(wav_path), "rb") as source:
+        rate, channels, width = source.getframerate(), source.getnchannels(), source.getsampwidth()
+        frames = source.readframes(source.getnframes())
+    if width != 2:
+        raise ValueError("Loop playback needs 16-bit PCM")
+    first, last = round(start * rate), round(end * rate)
+    fade = round(fade_ms / 1000 * rate)
+    samples = array.array("h")
+    samples.frombytes(frames)
+    if sys.byteorder == "big":
+        samples.byteswap()
+    total = len(samples) // channels
+    if not 0 <= first < last or last + fade > total:
+        raise ValueError(f"Loop {start}-{end} s does not fit in the {total / rate:.1f} s capture")
+    body = samples[first * channels:last * channels]
+    blended = array.array("h", body)
+    for index in range(fade):
+        weight = index / fade
+        for channel in range(channels):
+            tail = samples[(last + index) * channels + channel]
+            head = body[index * channels + channel]
+            blended[index * channels + channel] = round(tail * (1 - weight) + head * weight)
+    if sys.byteorder == "big":
+        blended.byteswap()
+    with wave.open(str(output), "wb") as target:
+        target.setnchannels(channels)
+        target.setsampwidth(width)
+        target.setframerate(rate)
+        target.writeframes(blended.tobytes())
+    return (last - first) / rate
+
+
+def loop_points(game, metadata, role):
+    """(start s, end s) when the native WAV ``role`` is a piece the game loops, else ``None``.
+
+    From ``mi1_music_loops`` (MI1 DOS VGA floppy only), checked against the rendition's SHA-256 in
+    the catalogue record's ``metadata`` so it applies only to the same game bytes.
+    """
+    from . import mi1_music_loops
+
+    if game != "monkey" or not role.startswith("audio_"):
+        return None
+    hardware = role.removeprefix("audio_").partition("_")[0]
+    digest = next((row["sha256"] for row in metadata.get("renditions", ()) if row.get("hardware") == hardware), None)
+    return mi1_music_loops.loop_for(metadata.get("id"), hardware, digest)
+
+
+def cached_loop(wav, points, folder=None):
+    """The seamless loop of ``wav`` between ``points``, built once into ``folder`` (default: temp)."""
+    import tempfile
+
+    wav = Path(wav)
+    key = sha256(f"{wav}|{wav.stat().st_mtime_ns}|{points}".encode()).hexdigest()[:20]
+    target = Path(folder or Path(tempfile.gettempdir()) / "scummbucket-loops") / f"{key}.wav"
+    if not target.is_file():
+        target.parent.mkdir(parents=True, exist_ok=True)
+        loop_wav(wav, *points, target)
+    return target

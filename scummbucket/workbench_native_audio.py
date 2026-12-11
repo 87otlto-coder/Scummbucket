@@ -14,6 +14,7 @@ from . import native_audio
 
 TOOLS_KEY = "native_audio_tools"
 MIDI_KEY = "show_approximate_midi"
+LOOP_KEY = "loop_music"
 GM_LABEL = "General MIDI approximation (not the game's instruments)"
 SDL_GUESSES = (Path(r"C:\msys64\ucrt64\bin"), Path(r"C:\msys64\mingw64\bin"))
 
@@ -37,6 +38,24 @@ def tools_ready(preferences):
 
 def show_midi(preferences):
     return bool(preferences.data.get(MIDI_KEY, False))
+
+
+def loop_music(preferences):
+    """Whether music that loops in the game is played in a loop (default on)."""
+    return bool(preferences.data.get(LOOP_KEY, True))
+
+
+def loop_points(workbench, asset_id, role):
+    """(start s, end s) when the selected native WAV is a piece the game loops, else ``None``."""
+    return native_audio.loop_points(asset_id.game, workbench.records.get(asset_id, {}).get("metadata", {}), role)
+
+
+def loop_file(workbench, asset_id, role, wav):
+    """A seamless loop made from the capture (cached in the temp folder), or ``None`` to play it once."""
+    points = loop_points(workbench, asset_id, role)
+    if points is None or not loop_music(workbench.preferences):
+        return None
+    return native_audio.cached_loop(wav, points)
 
 
 def midi_hidden(workbench, asset_id):
@@ -239,6 +258,11 @@ def stop(workbench):
 _AUDIBLE = {}  # role (content-hashed) -> audible end seconds
 
 
+def loop_text(start, end):
+    return (f"the game loops this piece: back to {start:.1f} s at {end:.1f} s. The WAV holds one pass plus the "
+            "start of the next; the Workbench plays the loop seamlessly (Native audio › Loop music)")
+
+
 def wav_note(library, asset_id, role):
     """Provenance line for a native WAV: hardware, how it ends, and (MI2 music) that it is standalone."""
     if not role.startswith("audio_"):
@@ -256,7 +280,16 @@ def wav_note(library, asset_id, role):
     if hardware == "soundblaster":
         return f"{title} · " + native_audio.ending_text({"hardware": "soundblaster"})
     parts = [f"Native {title} render (the game's own instruments, external ScummVM renderer)"]
-    if evidence:
+    points = None
+    if asset_id.key.startswith("sound:"):
+        try:
+            metadata = library.query(asset_id.game, asset_id.edition, key=asset_id.key)[0].get("metadata", {})
+            points = native_audio.loop_points(asset_id.game, metadata, role)
+        except (IndexError, KeyError, OSError):
+            points = None
+    if points:
+        parts.append(loop_text(*points))
+    elif evidence:
         try:
             audible = _AUDIBLE.get(role) or _AUDIBLE.setdefault(
                 role, native_audio.audible_end(library.media_path(asset_id, role)))
@@ -284,7 +317,10 @@ def sound_notes(workbench, asset_id):
     lines = []
     for row in rows:
         title = native_audio.HARDWARE_TITLES[row["hardware"]]
-        if row["outcome"] == "native":
+        points = native_audio.loop_points(asset_id.game, record.get("metadata", {}), "audio_" + row["hardware"])
+        if row["outcome"] == "native" and points:
+            lines.append(f"{title}: native render; the game loops it (back to {points[0]:.1f} s at {points[1]:.1f} s).")
+        elif row["outcome"] == "native":
             lines.append(f"{title}: native render, {row.get('ending')}.")
         else:
             lines.append(f"{title}: {row['reason']}")
@@ -313,7 +349,14 @@ def menu(workbench):
             workbench.select()
 
     menu.add_checkbutton(label="Show approximate MIDI previews", variable=midi, command=toggle_midi)
-    menu._keep = midi  # keep the variable alive while the menu is open
+    looping = tk.BooleanVar(value=loop_music(workbench.preferences))
+
+    def toggle_loop():
+        workbench.preferences.save(dict(workbench.preferences.data, **{LOOP_KEY: looping.get()}))
+        workbench.stop()
+
+    menu.add_checkbutton(label="Loop music that loops in the game", variable=looping, command=toggle_loop)
+    menu._keep = (midi, looping)  # keep the variables alive while the menu is open
     from .special_edition_settings import menu_entry
 
     menu_entry(workbench, menu)

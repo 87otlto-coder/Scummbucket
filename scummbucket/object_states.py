@@ -736,6 +736,25 @@ class ObjectStateLibrary:
         """Entry-script and started-local events of a room (music, actors, object states), or None."""
         return (self.document(game, edition) or {}).get("room_context", {}).get(str(room_id))
 
+    def sound_rooms(self, game, edition, *, shared_limit=4):
+        """Sound id -> rooms whose scripts start it (SCRIPT-STATIC ALIGNED), from ``sounds.played_in``.
+
+        Direct starts by a room's own scripts, plus rooms that call a shared global script which
+        starts the sound, when at most ``shared_limit`` rooms call that script (broader shared
+        scripts, such as a door or ambience routine, would put the sound in nearly every room).
+        A start in a script does not prove the branch runs.
+        """
+        found = {}
+        played = (self.document(game, edition) or {}).get("sounds", {}).get("played_in", {})
+        for sound, entry in played.items():
+            rooms = {row["room"] for row in entry.get("rooms", ())}
+            for callers in entry.get("via_global", {}).values():
+                if 0 < len(callers) <= shared_limit:
+                    rooms.update(callers)
+            if rooms:
+                found[int(sound)] = sorted(rooms)
+        return found
+
     def object_handlers(self, game, edition, room_id, object_id):
         """Verb handlers of one object with their ordered events, or None."""
         handlers = (self.document(game, edition) or {}).get("object_handlers", {})

@@ -44,6 +44,9 @@ an AdLib version.
 The PC-speaker versions of 101, 102, 103, 108, 109, 114, 115 and 116 are silent by design (they set up their
 channels and end without a note), so those pieces play on AdLib and MT-32 only.
 
+**Loops.** 12 AdLib and 12 MT-32 pieces loop in the game (listed in `docs/NATIVE_AUDIO.md`); the SCUMM Bar piece
+(101 / 151) loops back at 22.8 s / 22.4 s. 102, 110, 117 and the four jingles play once.
+
 ## Effects: what they really are
 
 **71 effect slots, 20 groups of identical AdLib data.** 56 slots are copies of another slot;
@@ -162,6 +165,13 @@ version contains more than the AdLib one.
 | 69 | Kitchen sound (69) | 0.16 | 0.01 | blip, duplicate |
 | 70 | Kitchen sound (70) | 0.49 | 0.43 | duplicate |
 | 71 | Kitchen sound (71) | 0.16 | 0.05 | blip, duplicate |
+
+## Rooms in the explorer
+
+In the **By room** view each room lists the sounds its scripts start under **Sounds started here**
+(81 sounds across 37 rooms; the SCUMM Bar lists 100, 101, 150 and 151). A shared global script counts only
+when at most 4 rooms call it, so broad routines do not put a sound in every room. The 28 sounds no room
+starts are the unreferenced effects above plus 110 and 160 (started by global script 149).
 
 ## Not verified
 

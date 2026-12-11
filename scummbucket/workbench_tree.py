@@ -33,10 +33,12 @@ def _room_of(asset_id, record, objects):
     return None
 
 
-def layout(rows, inventory, view, *, character_group):
+def layout(rows, inventory, view, *, character_group, sound_rooms=None):
     """Return tree nodes for `rows` = [(asset_id, record, text)] in their sorted order.
 
     `character_group(asset_id, record)` gives (iid, label) or None for the existing grouping.
+    `sound_rooms` maps a sound id to the rooms whose scripts start it; in the By room view each such
+    room also lists the sound under "Sounds started here" (row iid ``asset:<key>@room:<id>``).
     """
     objects = object_index(inventory)
     room_names = {int(room_id): name for room_id, name in (inventory or {}).get("room_names", {}).items()}
@@ -61,15 +63,28 @@ def layout(rows, inventory, view, *, character_group):
             if row["name"] and row["same_name_in_room"] > 1:
                 duplicates[room_id, row["role"], row["name"]].append(asset_id.key)
 
-    ordered = rows
+    ordered = [(*row, None) for row in rows]
     if view == "By room":
-        ordered = sorted(rows, key=lambda item: (
-            _room_of(item[0], item[1], objects) is None,
-            _room_of(item[0], item[1], objects) or 0,
+        for asset_id, record, text in rows:
+            if record["kind"] == "sound" and sound_rooms:
+                for room_id in sound_rooms.get(record["metadata"].get("id"), ()):
+                    ordered.append((asset_id, record, text, room_id))
+
+        def room_of(item):
+            return item[3] if item[3] is not None else _room_of(item[0], item[1], objects)
+
+        ordered = sorted(ordered, key=lambda item: (
+            room_of(item) is None,
+            room_of(item) or 0,
             item[1]["kind"] != "room",
+            item[3] is not None,
             ROLE_ORDER.index(objects[item[0].key][2]["role"]) if item[0].key in objects else -1))
-    for asset_id, record, text in ordered:
+    for asset_id, record, text, alias_room in ordered:
         parent = ""
+        if alias_room is not None:
+            parent = node(f"{room_node(alias_room)}/sounds", room_node(alias_room), "Sounds started here")
+            nodes.append((f"asset:{asset_id.key}@room:{alias_room}", parent, text, False))
+            continue
         if asset_id.key in objects:
             room_id, _, row = objects[asset_id.key]
             parent = room_node(room_id)

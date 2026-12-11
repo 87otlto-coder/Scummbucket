@@ -29,8 +29,38 @@ def replace_json(path, payload):
             staged.unlink(missing_ok=True)
 
 
+def parse_sounds(text):
+    """Sound IDs from a list such as ``100-118,150-168,5``."""
+    found = set()
+    for part in text.split(","):
+        low, dash, high = part.strip().partition("-")
+        if not low.isdecimal() or (dash and not high.isdecimal()):
+            raise ValueError(f"Not a sound ID or range: {part!r}")
+        low, high = int(low), int(high or low)
+        if not 1 <= low <= high <= 255:
+            raise ValueError(f"Sound IDs run 1-255 in ascending ranges: {part!r}")
+        found.update(range(low, high + 1))
+    return found
+
+
+def music_seconds(labels, *, tail=3):
+    """Per-sound capture seconds from a music-labels index: one full pass plus a tail.
+
+    The durations are the MIDI renditions' computed lengths (MI1 AdLib and MT-32 agree within
+    a few percent, and the longest rendition of a sound is used). A looping piece is captured
+    for one pass; the result is capped at the renderer's 600 s limit.
+    """
+    seconds = {}
+    for number, entry in labels["sounds"].items():
+        lengths = [row["duration_seconds"] for row in entry.get("midi", ()) if row.get("duration_seconds")]
+        if lengths:
+            seconds[int(number)] = min(600, int(max(lengths)) + 1 + tail)
+    return seconds
+
+
 def run(game, renderer, catalogue, checklist, output, *, existing=(), runtime_bin=None,
-        rom_dir=None, default_seconds=None, limit=None, workers=1, source_archive=None):
+        rom_dir=None, default_seconds=None, limit=None, workers=1, source_archive=None,
+        sounds=None, seconds_by_sound=None):
     validate_catalogue(catalogue)
     if checklist["schema"] != "scummbucket-audio-capture-checklist/1" or checklist["sources"] != catalogue["sources"]:
         raise ValueError("Capture checklist and catalogue provenance differ")
@@ -41,7 +71,8 @@ def run(game, renderer, catalogue, checklist, output, *, existing=(), runtime_bi
         if (key in jobs or hardware not in DRIVERS or DRIVERS[hardware][1] != tag
                 or type(sound) is not int or not 1 <= sound <= 255):
             raise ValueError(f"Invalid or duplicate checklist rendition: {key}")
-        jobs[key] = row
+        if sounds is None or sound in sounds:
+            jobs[key] = row
     output.mkdir(parents=True, exist_ok=True)
     captures = output / "captures"
     captures.mkdir(exist_ok=True)
@@ -106,7 +137,8 @@ def run(game, renderer, catalogue, checklist, output, *, existing=(), runtime_bi
                     if bool(budget) != budget_phase:
                         continue
                     sound, hardware = key
-                    seconds = budget["seconds"] if budget else default_seconds
+                    seconds = budget["seconds"] if budget else (
+                        (seconds_by_sound or {}).get(sound) or default_seconds)
                     result = {
                         "sound": sound, "hardware": hardware, "capture_budget": budget, "status": "pending",
                         "context_capture_needed": row.get("control_flow_capture", {}).get(
@@ -153,15 +185,20 @@ def main():
     parser.add_argument("--default-seconds", type=int, choices=range(1, 601), metavar="1..600")
     parser.add_argument("--limit", type=int, help="Maximum new captures this invocation")
     parser.add_argument("--workers", type=int, choices=range(1, 9), default=1, metavar="1..8")
+    parser.add_argument("--sounds", help="Only these sound IDs, e.g. 100-118,150-168 (MI1 music)")
+    parser.add_argument("--music-labels", type=Path,
+                        help="music-labels.json: capture each sound for one full pass plus a 3 s tail")
     args = parser.parse_args()
     if args.limit is not None and args.limit < 0:
         parser.error("--limit must be nonnegative")
     try:
+        sounds = parse_sounds(args.sounds) if args.sounds else None
+        seconds = music_seconds(json.loads(args.music_labels.read_bytes())) if args.music_labels else None
         report = run(args.game, args.renderer, json.loads(args.catalogue.read_bytes()),
                      json.loads(args.checklist.read_bytes()), args.output.resolve(), existing=args.existing,
                      runtime_bin=args.runtime_bin, rom_dir=args.rom_dir,
                      default_seconds=args.default_seconds, limit=args.limit, workers=args.workers,
-                     source_archive=args.source_archive)
+                     source_archive=args.source_archive, sounds=sounds, seconds_by_sound=seconds)
     except CAPTURE_ERRORS as exc:
         parser.exit(2, f"Audio batch failed: {exc}\n")
     print(json.dumps(Counter(row["status"] for row in report["renditions"]), indent=2))

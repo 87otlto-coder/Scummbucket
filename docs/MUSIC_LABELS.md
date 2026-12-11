@@ -73,3 +73,19 @@ In the Workbench, MI1 music shows **DOS music · Roland MT-32 · MIDI preview** 
 General MIDI equivalent, so only the notes are reproduced. Sound descriptions name the rooms that
 start each sound and, for music, the AdLib/MT-32 partner with the note-comparison result. See
 `docs/research/MI1_AUDIO_EVIDENCE_20261207.md`.
+
+## Rendering MI1 music with the game's own instruments
+
+The MIDI previews above use General MIDI timbres. To hear MI1 music as the game plays it, render each
+piece through the ScummVM audio renderer (OPL emulation for AdLib, munt for MT-32 with your ROMs), the
+same route as MI2:
+
+```powershell
+python -B -m scummbucket.audio_batch $game $renderer $catalogue $checklist $out --sounds 100-118,150-168 `
+  --music-labels "$env:LOCALAPPDATA\ScummBucket\music-labels\monkey-dos-vga-floppy\music-labels.json" `
+  --existing $existingOutput --runtime-bin 'C:\msys64\ucrt64\bin' --rom-dir $mi2Folder --source-archive $mi1Zip --workers 4
+```
+
+`--sounds` limits the run to those IDs (MI1 AdLib music is 100-118, MT-32 music 150-168). `--music-labels`
+captures each sound for one full pass of its computed length plus a 3 s tail instead of a flat duration.
+Rendered WAVs appear in the Workbench as **AdLib** or **Roland MT-32** media, listed before the MIDI preview.

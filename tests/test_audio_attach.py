@@ -42,7 +42,8 @@ class AttachAudioTests(unittest.TestCase):
             found, catalogue = library(root)
             before = catalogue.read_bytes()
             digest = found.catalogue_digest("monkey", "dos-vga-floppy")
-            identity, count = found.attach_audio(delivery(root))
+            identity, count, present = found.attach_audio(delivery(root))
+            self.assertEqual(present, 0)
             self.assertEqual((identity, count), (("monkey", "dos-vga-floppy"), 1))
             asset = AssetId("monkey", "dos-vga-floppy", "sound:118")
             [(_, record)] = found.query("monkey", "dos-vga-floppy", key="sound:118")
@@ -50,6 +51,7 @@ class AttachAudioTests(unittest.TestCase):
             self.assertEqual(found.media_path(asset, "audio_adlib_0123456789abcdef").read_bytes(), WAV)
             self.assertEqual(found.capabilities(asset)["audio_roles"], ["audio_adlib_0123456789abcdef"])
             self.assertEqual(found.audio_attached("monkey", "dos-vga-floppy"), 1)
+            self.assertEqual(found.attach_audio(delivery(root))[1:], (1, 0))  # re-attaching replaces
             self.assertEqual(catalogue.read_bytes(), before)
             self.assertEqual(found.catalogue_digest("monkey", "dos-vga-floppy"), digest)
             copy = root / "export.wav"

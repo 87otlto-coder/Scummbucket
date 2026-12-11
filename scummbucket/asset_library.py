@@ -92,7 +92,7 @@ class AssetLibrary:
         The delivery must name the same original archives as one registered catalogue and every
         file must match its recorded hash; nothing is attached otherwise. The catalogue itself is
         never changed, so compiled scenes and its digest stay valid. A role the catalogue already
-        has wins over an attached one. Returns ``((game, edition), attached reference count)``.
+        has wins over an attached one. Returns ``((game, edition), newly attached, already present)`` reference counts.
         """
         folder = Path(folder).resolve(strict=True)
         manifest = json.loads((folder / "media.json").read_bytes())
@@ -106,7 +106,7 @@ class AssetLibrary:
                                         "files than any registered library")
         catalogue = self._catalogues[identity].document
         sounds = {asset["key"]: asset for asset in catalogue["assets"] if asset["kind"] == "sound"}
-        attached, seen, hashed = {}, set(), {}
+        attached, seen, hashed, present = {}, set(), {}, 0
         for item in manifest["media"]:
             key, role, expected = item["key"], item["role"], item["sha256"]
             if key not in sounds or not ROLE.fullmatch(role) or not DIGEST.fullmatch(expected):
@@ -123,6 +123,7 @@ class AssetLibrary:
             if hashed[path] != expected:
                 raise ValueError(f"Audio delivery file differs from its recorded hash: {item['path']}")
             if any(ref["role"] == role for ref in sounds[key].get("media", [])):
+                present += 1
                 continue
             attached.setdefault(key, []).append(
                 {"role": role, "path": item["path"], "sha256": expected, "base": str(folder)})
@@ -132,7 +133,7 @@ class AssetLibrary:
         merged = self._attached.setdefault(identity, {})
         for key, refs in attached.items():
             merged[key] = [ref for ref in merged.get(key, []) if ref["role"] not in {r["role"] for r in refs}] + refs
-        return identity, sum(len(refs) for refs in attached.values())
+        return identity, sum(len(refs) for refs in attached.values()), present
 
     def audio_attached(self, game, edition):
         return sum(len(refs) for refs in self._attached.get((game, edition), {}).values())

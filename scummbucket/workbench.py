@@ -688,11 +688,17 @@ class Workbench:
             return library.attach_audio(path)
 
         def complete(result):
+            _, new, present = result
             folders = [folder for folder in self.preferences.data.get("audio_folders", []) if folder != path]
             self.preferences.save(dict(self.preferences.data, audio_folders=[*folders, path]))
-            self.refresh()
-            self.status.set(f"Attached {result[1]:,} rendered audio files from {path}. "
-                            "They are listed before the MIDI preview.")
+            if label == self.game.get():
+                # Records are cached per library; rebuild them so sounds list the new audio.
+                self.asset_id = None
+                self.records = dict(self.library.query(*self.editions[label]))
+                self.refresh()
+            note = f" ({present:,} more were already in this library)" if present else ""
+            self.status.set(f"Attached {new:,} rendered audio files from {path}{note}. "
+                            "Select a sound again to see them before the MIDI preview.")
 
         self.submit(f"Attach rendered audio {path}", attach, complete,
                     failed=lambda exc: self.status.set(f"Audio not attached: {exc}"))

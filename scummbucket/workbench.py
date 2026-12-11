@@ -1183,6 +1183,11 @@ class Workbench:
             can_compile = ((curated or self.records[asset_id]["metadata"].get("palette_cycles")) and
                            self.palette_archive(asset_id, self.library, prompt=False))
             animated = self.animated_room_index(allow_archive=bool(can_compile))
+            # An assembled preview is the default whenever the room has one (curated first).
+            assembled = [i for i, (_, role, _) in enumerate(self.options) if role in self.room_variants]
+            assembled.sort(key=lambda i: self.options[i][1] == KIT_ROLE)
+            if assembled:
+                animated = assembled[0]
         self.room_mode.configure(state="readonly" if room else "disabled")
         mode = "Assembled" if animated is not None and self.options[animated][1] in self.room_variants else "Animated"
         modes = ["Static"]

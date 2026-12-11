@@ -3,6 +3,7 @@
 Pure functions so the grouping can be tested without Tk. A node is (iid, parent, text, open).
 """
 
+import re
 from collections import defaultdict
 
 VIEWS = ("By type", "By room")
@@ -31,6 +32,42 @@ def _room_of(asset_id, record, objects):
     if record["kind"] == "room":
         return record["metadata"].get("id")
     return None
+
+
+SORTS = ("Default", "Name", "Type", "Room")
+
+
+def _name_key(text):
+    text = text.removeprefix("★ ")
+    return tuple((0, int(part)) if part.isdecimal() else (1, part.casefold())
+                 for part in re.split(r"(\d+)", text))
+
+
+def sort_rows(rows, mode, inventory=None, sound_rooms=None):
+    """Order ``(asset_id, record, text)`` rows for the Explore tree.
+
+    Default keeps the incoming (natural key) order; Name sorts by the shown name, Type by asset kind
+    then name, Room by the room each asset belongs to (rooms without a tie last). Sorting is stable,
+    so the By room view's own grouping still applies on top."""
+    rows = list(rows)
+    if mode == "Name":
+        return sorted(rows, key=lambda row: _name_key(row[2]))
+    if mode == "Type":
+        return sorted(rows, key=lambda row: (row[1]["kind"], _name_key(row[2])))
+    if mode == "Room":
+        objects = object_index(inventory)
+
+        def room(row):
+            asset_id, record, _ = row
+            found = _room_of(asset_id, record, objects)
+            if found is None:
+                found = record["metadata"].get("source_room")
+            if found is None and record["kind"] == "sound" and sound_rooms:
+                found = min(sound_rooms.get(record["metadata"].get("id"), ()), default=None)
+            return found
+
+        return sorted(rows, key=lambda row: ((found := room(row)) is None, found or 0, _name_key(row[2])))
+    return rows
 
 
 def layout(rows, inventory, view, *, character_group, sound_rooms=None):

@@ -39,7 +39,7 @@ from .special_edition_settings import enabled as special_edition_enabled
 from .workbench_playback import MODES, ROOM_TRACKS, filter_room, room_component_rows
 from .room_objects import load_inventory as load_room_objects, semantic_overlay as room_object_overlay
 from .workbench_descriptions import overlays as generated_descriptions
-from .workbench_tree import VIEWS as TREE_VIEWS, layout as tree_layout
+from .workbench_tree import SORTS, VIEWS as TREE_VIEWS, layout as tree_layout, sort_rows
 from .workbench_phases import apply_phase, default_phase, phase_options, restarted_scripts
 from .workbench_room_overrides import apply_actor_overrides, filter_runs, room_camera, room_override
 from .workbench_room_kit import (ARRANGEMENTS, DEFAULT_ARRANGEMENT, KIT_ROLE, click_areas, hidden_by_default,
@@ -60,11 +60,11 @@ INK = "#f3efe8"
 MUTED = "#b9b5af"
 ACCENT = "#e8b178"
 LEGACY_EDITIONS = {"monkey2": "dos-vga"}
-ZOOMS = ("Fit", "1×", "2×", "3×", "4×", "6×")
+ZOOMS = ("Fit", "1×", "2×", "3×", "4×", "6×", "8×", "12×")
 STEP = 1000 / 30
 
 
-def scrollable_panel(dialog, *, padding=12):
+def scrollable_panel(dialog, *, padding=12, width=None):
     """A frame inside a vertically scrolling canvas, so long layer lists are never cut off.
 
     The dialog opens at its content height, capped at 85% of the screen; the mouse wheel scrolls."""
@@ -79,19 +79,24 @@ def scrollable_panel(dialog, *, padding=12):
     def fit(_=None):
         canvas.configure(scrollregion=canvas.bbox("all"))
         limit = int(dialog.winfo_screenheight() * 0.85)
-        canvas.configure(width=panel.winfo_reqwidth(), height=min(panel.winfo_reqheight(), limit))
+        canvas.configure(width=width or panel.winfo_reqwidth(), height=min(panel.winfo_reqheight(), limit))
 
     panel.bind("<Configure>", fit)
     canvas.bind("<Configure>", lambda event: canvas.itemconfigure(window, width=event.width))
 
     def wheel(event):
+        # Only react while the pointer is over this panel (a pane is a plain frame, so the wheel
+        # is bound for the whole application and filtered here).
+        if not dialog.winfo_exists():
+            return
+        under = dialog.winfo_containing(event.x_root, event.y_root)
+        if under is None or not str(under).startswith(str(dialog)):
+            return
         if canvas.yview() != (0.0, 1.0):
             canvas.yview_scroll(-1 if (event.delta > 0 or getattr(event, "num", 0) == 4) else 1, "units")
 
-    # Every widget in the dialog carries the dialog in its bind tags, so this covers them all
-    # without touching the main window.
     for sequence in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
-        dialog.bind(sequence, wheel, add="+")
+        dialog.bind_all(sequence, wheel, add="+")
     return panel
 
 
@@ -138,6 +143,10 @@ class Workbench:
         root.title("ScummBucket")
         root.geometry(preferences.data.get("geometry", "1340x820"))
         root.minsize(1050, 650)
+        try:
+            root.state("zoomed")  # launch maximized (Windows); other platforms keep the saved size
+        except tk.TclError:
+            pass
         root.configure(bg=BG)
         root.protocol("WM_DELETE_WINDOW", self.close)
         root.report_callback_exception = self.report_callback_exception
@@ -194,6 +203,7 @@ class Workbench:
         style.map("Treeview", background=[("selected", "#634a37")])
         root.option_add("*TCombobox*Listbox.background", PANEL)
         root.option_add("*TCombobox*Listbox.foreground", INK)
+        style.configure("Quiet.TButton", padding=(7, 2), font=("Segoe UI", 9))
         header = ttk.Frame(root, padding=(18, 12))
         header.pack(fill="x")
         ttk.Label(header, text="ScummBucket", font=("Segoe UI Semibold", 20),
@@ -204,12 +214,14 @@ class Workbench:
         self.games.bind("<<ComboboxSelected>>", self.change_library)
         self.import_button = ttk.Button(header, text="Import game files…", command=self.choose_game_files)
         self.import_button.pack(side="left")
+        self.import_button.configure(style="Quiet.TButton")
+        # Rarely used commands live in one Tools menu. The widgets still exist (unpacked) so the
+        # code that enables and disables them keeps working; the menu mirrors their state.
         self.verify_button = ttk.Button(header, text="Validate library", command=self.validate)
-        self.verify_button.pack(side="left", padx=8)
         self.coverage_button = ttk.Button(header, text="Coverage", command=self.coverage)
-        self.coverage_button.pack(side="left")
-        self.native_audio_button = ttk.Button(header, text="Native audio ▾", command=self.native_audio_menu)
-        self.native_audio_button.pack(side="left", padx=8)
+        self.tools_button = ttk.Button(header, text="Tools ▾", command=self.tools_menu, style="Quiet.TButton")
+        self.tools_button.pack(side="right")
+        self.native_audio_button = self.tools_button
 
         self.tabs = tabs = ttk.Notebook(root)
         tabs.pack(fill="both", expand=True, padx=14)
@@ -258,8 +270,6 @@ class Workbench:
         self.search_box.pack(side="left")
         self.search.trace_add("write", self.schedule_refresh)
         root.bind("<Control-f>", lambda event: self.search_box.focus_set())
-        ttk.Button(filters, text="Review classifications…",
-                   command=lambda: ClassificationReview(self) if self.game.get() in self.editions else None).pack(side="right", padx=4)
         self.category = tk.StringVar(value="All assets")
         self.categories = ttk.Combobox(filters, textvariable=self.category, state="readonly", width=23)
         self.categories.pack(side="left", padx=8)
@@ -270,13 +280,21 @@ class Workbench:
         views = ttk.Combobox(filters, textvariable=self.view, values=TREE_VIEWS, state="readonly", width=9)
         views.pack(side="left", padx=(0, 8))
         views.bind("<<ComboboxSelected>>", self.change_view)
+        self.sort_by = tk.StringVar(value=self.preferences.data.get("explore_sort", SORTS[0]))
+        if self.sort_by.get() not in SORTS:
+            self.sort_by.set(SORTS[0])
+        ttk.Label(filters, text="Sort").pack(side="left", padx=(0, 4))
+        order = ttk.Combobox(filters, textvariable=self.sort_by, values=SORTS, state="readonly", width=10)
+        order.pack(side="left", padx=(0, 8))
+        order.bind("<<ComboboxSelected>>", self.change_sort)
         self.media_only = tk.BooleanVar()
         ttk.Checkbutton(filters, text="Has packaged media", variable=self.media_only,
                         command=self.refresh).pack(side="left")
         self.count = ttk.Label(filters, foreground=MUTED)
         self.count.pack(side="right")
 
-        panels = ttk.Panedwindow(explore, orient="horizontal")
+        panels = self.panels = ttk.Panedwindow(explore, orient="horizontal")
+        self.side = None
         panels.pack(fill="both", expand=True)
         left = ttk.Frame(panels, width=270)
         center = ttk.Frame(panels, width=680)
@@ -300,6 +318,7 @@ class Workbench:
         self.tree.configure(yscrollcommand=scroll.set)
         self.tree.pack(fill="both", expand=True)
         self.tree.bind("<<TreeviewSelect>>", self.select)
+        self.tree.bind("<Double-1>", self.activate_row)
 
         self.title = ttk.Label(center, text="Select an asset", font=("Segoe UI Semibold", 17))
         self.title.pack(anchor="w", padx=8, pady=(0, 6))
@@ -312,9 +331,11 @@ class Workbench:
         self.zoom.set("Fit")
         self.zoom.pack(side="left", padx=5)
         self.zoom.bind("<<ComboboxSelected>>", self.draw)
-        self.export = ttk.Button(controls, text="Export media", command=self.export_media, state="disabled")
+        self.export = ttk.Button(controls, text="Export media", command=self.export_media, state="disabled",
+                                 style="Quiet.TButton")
         self.export.pack(side="left")
-        self.compose = ttk.Button(controls, text="Use in Create", command=self.send_to_editor, state="disabled")
+        self.compose = ttk.Button(controls, text="Use in Create", command=self.send_to_editor, state="disabled",
+                                  style="Quiet.TButton")
         self.compose.pack(side="left", padx=(4, 0))
         self.retry_preview = ttk.Button(controls, text="Retry preview", command=self.retry_room_preview)
         self.retry_preview.pack(side="left", padx=(4, 0))
@@ -335,6 +356,10 @@ class Workbench:
         self.canvas.bind("<Configure>", self.draw)
         self.canvas.bind("<ButtonPress-1>", lambda event: self.canvas.scan_mark(event.x, event.y))
         self.canvas.bind("<B1-Motion>", lambda event: self.canvas.scan_dragto(event.x, event.y, gain=1))
+        self.canvas.bind("<ButtonPress-2>", lambda event: self.canvas.scan_mark(event.x, event.y))
+        self.canvas.bind("<B2-Motion>", lambda event: self.canvas.scan_dragto(event.x, event.y, gain=1))
+        for sequence in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
+            self.canvas.bind(sequence, self.wheel_zoom)
         self.preview_note = tk.StringVar()
         ttk.Label(center, textvariable=self.preview_note, foreground=MUTED).pack(anchor="w", padx=8)
         transport = ttk.Frame(center, padding=8)
@@ -349,6 +374,9 @@ class Workbench:
             button = ttk.Button(transport, text=label, command=action, state="disabled")
             button.pack(side="left", padx=(4, 0))
             self.steps.append(button)
+        self.loop_audio = tk.BooleanVar(value=bool(self.preferences.data.get("loop_audio", False)))
+        ttk.Checkbutton(transport, text="Loop", variable=self.loop_audio, command=self.change_loop).pack(
+            side="left", padx=(8, 0))
         self.speed = ttk.Combobox(transport, values=("0.25", "0.5", "1", "2"), state="readonly", width=4)
         self.speed.set("1")
         self.speed.pack(side="left", padx=4)
@@ -362,41 +390,39 @@ class Workbench:
         self.play_mode = ttk.Combobox(modes, values=MODES, state="disabled", width=22)
         self.play_mode.set(MODES[0])
         self.play_mode.bind("<<ComboboxSelected>>", self.change_play_mode)
-        self.play_mode.pack(side="left")
         self.room_mode = ttk.Combobox(modes, values=("Static", "Animated", "Layers"), width=10, state="disabled")
-        self.room_mode.pack(side="left", padx=5)
+        self.room_mode.pack(side="left", padx=(0, 5))
         self.room_mode.bind("<<ComboboxSelected>>", self.select_room_mode)
         self.components = {"Background", "Palette cycling", "Animated objects", "Environmental actors",
                            "Foreground", ACTOR_TRACK, *ASSEMBLED_TRACKS}
-        self.layer_button = ttk.Button(modes, text="Room layers…", command=self.room_layers, state="disabled")
+        self.layer_button = ttk.Button(modes, text="Room layers", command=self.room_layers, state="disabled",
+                                       style="Quiet.TButton")
         self.layer_button.pack(side="left")
         self.show_click_areas = tk.BooleanVar(value=False)
         self.click_area_toggle = ttk.Checkbutton(modes, text="Click areas", variable=self.show_click_areas,
                                                  command=self.draw, state="disabled")
         self.click_area_toggle.pack(side="left", padx=(8, 0))
         self.link_button = ttk.Button(modes, text="Link room ZIP…", command=self.link_room, state="disabled")
-        self.link_button.pack(side="left", padx=5)
         self.timing_note = tk.StringVar()
         ttk.Label(center, textvariable=self.timing_note, foreground=MUTED, wraplength=550).pack(anchor="w", padx=8)
 
         ttk.Label(right, text="Inspector", font=("Segoe UI Semibold", 14)).pack(anchor="w", padx=8)
         actions = ttk.Frame(right)
         actions.pack(fill="x", padx=8, pady=8)
-        self.edit = ttk.Button(actions, text="Edit annotation", command=self.edit_annotation, state="disabled")
+        self.edit = ttk.Button(actions, text="Edit annotation", command=self.edit_annotation, state="disabled",
+                               style="Quiet.TButton")
         self.edit.pack(side="left")
-        self.star = ttk.Button(actions, text="Favourite", command=self.favourite, state="disabled")
+        self.star = ttk.Button(actions, text="Favourite", command=self.favourite, state="disabled",
+                               style="Quiet.TButton")
         self.star.pack(side="left", padx=4)
         self.technical = ttk.Button(right, text="Source record…", command=self.show_source_record,
-                                    state="disabled")
+                                    state="disabled", style="Quiet.TButton")
         self.technical.pack(side="bottom", anchor="w", padx=8, pady=(8, 0))
         self.studio = ttk.Button(right, text="Studio…", command=self.open_studio, state="disabled")
-        self.studio.pack(anchor="w", padx=8, pady=(0, 4))
         self.costume_palette_button = ttk.Button(right, text="Costume palette...", command=self.choose_costume_palette,
                                                  state="disabled")
-        self.costume_palette_button.pack(anchor="w", padx=8, pady=(0, 4))
         self.costume_init_button = ttk.Button(right, text="Preview initialization...",
                                                command=self.choose_costume_initializer, state="disabled")
-        self.costume_init_button.pack(anchor="w", padx=8, pady=(0, 4))
         self.details = tk.Text(right, width=32, wrap="word", bg=PANEL, fg=INK,
                                font=("Segoe UI", 10), bd=0, padx=13, pady=12, state="disabled")
         self.details.tag_configure("heading", font=("Segoe UI Semibold", 11),
@@ -1006,6 +1032,11 @@ class Workbench:
                 text += f" · {asset_id.key}"
             rows.append((asset_id, record, text))
 
+        inventory = self.current_room_objects()
+        sound_rooms = (self.object_evidence.sound_rooms(inventory["game"], inventory["edition"])
+                       if inventory and self.view.get() == "By room" else None)
+        rows = sort_rows(rows, self.sort_by.get(), inventory, sound_rooms)
+
         def character_group(asset_id, record):
             annotation = self.preferences.annotation(asset_id)
             group = record["semantics"].get("character_group", {})
@@ -1016,9 +1047,6 @@ class Workbench:
             return None
 
         by_key = {"asset:" + asset_id.key: asset_id for asset_id, _, _ in rows}
-        inventory = self.current_room_objects()
-        sound_rooms = (self.object_evidence.sound_rooms(inventory["game"], inventory["edition"])
-                       if inventory and self.view.get() == "By room" else None)
         for iid, parent, text, is_open in tree_layout(rows, inventory, self.view.get(),
                                                       character_group=character_group, sound_rooms=sound_rooms):
             self.tree.insert(parent, "end", iid=iid, text=text, open=is_open)
@@ -1034,6 +1062,79 @@ class Workbench:
             self.inspect()
         else:
             self.select()
+
+    def change_loop(self):
+        """Apply the Loop toggle immediately to audio that is already sounding."""
+        self.preferences.save(dict(self.preferences.data, loop_audio=self.loop_audio.get()))
+        if self.audio and self.playing:
+            self.stop()
+            self.toggle_play()
+
+    def change_sort(self, event=None):
+        self.preferences.save(dict(self.preferences.data, explore_sort=self.sort_by.get()))
+        self.refresh()
+
+    def activate_row(self, event):
+        """Double-click an asset row: play it (sounds, animations); folders just expand as usual."""
+        iid = self.tree.identify_row(event.y)
+        if not iid or iid not in self.visible:
+            return None
+        self.tree.selection_set(iid)
+        self.select()
+        if self.play.instate(["!disabled"]):
+            if self.playing:
+                self.stop()
+            self.toggle_play()
+        return "break"
+
+    def wheel_zoom(self, event):
+        """Mouse wheel over the preview: step the zoom, keeping the point under the pointer in place."""
+        if self.image is None:
+            return None
+        up = event.delta > 0 or getattr(event, "num", 0) == 4
+        index = ZOOMS.index(self.zoom.get()) if self.zoom.get() in ZOOMS else 0
+        if self.zoom.get() == "Fit":
+            index = 0
+        target = max(0, min(len(ZOOMS) - 1, index + (1 if up else -1)))
+        if target == index:
+            return "break"
+        canvas = self.canvas
+        width, height = max(1, canvas.winfo_width()), max(1, canvas.winfo_height())
+        region = [float(v) for v in canvas.cget("scrollregion").split()] or [0, 0, width, height]
+        old_w, old_h = max(1.0, region[2] - region[0]), max(1.0, region[3] - region[1])
+        fx, fy = canvas.canvasx(event.x) / old_w, canvas.canvasy(event.y) / old_h
+        self.zoom.set(ZOOMS[target])
+        self.draw()
+        region = [float(v) for v in canvas.cget("scrollregion").split()]
+        new_w, new_h = max(1.0, region[2] - region[0]), max(1.0, region[3] - region[1])
+        canvas.xview_moveto(max(0.0, fx - event.x / new_w))
+        canvas.yview_moveto(max(0.0, fy - event.y / new_h))
+        return "break"
+
+    def tools_menu(self):
+        """Rarely used commands, kept out of the main layout. Entries mirror the state of their widgets."""
+        def state(widget):
+            return "normal" if str(widget.cget("state")) != "disabled" else "disabled"
+
+        menu = tk.Menu(self.root, tearoff=False)
+        has_library = self.game.get() in self.editions
+        menu.add_command(label="Review classifications…", state="normal" if has_library else "disabled",
+                         command=lambda: ClassificationReview(self))
+        menu.add_command(label="Validate library", command=self.validate, state=state(self.verify_button))
+        menu.add_command(label="Coverage", command=self.coverage, state=state(self.coverage_button))
+        menu.add_cascade(label="Native audio", menu=native_audio_ui.menu(self))
+        menu.add_separator()
+        menu.add_command(label="Link room ZIP…", command=self.link_room, state=state(self.link_button))
+        menu.add_command(label="Costume palette…", command=self.choose_costume_palette,
+                         state=state(self.costume_palette_button))
+        menu.add_command(label="Preview initialization…", command=self.choose_costume_initializer,
+                         state=state(self.costume_init_button))
+        menu.add_command(label=str(self.studio.cget("text")), command=self.open_studio, state=state(self.studio))
+        try:
+            menu.tk_popup(self.tools_button.winfo_rootx(),
+                          self.tools_button.winfo_rooty() + self.tools_button.winfo_height())
+        finally:
+            menu.grab_release()
 
     def change_view(self, event=None):
         self.preferences.save(dict(self.preferences.data, explore_view=self.view.get()))
@@ -1382,11 +1483,32 @@ class Workbench:
             self.room_mode.set("Static")
             self.timing_note.set("Static-only or partial coverage · no compiled room animation linked.")
 
+    def open_side_panel(self, title):
+        """A closeable pane at the right edge of Explore; returns its empty body frame."""
+        self.close_side_panel()
+        frame = ttk.Frame(self.panels, width=340)
+        head = ttk.Frame(frame, padding=(8, 0, 4, 4))
+        head.pack(fill="x")
+        ttk.Label(head, text=title, font=("Segoe UI Semibold", 12)).pack(side="left")
+        ttk.Button(head, text="✕", width=3, style="Quiet.TButton", command=self.close_side_panel).pack(side="right")
+        body = ttk.Frame(frame)
+        body.pack(fill="both", expand=True)
+        self.panels.add(frame, weight=2)
+        self.side = frame
+        return body
+
+    def close_side_panel(self):
+        frame, self.side = getattr(self, "side", None), None
+        if frame is not None:
+            try:
+                self.panels.forget(frame)
+            except tk.TclError:
+                pass
+            frame.destroy()
+
     def room_layers(self):
-        dialog = tk.Toplevel(self.root)
-        dialog.title("Room components")
-        dialog.transient(self.root)
-        panel = scrollable_panel(dialog)
+        holder = self.open_side_panel("Room layers")
+        panel = scrollable_panel(holder, width=330)
         configured = self.unfiltered_scene.source.get("room_configuration", {}) if self.unfiltered_scene else {}
         tracks = tuple(dict.fromkeys(row["category"] for row in configured.get("components", ())))
         if configured.get("actors"):
@@ -1431,14 +1553,14 @@ class Workbench:
                 ttk.Separator(panel).pack(fill="x", pady=6)
                 line = ttk.Frame(panel)
                 line.pack(anchor="w", fill="x")
-                ttk.Label(line, text="Arrangement").pack(side="left")
+                ttk.Label(line, text="Arrangement").pack(anchor="w")
                 arrangement = tk.StringVar(value=ARRANGEMENTS[self.object_arrangement.get(asset, DEFAULT_ARRANGEMENT)])
-                chooser = ttk.Combobox(line, textvariable=arrangement, state="readonly", width=52,
+                chooser = ttk.Combobox(line, textvariable=arrangement, state="readonly", width=34,
                                        values=list(ARRANGEMENTS.values()))
-                chooser.pack(side="left", padx=6)
+                chooser.pack(anchor="w", pady=(2, 0))
                 settled = len(entered or {})
                 shared = sum(len(group) - 1 for group in shared_boxes(self.current_room_objects(), room_id))
-                ttk.Label(panel, foreground=MUTED, wraplength=520, justify="left",
+                ttk.Label(panel, foreground=MUTED, wraplength=300, justify="left",
                           text=(f"Typical view: {settled} state(s) the entry script sets unconditionally "
                                 "(SCRIPT-STATIC ALIGNED), otherwise each object's first state; "
                                 f"{shared} alternative(s) sharing a box hidden (the engine shows one per box); "
@@ -1456,7 +1578,7 @@ class Workbench:
                     self.room_variants[KIT_ROLE] = kit
                     self.components.update("Hide room/" + name for name in hidden)
                     self.kit_hidden = set(hidden)
-                    dialog.destroy()
+                    self.close_side_panel()
                     self.choose_media()
                     self.root.after_idle(self.room_layers)
 
@@ -1469,7 +1591,7 @@ class Workbench:
                     self.components.update("Hide room/" + name for name in hidden
                                            if "Show room/" + name not in self.components)
                     self.kit_hidden = set(hidden)
-                    dialog.destroy()
+                    self.close_side_panel()
                     self.choose_media()
                     self.root.after_idle(self.room_layers)
 
@@ -1480,13 +1602,13 @@ class Workbench:
                 options = phase_options(context, document)
                 if options:
                     ttk.Label(panel, text="Room phase", font=("Segoe UI", 10, "bold")).pack(anchor="w", pady=(8, 0))
-                    ttk.Label(panel, foreground=MUTED, wraplength=520, justify="left",
+                    ttk.Label(panel, foreground=MUTED, wraplength=300, justify="left",
                               text="Story variables the room's scripts test (SCRIPT-STATIC ALIGNED). Pick values to "
                                    "keep only the actors, object states and sequences that version of the room "
                                    "shows. 'Any' ignores a variable.").pack(anchor="w")
                     chosen = dict(self.current_phase(asset, context, document))
                     if asset not in self.room_phase and chosen:
-                        ttk.Label(panel, foreground=MUTED, wraplength=520, justify="left",
+                        ttk.Label(panel, foreground=MUTED, wraplength=300, justify="left",
                                   text="Opened at the game-start version: story variables at 0 "
                                        "(AUTHORED default). Pick 'Any' to see every branch.").pack(anchor="w")
                     for row in options:
@@ -1517,7 +1639,7 @@ class Workbench:
                                   ).pack(side="left")
                     _, _, _, notes = self.room_phase_view(asset)
                     for note in notes:
-                        ttk.Label(panel, foreground=MUTED, wraplength=520, justify="left",
+                        ttk.Label(panel, foreground=MUTED, wraplength=300, justify="left",
                                   text=f"Inferred: {note}").pack(anchor="w")
                     external = tk.BooleanVar(value=self.external_actors.get(asset, False))
 
@@ -1529,7 +1651,7 @@ class Workbench:
                                     text="Also include actors placed by cutscenes and global scripts").pack(anchor="w")
                 override = room_override(inventory["game"], game_room)
                 if override.get("note"):
-                    ttk.Label(panel, foreground=MUTED, wraplength=520, justify="left",
+                    ttk.Label(panel, foreground=MUTED, wraplength=300, justify="left",
                               text=f"Room research applied: {override['note']} (docs/research/"
                                    "MI1_ROOM_LEFTOVERS_20261208.md, SCRIPT-STATIC ALIGNED).").pack(anchor="w")
                 metadata = self.records[asset]["metadata"]
@@ -1558,7 +1680,7 @@ class Workbench:
                         ttk.Label(panel, foreground=MUTED,
                                   text=f"  {actor['label']} at {tuple(actor['position'])}"
                                        + (" · parked off-screen, hidden" if actor["hidden"] else "")).pack(anchor="w")
-                    ttk.Label(panel, foreground=MUTED, wraplength=520, justify="left",
+                    ttk.Label(panel, foreground=MUTED, wraplength=300, justify="left",
                               text="Costume, position, facing and animation come from the entry script and the locals "
                                    "it starts (SCRIPT-STATIC ALIGNED). Conditional actors appear only in some "
                                    "game states. Toggle each one under the room's layers.").pack(anchor="w")
@@ -1575,7 +1697,7 @@ class Workbench:
                     for obj, suggestion in sorted(suggestions.items()):
                         ttk.Label(panel, foreground=MUTED, text=f"  object {obj}: {suggestion['description']}"
                                   ).pack(anchor="w")
-                    ttk.Label(panel, foreground=MUTED, wraplength=520, justify="left",
+                    ttk.Label(panel, foreground=MUTED, wraplength=300, justify="left",
                               text="Order and delays are descumm-aligned; breakHere is converted at 6 jiffies "
                                    "(RUNTIME OBSERVED in Room 7); waits are given 1 s (AUTHORED).").pack(anchor="w")
             if rows:
@@ -1671,6 +1793,7 @@ class Workbench:
         self.canvas.yview_moveto(0)
         self.set_transport()
         self.layer_button.configure(state="disabled")
+        self.close_side_panel()
         self.timing_note.set("")
         index = self.role.current()
         self.export.configure(state="disabled")
@@ -2231,6 +2354,10 @@ class Workbench:
                 winsound.PlaySound(str(loop), winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT
                                    | winsound.SND_LOOP)
                 self.audio_end = float("inf")
+            elif self.loop_audio.get():
+                winsound.PlaySound(str(self.audio), winsound.SND_FILENAME | winsound.SND_ASYNC
+                                   | winsound.SND_NODEFAULT | winsound.SND_LOOP)
+                self.audio_end = float("inf")
             else:
                 winsound.PlaySound(str(self.audio), winsound.SND_FILENAME | winsound.SND_ASYNC
                                    | winsound.SND_NODEFAULT)
@@ -2273,7 +2400,11 @@ class Workbench:
                     else:
                         self.seek((self.position + elapsed) % self.scene.duration_ms)
                 elif now >= self.audio_end:
-                    self.stop()
+                    if self.audio_midi is not None and self.loop_audio.get():
+                        self.midi.play(self.audio)
+                        self.audio_end = now + self.audio_midi
+                    else:
+                        self.stop()
         except Exception as exc:
             self.report_error(f"Play {self.asset_id.key if self.asset_id else 'preview'}", exc)
             self.stop()

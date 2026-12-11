@@ -11,8 +11,8 @@ interpreter is claimed.
 | Line | State |
 | --- | --- |
 | `integration/research-into-workbench` | The working line. Research and Workbench branches merge here after owner review. |
-| `main` | At `8444af4`, far behind integration. Nothing merges into `main` without the owner's approval. |
-| Pull request #34 (draft) | Integration → `main`, **not to be merged**. Opened 9 December 2026 so Windows CI tests the integration line, which pushes alone never trigger (`python-tests.yml` runs on pull requests and pushes to `main`). |
+| `main` | Integration was merged into `main` on 11 December 2026 (pull request #34, merge commit `ede7556`), at the owner's instruction, as a project milestone. |
+| Pull request #34 | Merged. |
 | Pull requests #8, #17–#33 | Older stacked research and milestone pull requests, still open. Their work reached integration through merges; they are kept for history. |
 | `fix/import-cache-permissions`, `fix/mi2se-export-parse` | Not yet in integration (2 and 1 commits). |
 

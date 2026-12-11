@@ -1075,17 +1075,25 @@ class Workbench:
         self.refresh()
 
     def activate_row(self, event):
-        """Double-click an asset row: play it (sounds, animations); folders just expand as usual."""
+        """Double-click an asset row: play it as soon as its preview is ready (it loads in the background)."""
         iid = self.tree.identify_row(event.y)
-        if not iid or iid not in self.visible:
+        asset = self.visible.get(iid) if iid else None
+        if asset is None:
             return None
-        self.tree.selection_set(iid)
-        self.select()
-        if self.play.instate(["!disabled"]):
-            if self.playing:
-                self.stop()
-            self.toggle_play()
+        if asset != self.asset_id:
+            self.tree.selection_set(iid)
+        self.autoplay = asset
+        self.start_autoplay()
         return "break"
+
+    def start_autoplay(self):
+        if (getattr(self, "autoplay", None) is None or self.autoplay != self.asset_id
+                or not (self.audio or self.scene) or not self.play.instate(["!disabled"])):
+            return
+        self.autoplay = None
+        if self.playing:
+            self.stop()
+        self.toggle_play()
 
     def wheel_zoom(self, event):
         """Mouse wheel over the preview: step the zoom, keeping the point under the pointer in place."""
@@ -1146,6 +1154,8 @@ class Workbench:
         if asset_id == self.asset_id and event is not None:
             return
         self.asset_id = asset_id
+        if getattr(self, "autoplay", None) != asset_id:
+            self.autoplay = None
         motion = self.costume_motion(asset_id)
         self.options = (media_options(self.records[asset_id], self.preferences.annotation(asset_id), motion)
                         if asset_id else [])
@@ -2322,6 +2332,7 @@ class Workbench:
             widget.configure(state=("readonly" if widget is self.speed else "normal")
                              if self.scene else "disabled")
         self.timebar.configure(to=max(1, (self.timing.duration if self.timing else self.scene.duration_ms) - 1) if self.scene else 1)
+        self.root.after_idle(self.start_autoplay)
 
     def seek(self, position):
         if not self.scene:

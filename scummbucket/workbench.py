@@ -1029,7 +1029,8 @@ class Workbench:
         rows = []
         for asset_id, record in sorted(self.records.items(), key=lambda pair: natural_key(pair[0].key)):
             annotation = self.preferences.annotation(asset_id)
-            if not matches(record, annotation, self.category.get(), self.search.get(), self.media_only.get()):
+            if not matches(record, annotation, self.category.get(), self.search.get(), self.media_only.get(),
+                           show_hidden=bool(self.preferences.data.get("show_hidden_assets", False))):
                 continue
             name = asset_name(asset_id, record, annotation)
             text = ("★ " if annotation.get("favourite") else "") + name
@@ -1160,6 +1161,14 @@ class Workbench:
 
         menu = tk.Menu(self.root, tearoff=False)
         has_library = self.game.get() in self.editions
+        shown = tk.BooleanVar(value=bool(self.preferences.data.get("show_hidden_assets", False)))
+
+        def toggle_hidden():
+            self.preferences.save(dict(self.preferences.data, show_hidden_assets=shown.get()))
+            self.refresh()
+
+        menu.add_checkbutton(label="Show unused sounds and empty slots", variable=shown, command=toggle_hidden)
+        menu._keep = shown
         menu.add_command(label="Review classifications…", state="normal" if has_library else "disabled",
                          command=lambda: ClassificationReview(self))
         menu.add_command(label="Validate library", command=self.validate, state=state(self.verify_button))

@@ -208,8 +208,17 @@ def media_options(record, annotation=None, motion=None):
         "depth mask" in item[0], natural_key(item[0])))
 
 
-def matches(record, annotation, category, search, exported=False):
+HIDDEN_TAG = "hidden by default"
+
+
+def matches(record, annotation, category, search, exported=False, *, show_hidden=True):
+    """Whether an asset passes the Explore filters.
+
+    Assets tagged ``hidden by default`` (unused sounds, empty slots) are left out unless ``show_hidden``
+    is set or the asset is a favourite."""
     semantic = record["semantics"]
+    if not show_hidden and HIDDEN_TAG in semantic["tags"] and not annotation.get("favourite"):
+        return False
     group = semantic.get("character_group", {})
     classification, has_identity = classification_status(record, annotation)
     media = record.get("media", [])

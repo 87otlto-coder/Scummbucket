@@ -1,4 +1,4 @@
-# ScummBucket status — 9 December 2026
+# ScummBucket status — 11 December 2026
 
 **Current focus: the Creative Workbench, driven by script evidence. Overall project incomplete.**
 Editions in scope: *The Secret of Monkey Island*, DOS VGA floppy (SCUMM v4) and *Monkey Island 2:
@@ -32,6 +32,24 @@ interpreter is claimed.
   unsupported. General MIDI previews are hidden where a native render exists. The Special Edition
   is parked behind an opt-in ([docs/NATIVE_AUDIO.md](docs/NATIVE_AUDIO.md),
   [docs/SPECIAL_EDITION_PARKED.md](docs/SPECIAL_EDITION_PARKED.md)).
+- **MI1 sound names, rooms and loops** (11 December 2026): every MI1 sound has a name from the game
+  data (music pairs share a name; effects are named after the rooms whose scripts start them), all
+  `suggested` except the owner-verified main theme, with the evidence in
+  [docs/research/MI1_SOUND_CLASSIFICATION_20261211.md](docs/research/MI1_SOUND_CLASSIFICATION_20261211.md).
+  In the By room view each room lists the sounds it starts ("Sounds started here"; 81 sounds tied to 37
+  rooms). The 24 pieces the game loops (12 AdLib, 12 MT-32) play as seamless loops, with the loop points
+  derived from the game data and checked against the renders. The 6 effects nothing starts and the 15
+  empty sound slots are hidden by default (Tools › Show unused sounds and empty slots).
+- **Explorer layout** (11 December 2026): opens maximized; rarely used commands (Validate library,
+  Coverage, Native audio, Link room ZIP, Costume palette, Studio, Review classifications) are in one
+  **Tools ▾** menu; Room layers and Soundfonts open as closeable side panels; sort by name, type or
+  room; double-click an asset to play it; Loop checkbox; mouse-wheel zoom and middle-button pan on
+  the preview; rooms open on their assembled preview when they have one.
+- **Soundfonts and piano roll** (11 December 2026): Tools › Soundfonts… registers `.sf2` files and
+  FluidSynth (an external program; no synthesizer code is in the project). Each registered font adds
+  an alternative rendition of a sound's MIDI notes to its preview list; it re-voices the notes and is
+  not the chip ([docs/SOUNDFONTS.md](docs/SOUNDFONTS.md)). Sounds with a MIDI version show a piano roll
+  with a playhead and loop markers.
 - **Assembled rooms**: a room's objects in a typical, as-entered or complete arrangement, with
   - script-backed object sequences (including counted-loop flipbooks and restarted one-shots);
   - actors placed by the room's scripts, scaled and depth-masked by the walk box under their
@@ -64,6 +82,7 @@ rebuild before the Workbench can show camera ranges).
 
 | Check | Result |
 | --- | --- |
+| Owner's local Windows suite (11 December, integration at `28e797f`) | 956 run, 24 skipped, 0 failed |
 | Owner's local Windows suite (9 December, integration at `3a2c709`) | 885 run, 24 skipped, 0 failed |
 | Hosted Windows CI (pull request #34, integration at `3a2c709`, 9 December) | 885 run, 23 skipped, 0 failed. The one failure in every run since 6 December was a test comparing the runner's short temp path (`RUNNER~1`) with its expanded form; fixed in `5ac1bab`. |
 | Assembled-room sweep | All 274 room kits of both games build with and without a phase and external actors (cloud check, 8 December). |
@@ -81,8 +100,13 @@ rebuild before the Workbench can show camera ranges).
   and for MI1, it is AUTHORED. Palette cycle cadence for MI1 is also AUTHORED (90 ms).
 - **Rooms the scripts build** (MI1 39 and 58, 17 MI2 rooms) show their pieces at stored positions.
 - **Click-to-play**: object verb handlers are in the evidence but the Workbench does not play them.
-- **Audio**: MI1 AdLib and MT-32 music play as General MIDI approximations; MI1 PC-speaker and AdLib
-  effects are deferred pending a licence decision on ScummVM's GPL envelope tables.
+- **Audio**: MI1 and MI2 play native renders made by an external ScummVM build (see
+  [docs/NATIVE_AUDIO.md](docs/NATIVE_AUDIO.md)); none of ScummVM's tables or code is copied. Sounds
+  that scripts start by variable, and costume-driven sound commands, were not traced, so "unused"
+  means no fixed-number start was found. MI1 effect names are suggestions, not owner-verified. Piano-roll
+  timing comes from the MIDI conversion and can differ slightly from a chip capture. The soundfont
+  render path has had one real-world test only (the renderer must be the x64 FluidSynth build on x64
+  Windows).
 - **Documentation**: research findings from before 7 December are summarised in the feature
   register's earlier-findings section; the research notes remain the detailed record.
 

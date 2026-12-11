@@ -1,0 +1,56 @@
+name: Python regression tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  synthetic-tests:
+    runs-on: windows-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - name: Install optional GIF encoder for full regression coverage
+        run: python -m pip install -e ".[gif]"
+      - name: Check out pinned BigR export sidecar
+        uses: actions/checkout@v5
+        with:
+          repository: 87otlto-coder/BigR
+          ref: da74f612748e89441307de4ce3215a42da2d28fd
+          path: .bigr-test-sidecar
+          persist-credentials: false
+      - name: Set up Node for real sidecar acceptance
+        uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Build pinned BigR sidecar
+        working-directory: .bigr-test-sidecar
+        run: |
+          npm ci --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run build
+      - name: Run synthetic-only unit tests including real BigR
+        shell: pwsh
+        run: |
+          $env:BIGR_TEST_CLI = (Resolve-Path ".bigr-test-sidecar/bin/bigr-export.mjs").Path
+          python -m unittest discover -s tests -v
+      - name: Validate P4 private acceptance runner syntax (without private fixtures)
+        shell: pwsh
+        run: ./tools/p4_private_acceptance.ps1 -CheckSyntax
+      - name: Validate P4 Python/Pillow with Windows PowerShell 5.1 (without private fixtures)
+        shell: powershell
+        run: ./tools/p4_private_acceptance.ps1 -CheckPythonRuntime
+      - name: Validate P4 Python/Pillow with PowerShell 7 (without private fixtures)
+        shell: pwsh
+        run: ./tools/p4_private_acceptance.ps1 -CheckPythonRuntime
+      - name: Validate cross-room operator syntax with Windows PowerShell 5.1
+        shell: powershell
+        run: ./tools/p4_cross_room_acceptance.ps1 -CheckSyntax

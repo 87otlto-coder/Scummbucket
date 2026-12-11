@@ -1,0 +1,1804 @@
+{
+  "schema": "scummbucket-mi1-c3-full-summary/1",
+  "game": "monkey",
+  "edition": "dos-vga-floppy",
+  "archive_sha256": "8eccc094ed123c0015185bde6e2ba8b3e2d5f76ce711f1b18313c0fb0ab319b7",
+  "source_selection_audit_sha256": "3cb98647b0351642e6b57e4749b4762672323aaca3887cfc5b5e172429cde360",
+  "priority_audit_sha256": "ff9061ad2700f85c4b0297535189916a56fdbecf4e33388d925db8565893e3bb",
+  "private_full_audit": {
+    "filename": "MI1_C3_full_pose_audit.json",
+    "sha256": "2eadeea9c7314cf4b95be215fe943ca773baad712098ccbaf6f9b37c569060c4",
+    "bytes": 5607403
+  },
+  "coverage": {
+    "opened_costumes": 120,
+    "unused_directory_slots": 73,
+    "unresolved_directory_ids": [
+      0,
+      10,
+      16,
+      85,
+      86,
+      106
+    ],
+    "declared_slots": 4667,
+    "drawable": 1887,
+    "visually_changing": 1041,
+    "costumes_with_changing_sequences": 109,
+    "first_span_ticks": 51970,
+    "second_period_ticks": 48311,
+    "drawable_selections_with_blank_ticks": 55,
+    "bounded_unexamined": 0,
+    "decode_failed": 0,
+    "counts": {
+      "empty": 2463,
+      "no_drawable_cold_start": 317,
+      "static_pose": 846,
+      "repeating_visual_sequence": 578,
+      "changing_then_hold": 448,
+      "intro_then_cycle": 15
+    }
+  },
+  "resources": [
+    {
+      "costume": 1,
+      "declared_slots": 52,
+      "counts": {
+        "empty": 7,
+        "no_drawable_cold_start": 0,
+        "static_pose": 28,
+        "repeating_visual_sequence": 9,
+        "changing_then_hold": 8,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 156,
+      "second_period_ticks": 124
+    },
+    {
+      "costume": 2,
+      "declared_slots": 40,
+      "counts": {
+        "empty": 4,
+        "no_drawable_cold_start": 2,
+        "static_pose": 15,
+        "repeating_visual_sequence": 11,
+        "changing_then_hold": 8,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 133,
+      "second_period_ticks": 117
+    },
+    {
+      "costume": 3,
+      "declared_slots": 16,
+      "counts": {
+        "empty": 0,
+        "no_drawable_cold_start": 4,
+        "static_pose": 8,
+        "repeating_visual_sequence": 4,
+        "changing_then_hold": 0,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 16,
+      "second_period_ticks": 16
+    },
+    {
+      "costume": 4,
+      "declared_slots": 32,
+      "counts": {
+        "empty": 16,
+        "no_drawable_cold_start": 0,
+        "static_pose": 8,
+        "repeating_visual_sequence": 4,
+        "changing_then_hold": 4,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 48,
+      "second_period_ticks": 20
+    },
+    {
+      "costume": 5,
+      "declared_slots": 116,
+      "counts": {
+        "empty": 84,
+        "no_drawable_cold_start": 0,
+        "static_pose": 30,
+        "repeating_visual_sequence": 2,
+        "changing_then_hold": 0,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 75,
+      "second_period_ticks": 75
+    },
+    {
+      "costume": 6,
+      "declared_slots": 44,
+      "counts": {
+        "empty": 12,
+        "no_drawable_cold_start": 6,
+        "static_pose": 10,
+        "repeating_visual_sequence": 10,
+        "changing_then_hold": 6,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 185,
+      "second_period_ticks": 80
+    },
+    {
+      "costume": 7,
+      "declared_slots": 11,
+      "counts": {
+        "empty": 6,
+        "no_drawable_cold_start": 4,
+        "static_pose": 0,
+        "repeating_visual_sequence": 0,
+        "changing_then_hold": 1,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 7,
+      "second_period_ticks": 1
+    },
+    {
+      "costume": 8,
+      "declared_slots": 19,
+      "counts": {
+        "empty": 13,
+        "no_drawable_cold_start": 4,
+        "static_pose": 0,
+        "repeating_visual_sequence": 0,
+        "changing_then_hold": 2,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 36,
+      "second_period_ticks": 2
+    },
+    {
+      "costume": 9,
+      "declared_slots": 96,
+      "counts": {
+        "empty": 8,
+        "no_drawable_cold_start": 16,
+        "static_pose": 36,
+        "repeating_visual_sequence": 24,
+        "changing_then_hold": 12,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 262,
+      "second_period_ticks": 230
+    },
+    {
+      "costume": 11,
+      "declared_slots": 43,
+      "counts": {
+        "empty": 32,
+        "no_drawable_cold_start": 3,
+        "static_pose": 1,
+        "repeating_visual_sequence": 4,
+        "changing_then_hold": 3,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 63,
+      "second_period_ticks": 22
+    },
+    {
+      "costume": 12,
+      "declared_slots": 11,
+      "counts": {
+        "empty": 6,
+        "no_drawable_cold_start": 0,
+        "static_pose": 5,
+        "repeating_visual_sequence": 0,
+        "changing_then_hold": 0,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 5,
+      "second_period_ticks": 5
+    },
+    {
+      "costume": 13,
+      "declared_slots": 56,
+      "counts": {
+        "empty": 17,
+        "no_drawable_cold_start": 6,
+        "static_pose": 17,
+        "repeating_visual_sequence": 9,
+        "changing_then_hold": 7,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 137,
+      "second_period_ticks": 121
+    },
+    {
+      "costume": 14,
+      "declared_slots": 47,
+      "counts": {
+        "empty": 33,
+        "no_drawable_cold_start": 0,
+        "static_pose": 4,
+        "repeating_visual_sequence": 4,
+        "changing_then_hold": 6,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 110,
+      "second_period_ticks": 65
+    },
+    {
+      "costume": 15,
+      "declared_slots": 47,
+      "counts": {
+        "empty": 34,
+        "no_drawable_cold_start": 3,
+        "static_pose": 2,
+        "repeating_visual_sequence": 2,
+        "changing_then_hold": 6,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 61,
+      "second_period_ticks": 31
+    },
+    {
+      "costume": 17,
+      "declared_slots": 116,
+      "counts": {
+        "empty": 104,
+        "no_drawable_cold_start": 0,
+        "static_pose": 12,
+        "repeating_visual_sequence": 0,
+        "changing_then_hold": 0,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 20,
+      "second_period_ticks": 20
+    },
+    {
+      "costume": 18,
+      "declared_slots": 104,
+      "counts": {
+        "empty": 4,
+        "no_drawable_cold_start": 0,
+        "static_pose": 64,
+        "repeating_visual_sequence": 36,
+        "changing_then_hold": 0,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 222,
+      "second_period_ticks": 222
+    },
+    {
+      "costume": 19,
+      "declared_slots": 55,
+      "counts": {
+        "empty": 41,
+        "no_drawable_cold_start": 0,
+        "static_pose": 5,
+        "repeating_visual_sequence": 1,
+        "changing_then_hold": 7,
+        "intro_then_cycle": 1
+      },
+      "first_span_ticks": 134,
+      "second_period_ticks": 40
+    },
+    {
+      "costume": 20,
+      "declared_slots": 59,
+      "counts": {
+        "empty": 43,
+        "no_drawable_cold_start": 0,
+        "static_pose": 8,
+        "repeating_visual_sequence": 2,
+        "changing_then_hold": 6,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 90,
+      "second_period_ticks": 27
+    },
+    {
+      "costume": 21,
+      "declared_slots": 36,
+      "counts": {
+        "empty": 9,
+        "no_drawable_cold_start": 2,
+        "static_pose": 10,
+        "repeating_visual_sequence": 15,
+        "changing_then_hold": 0,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 4258,
+      "second_period_ticks": 4258
+    },
+    {
+      "costume": 22,
+      "declared_slots": 24,
+      "counts": {
+        "empty": 4,
+        "no_drawable_cold_start": 0,
+        "static_pose": 0,
+        "repeating_visual_sequence": 20,
+        "changing_then_hold": 0,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 666,
+      "second_period_ticks": 666
+    },
+    {
+      "costume": 23,
+      "declared_slots": 26,
+      "counts": {
+        "empty": 4,
+        "no_drawable_cold_start": 0,
+        "static_pose": 12,
+        "repeating_visual_sequence": 8,
+        "changing_then_hold": 2,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 106,
+      "second_period_ticks": 92
+    },
+    {
+      "costume": 24,
+      "declared_slots": 51,
+      "counts": {
+        "empty": 40,
+        "no_drawable_cold_start": 0,
+        "static_pose": 3,
+        "repeating_visual_sequence": 8,
+        "changing_then_hold": 0,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 24655,
+      "second_period_ticks": 24655
+    },
+    {
+      "costume": 25,
+      "declared_slots": 24,
+      "counts": {
+        "empty": 4,
+        "no_drawable_cold_start": 0,
+        "static_pose": 13,
+        "repeating_visual_sequence": 7,
+        "changing_then_hold": 0,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 82,
+      "second_period_ticks": 82
+    },
+    {
+      "costume": 26,
+      "declared_slots": 24,
+      "counts": {
+        "empty": 4,
+        "no_drawable_cold_start": 0,
+        "static_pose": 12,
+        "repeating_visual_sequence": 8,
+        "changing_then_hold": 0,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 84,
+      "second_period_ticks": 84
+    },
+    {
+      "costume": 27,
+      "declared_slots": 44,
+      "counts": {
+        "empty": 4,
+        "no_drawable_cold_start": 0,
+        "static_pose": 24,
+        "repeating_visual_sequence": 16,
+        "changing_then_hold": 0,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 154,
+      "second_period_ticks": 154
+    },
+    {
+      "costume": 28,
+      "declared_slots": 28,
+      "counts": {
+        "empty": 7,
+        "no_drawable_cold_start": 0,
+        "static_pose": 12,
+        "repeating_visual_sequence": 8,
+        "changing_then_hold": 1,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 81,
+      "second_period_ticks": 77
+    },
+    {
+      "costume": 29,
+      "declared_slots": 11,
+      "counts": {
+        "empty": 6,
+        "no_drawable_cold_start": 4,
+        "static_pose": 0,
+        "repeating_visual_sequence": 0,
+        "changing_then_hold": 1,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 4,
+      "second_period_ticks": 1
+    },
+    {
+      "costume": 30,
+      "declared_slots": 32,
+      "counts": {
+        "empty": 20,
+        "no_drawable_cold_start": 0,
+        "static_pose": 0,
+        "repeating_visual_sequence": 12,
+        "changing_then_hold": 0,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 264,
+      "second_period_ticks": 264
+    },
+    {
+      "costume": 31,
+      "declared_slots": 44,
+      "counts": {
+        "empty": 14,
+        "no_drawable_cold_start": 0,
+        "static_pose": 12,
+        "repeating_visual_sequence": 8,
+        "changing_then_hold": 10,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 162,
+      "second_period_ticks": 104
+    },
+    {
+      "costume": 32,
+      "declared_slots": 24,
+      "counts": {
+        "empty": 4,
+        "no_drawable_cold_start": 0,
+        "static_pose": 4,
+        "repeating_visual_sequence": 16,
+        "changing_then_hold": 0,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 298,
+      "second_period_ticks": 298
+    },
+    {
+      "costume": 33,
+      "declared_slots": 24,
+      "counts": {
+        "empty": 4,
+        "no_drawable_cold_start": 0,
+        "static_pose": 12,
+        "repeating_visual_sequence": 8,
+        "changing_then_hold": 0,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 80,
+      "second_period_ticks": 80
+    },
+    {
+      "costume": 34,
+      "declared_slots": 28,
+      "counts": {
+        "empty": 7,
+        "no_drawable_cold_start": 1,
+        "static_pose": 8,
+        "repeating_visual_sequence": 8,
+        "changing_then_hold": 4,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 1310,
+      "second_period_ticks": 1206
+    },
+    {
+      "costume": 35,
+      "declared_slots": 40,
+      "counts": {
+        "empty": 4,
+        "no_drawable_cold_start": 0,
+        "static_pose": 8,
+        "repeating_visual_sequence": 8,
+        "changing_then_hold": 20,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 224,
+      "second_period_ticks": 140
+    },
+    {
+      "costume": 36,
+      "declared_slots": 40,
+      "counts": {
+        "empty": 24,
+        "no_drawable_cold_start": 0,
+        "static_pose": 0,
+        "repeating_visual_sequence": 16,
+        "changing_then_hold": 0,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 224,
+      "second_period_ticks": 224
+    },
+    {
+      "costume": 37,
+      "declared_slots": 47,
+      "counts": {
+        "empty": 34,
+        "no_drawable_cold_start": 1,
+        "static_pose": 5,
+        "repeating_visual_sequence": 5,
+        "changing_then_hold": 2,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 175,
+      "second_period_ticks": 166
+    },
+    {
+      "costume": 38,
+      "declared_slots": 40,
+      "counts": {
+        "empty": 13,
+        "no_drawable_cold_start": 0,
+        "static_pose": 0,
+        "repeating_visual_sequence": 22,
+        "changing_then_hold": 4,
+        "intro_then_cycle": 1
+      },
+      "first_span_ticks": 5527,
+      "second_period_ticks": 5510
+    },
+    {
+      "costume": 39,
+      "declared_slots": 34,
+      "counts": {
+        "empty": 16,
+        "no_drawable_cold_start": 0,
+        "static_pose": 18,
+        "repeating_visual_sequence": 0,
+        "changing_then_hold": 0,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 18,
+      "second_period_ticks": 18
+    },
+    {
+      "costume": 40,
+      "declared_slots": 47,
+      "counts": {
+        "empty": 35,
+        "no_drawable_cold_start": 2,
+        "static_pose": 5,
+        "repeating_visual_sequence": 0,
+        "changing_then_hold": 5,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 48,
+      "second_period_ticks": 10
+    },
+    {
+      "costume": 41,
+      "declared_slots": 83,
+      "counts": {
+        "empty": 60,
+        "no_drawable_cold_start": 0,
+        "static_pose": 10,
+        "repeating_visual_sequence": 7,
+        "changing_then_hold": 6,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 149,
+      "second_period_ticks": 92
+    },
+    {
+      "costume": 42,
+      "declared_slots": 28,
+      "counts": {
+        "empty": 11,
+        "no_drawable_cold_start": 0,
+        "static_pose": 1,
+        "repeating_visual_sequence": 16,
+        "changing_then_hold": 0,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 1133,
+      "second_period_ticks": 1133
+    },
+    {
+      "costume": 43,
+      "declared_slots": 39,
+      "counts": {
+        "empty": 30,
+        "no_drawable_cold_start": 0,
+        "static_pose": 4,
+        "repeating_visual_sequence": 1,
+        "changing_then_hold": 3,
+        "intro_then_cycle": 1
+      },
+      "first_span_ticks": 59,
+      "second_period_ticks": 17
+    },
+    {
+      "costume": 44,
+      "declared_slots": 83,
+      "counts": {
+        "empty": 27,
+        "no_drawable_cold_start": 0,
+        "static_pose": 10,
+        "repeating_visual_sequence": 15,
+        "changing_then_hold": 29,
+        "intro_then_cycle": 2
+      },
+      "first_span_ticks": 1720,
+      "second_period_ticks": 1518
+    },
+    {
+      "costume": 45,
+      "declared_slots": 83,
+      "counts": {
+        "empty": 27,
+        "no_drawable_cold_start": 0,
+        "static_pose": 11,
+        "repeating_visual_sequence": 15,
+        "changing_then_hold": 28,
+        "intro_then_cycle": 2
+      },
+      "first_span_ticks": 1709,
+      "second_period_ticks": 1518
+    },
+    {
+      "costume": 46,
+      "declared_slots": 32,
+      "counts": {
+        "empty": 20,
+        "no_drawable_cold_start": 0,
+        "static_pose": 8,
+        "repeating_visual_sequence": 0,
+        "changing_then_hold": 4,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 47,
+      "second_period_ticks": 15
+    },
+    {
+      "costume": 47,
+      "declared_slots": 32,
+      "counts": {
+        "empty": 16,
+        "no_drawable_cold_start": 0,
+        "static_pose": 4,
+        "repeating_visual_sequence": 0,
+        "changing_then_hold": 12,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 175,
+      "second_period_ticks": 16
+    },
+    {
+      "costume": 48,
+      "declared_slots": 16,
+      "counts": {
+        "empty": 8,
+        "no_drawable_cold_start": 0,
+        "static_pose": 4,
+        "repeating_visual_sequence": 4,
+        "changing_then_hold": 0,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 20,
+      "second_period_ticks": 20
+    },
+    {
+      "costume": 49,
+      "declared_slots": 37,
+      "counts": {
+        "empty": 29,
+        "no_drawable_cold_start": 3,
+        "static_pose": 2,
+        "repeating_visual_sequence": 2,
+        "changing_then_hold": 1,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 27,
+      "second_period_ticks": 13
+    },
+    {
+      "costume": 50,
+      "declared_slots": 55,
+      "counts": {
+        "empty": 39,
+        "no_drawable_cold_start": 0,
+        "static_pose": 8,
+        "repeating_visual_sequence": 3,
+        "changing_then_hold": 4,
+        "intro_then_cycle": 1
+      },
+      "first_span_ticks": 108,
+      "second_period_ticks": 60
+    },
+    {
+      "costume": 51,
+      "declared_slots": 32,
+      "counts": {
+        "empty": 4,
+        "no_drawable_cold_start": 16,
+        "static_pose": 4,
+        "repeating_visual_sequence": 4,
+        "changing_then_hold": 4,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 80,
+      "second_period_ticks": 32
+    },
+    {
+      "costume": 52,
+      "declared_slots": 42,
+      "counts": {
+        "empty": 22,
+        "no_drawable_cold_start": 0,
+        "static_pose": 5,
+        "repeating_visual_sequence": 13,
+        "changing_then_hold": 2,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 113,
+      "second_period_ticks": 97
+    },
+    {
+      "costume": 53,
+      "declared_slots": 27,
+      "counts": {
+        "empty": 18,
+        "no_drawable_cold_start": 0,
+        "static_pose": 8,
+        "repeating_visual_sequence": 1,
+        "changing_then_hold": 0,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 29,
+      "second_period_ticks": 29
+    },
+    {
+      "costume": 54,
+      "declared_slots": 44,
+      "counts": {
+        "empty": 8,
+        "no_drawable_cold_start": 0,
+        "static_pose": 12,
+        "repeating_visual_sequence": 14,
+        "changing_then_hold": 10,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 231,
+      "second_period_ticks": 189
+    },
+    {
+      "costume": 55,
+      "declared_slots": 28,
+      "counts": {
+        "empty": 16,
+        "no_drawable_cold_start": 9,
+        "static_pose": 2,
+        "repeating_visual_sequence": 0,
+        "changing_then_hold": 1,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 18,
+      "second_period_ticks": 3
+    },
+    {
+      "costume": 56,
+      "declared_slots": 15,
+      "counts": {
+        "empty": 10,
+        "no_drawable_cold_start": 0,
+        "static_pose": 5,
+        "repeating_visual_sequence": 0,
+        "changing_then_hold": 0,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 5,
+      "second_period_ticks": 5
+    },
+    {
+      "costume": 57,
+      "declared_slots": 31,
+      "counts": {
+        "empty": 22,
+        "no_drawable_cold_start": 0,
+        "static_pose": 8,
+        "repeating_visual_sequence": 0,
+        "changing_then_hold": 1,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 23,
+      "second_period_ticks": 9
+    },
+    {
+      "costume": 58,
+      "declared_slots": 31,
+      "counts": {
+        "empty": 21,
+        "no_drawable_cold_start": 0,
+        "static_pose": 10,
+        "repeating_visual_sequence": 0,
+        "changing_then_hold": 0,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 10,
+      "second_period_ticks": 10
+    },
+    {
+      "costume": 59,
+      "declared_slots": 28,
+      "counts": {
+        "empty": 12,
+        "no_drawable_cold_start": 4,
+        "static_pose": 12,
+        "repeating_visual_sequence": 0,
+        "changing_then_hold": 0,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 12,
+      "second_period_ticks": 12
+    },
+    {
+      "costume": 60,
+      "declared_slots": 27,
+      "counts": {
+        "empty": 19,
+        "no_drawable_cold_start": 1,
+        "static_pose": 4,
+        "repeating_visual_sequence": 0,
+        "changing_then_hold": 3,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 55,
+      "second_period_ticks": 7
+    },
+    {
+      "costume": 61,
+      "declared_slots": 20,
+      "counts": {
+        "empty": 4,
+        "no_drawable_cold_start": 2,
+        "static_pose": 0,
+        "repeating_visual_sequence": 10,
+        "changing_then_hold": 4,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 52,
+      "second_period_ticks": 44
+    },
+    {
+      "costume": 62,
+      "declared_slots": 30,
+      "counts": {
+        "empty": 14,
+        "no_drawable_cold_start": 5,
+        "static_pose": 0,
+        "repeating_visual_sequence": 11,
+        "changing_then_hold": 0,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 46,
+      "second_period_ticks": 46
+    },
+    {
+      "costume": 63,
+      "declared_slots": 27,
+      "counts": {
+        "empty": 22,
+        "no_drawable_cold_start": 4,
+        "static_pose": 0,
+        "repeating_visual_sequence": 0,
+        "changing_then_hold": 1,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 13,
+      "second_period_ticks": 1
+    },
+    {
+      "costume": 64,
+      "declared_slots": 8,
+      "counts": {
+        "empty": 4,
+        "no_drawable_cold_start": 3,
+        "static_pose": 0,
+        "repeating_visual_sequence": 1,
+        "changing_then_hold": 0,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 12,
+      "second_period_ticks": 12
+    },
+    {
+      "costume": 65,
+      "declared_slots": 27,
+      "counts": {
+        "empty": 22,
+        "no_drawable_cold_start": 0,
+        "static_pose": 4,
+        "repeating_visual_sequence": 1,
+        "changing_then_hold": 0,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 9,
+      "second_period_ticks": 9
+    },
+    {
+      "costume": 66,
+      "declared_slots": 25,
+      "counts": {
+        "empty": 19,
+        "no_drawable_cold_start": 0,
+        "static_pose": 4,
+        "repeating_visual_sequence": 0,
+        "changing_then_hold": 2,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 13,
+      "second_period_ticks": 6
+    },
+    {
+      "costume": 67,
+      "declared_slots": 48,
+      "counts": {
+        "empty": 20,
+        "no_drawable_cold_start": 13,
+        "static_pose": 6,
+        "repeating_visual_sequence": 3,
+        "changing_then_hold": 6,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 51,
+      "second_period_ticks": 30
+    },
+    {
+      "costume": 68,
+      "declared_slots": 31,
+      "counts": {
+        "empty": 8,
+        "no_drawable_cold_start": 2,
+        "static_pose": 13,
+        "repeating_visual_sequence": 4,
+        "changing_then_hold": 4,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 81,
+      "second_period_ticks": 43
+    },
+    {
+      "costume": 69,
+      "declared_slots": 47,
+      "counts": {
+        "empty": 32,
+        "no_drawable_cold_start": 2,
+        "static_pose": 8,
+        "repeating_visual_sequence": 3,
+        "changing_then_hold": 2,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 54,
+      "second_period_ticks": 36
+    },
+    {
+      "costume": 70,
+      "declared_slots": 47,
+      "counts": {
+        "empty": 33,
+        "no_drawable_cold_start": 2,
+        "static_pose": 9,
+        "repeating_visual_sequence": 2,
+        "changing_then_hold": 1,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 32,
+      "second_period_ticks": 28
+    },
+    {
+      "costume": 71,
+      "declared_slots": 47,
+      "counts": {
+        "empty": 27,
+        "no_drawable_cold_start": 2,
+        "static_pose": 13,
+        "repeating_visual_sequence": 4,
+        "changing_then_hold": 1,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 57,
+      "second_period_ticks": 49
+    },
+    {
+      "costume": 72,
+      "declared_slots": 31,
+      "counts": {
+        "empty": 22,
+        "no_drawable_cold_start": 0,
+        "static_pose": 4,
+        "repeating_visual_sequence": 3,
+        "changing_then_hold": 2,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 314,
+      "second_period_ticks": 276
+    },
+    {
+      "costume": 73,
+      "declared_slots": 16,
+      "counts": {
+        "empty": 4,
+        "no_drawable_cold_start": 0,
+        "static_pose": 0,
+        "repeating_visual_sequence": 12,
+        "changing_then_hold": 0,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 28,
+      "second_period_ticks": 28
+    },
+    {
+      "costume": 74,
+      "declared_slots": 50,
+      "counts": {
+        "empty": 28,
+        "no_drawable_cold_start": 6,
+        "static_pose": 2,
+        "repeating_visual_sequence": 6,
+        "changing_then_hold": 8,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 98,
+      "second_period_ticks": 48
+    },
+    {
+      "costume": 75,
+      "declared_slots": 39,
+      "counts": {
+        "empty": 7,
+        "no_drawable_cold_start": 4,
+        "static_pose": 10,
+        "repeating_visual_sequence": 8,
+        "changing_then_hold": 8,
+        "intro_then_cycle": 2
+      },
+      "first_span_ticks": 227,
+      "second_period_ticks": 139
+    },
+    {
+      "costume": 76,
+      "declared_slots": 27,
+      "counts": {
+        "empty": 22,
+        "no_drawable_cold_start": 0,
+        "static_pose": 4,
+        "repeating_visual_sequence": 1,
+        "changing_then_hold": 0,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 94,
+      "second_period_ticks": 94
+    },
+    {
+      "costume": 77,
+      "declared_slots": 24,
+      "counts": {
+        "empty": 4,
+        "no_drawable_cold_start": 0,
+        "static_pose": 12,
+        "repeating_visual_sequence": 8,
+        "changing_then_hold": 0,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 104,
+      "second_period_ticks": 104
+    },
+    {
+      "costume": 78,
+      "declared_slots": 48,
+      "counts": {
+        "empty": 20,
+        "no_drawable_cold_start": 21,
+        "static_pose": 1,
+        "repeating_visual_sequence": 1,
+        "changing_then_hold": 5,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 55,
+      "second_period_ticks": 12
+    },
+    {
+      "costume": 79,
+      "declared_slots": 48,
+      "counts": {
+        "empty": 8,
+        "no_drawable_cold_start": 12,
+        "static_pose": 12,
+        "repeating_visual_sequence": 4,
+        "changing_then_hold": 12,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 243,
+      "second_period_ticks": 81
+    },
+    {
+      "costume": 80,
+      "declared_slots": 31,
+      "counts": {
+        "empty": 25,
+        "no_drawable_cold_start": 3,
+        "static_pose": 1,
+        "repeating_visual_sequence": 0,
+        "changing_then_hold": 2,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 38,
+      "second_period_ticks": 3
+    },
+    {
+      "costume": 81,
+      "declared_slots": 31,
+      "counts": {
+        "empty": 25,
+        "no_drawable_cold_start": 3,
+        "static_pose": 1,
+        "repeating_visual_sequence": 1,
+        "changing_then_hold": 1,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 36,
+      "second_period_ticks": 13
+    },
+    {
+      "costume": 82,
+      "declared_slots": 27,
+      "counts": {
+        "empty": 22,
+        "no_drawable_cold_start": 4,
+        "static_pose": 0,
+        "repeating_visual_sequence": 0,
+        "changing_then_hold": 1,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 8,
+      "second_period_ticks": 1
+    },
+    {
+      "costume": 83,
+      "declared_slots": 27,
+      "counts": {
+        "empty": 22,
+        "no_drawable_cold_start": 0,
+        "static_pose": 4,
+        "repeating_visual_sequence": 1,
+        "changing_then_hold": 0,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 6,
+      "second_period_ticks": 6
+    },
+    {
+      "costume": 84,
+      "declared_slots": 27,
+      "counts": {
+        "empty": 22,
+        "no_drawable_cold_start": 0,
+        "static_pose": 4,
+        "repeating_visual_sequence": 1,
+        "changing_then_hold": 0,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 94,
+      "second_period_ticks": 94
+    },
+    {
+      "costume": 87,
+      "declared_slots": 118,
+      "counts": {
+        "empty": 46,
+        "no_drawable_cold_start": 0,
+        "static_pose": 21,
+        "repeating_visual_sequence": 21,
+        "changing_then_hold": 30,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 1737,
+      "second_period_ticks": 1558
+    },
+    {
+      "costume": 88,
+      "declared_slots": 32,
+      "counts": {
+        "empty": 23,
+        "no_drawable_cold_start": 6,
+        "static_pose": 1,
+        "repeating_visual_sequence": 0,
+        "changing_then_hold": 2,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 28,
+      "second_period_ticks": 3
+    },
+    {
+      "costume": 89,
+      "declared_slots": 59,
+      "counts": {
+        "empty": 46,
+        "no_drawable_cold_start": 3,
+        "static_pose": 5,
+        "repeating_visual_sequence": 1,
+        "changing_then_hold": 4,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 31,
+      "second_period_ticks": 12
+    },
+    {
+      "costume": 90,
+      "declared_slots": 32,
+      "counts": {
+        "empty": 19,
+        "no_drawable_cold_start": 1,
+        "static_pose": 4,
+        "repeating_visual_sequence": 8,
+        "changing_then_hold": 0,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 76,
+      "second_period_ticks": 76
+    },
+    {
+      "costume": 91,
+      "declared_slots": 28,
+      "counts": {
+        "empty": 22,
+        "no_drawable_cold_start": 2,
+        "static_pose": 2,
+        "repeating_visual_sequence": 2,
+        "changing_then_hold": 0,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 8,
+      "second_period_ticks": 8
+    },
+    {
+      "costume": 92,
+      "declared_slots": 76,
+      "counts": {
+        "empty": 9,
+        "no_drawable_cold_start": 4,
+        "static_pose": 24,
+        "repeating_visual_sequence": 13,
+        "changing_then_hold": 26,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 276,
+      "second_period_ticks": 170
+    },
+    {
+      "costume": 93,
+      "declared_slots": 27,
+      "counts": {
+        "empty": 22,
+        "no_drawable_cold_start": 4,
+        "static_pose": 0,
+        "repeating_visual_sequence": 0,
+        "changing_then_hold": 1,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 20,
+      "second_period_ticks": 1
+    },
+    {
+      "costume": 94,
+      "declared_slots": 27,
+      "counts": {
+        "empty": 22,
+        "no_drawable_cold_start": 0,
+        "static_pose": 4,
+        "repeating_visual_sequence": 1,
+        "changing_then_hold": 0,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 18,
+      "second_period_ticks": 18
+    },
+    {
+      "costume": 95,
+      "declared_slots": 54,
+      "counts": {
+        "empty": 21,
+        "no_drawable_cold_start": 1,
+        "static_pose": 14,
+        "repeating_visual_sequence": 12,
+        "changing_then_hold": 6,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 232,
+      "second_period_ticks": 216
+    },
+    {
+      "costume": 96,
+      "declared_slots": 35,
+      "counts": {
+        "empty": 28,
+        "no_drawable_cold_start": 3,
+        "static_pose": 1,
+        "repeating_visual_sequence": 0,
+        "changing_then_hold": 3,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 61,
+      "second_period_ticks": 4
+    },
+    {
+      "costume": 97,
+      "declared_slots": 27,
+      "counts": {
+        "empty": 22,
+        "no_drawable_cold_start": 3,
+        "static_pose": 1,
+        "repeating_visual_sequence": 1,
+        "changing_then_hold": 0,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 7,
+      "second_period_ticks": 7
+    },
+    {
+      "costume": 98,
+      "declared_slots": 27,
+      "counts": {
+        "empty": 22,
+        "no_drawable_cold_start": 0,
+        "static_pose": 4,
+        "repeating_visual_sequence": 0,
+        "changing_then_hold": 1,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 12,
+      "second_period_ticks": 5
+    },
+    {
+      "costume": 99,
+      "declared_slots": 48,
+      "counts": {
+        "empty": 38,
+        "no_drawable_cold_start": 3,
+        "static_pose": 1,
+        "repeating_visual_sequence": 1,
+        "changing_then_hold": 5,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 49,
+      "second_period_ticks": 16
+    },
+    {
+      "costume": 100,
+      "declared_slots": 38,
+      "counts": {
+        "empty": 22,
+        "no_drawable_cold_start": 6,
+        "static_pose": 2,
+        "repeating_visual_sequence": 0,
+        "changing_then_hold": 8,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 68,
+      "second_period_ticks": 10
+    },
+    {
+      "costume": 101,
+      "declared_slots": 70,
+      "counts": {
+        "empty": 41,
+        "no_drawable_cold_start": 3,
+        "static_pose": 4,
+        "repeating_visual_sequence": 4,
+        "changing_then_hold": 16,
+        "intro_then_cycle": 2
+      },
+      "first_span_ticks": 141,
+      "second_period_ticks": 32
+    },
+    {
+      "costume": 102,
+      "declared_slots": 35,
+      "counts": {
+        "empty": 27,
+        "no_drawable_cold_start": 4,
+        "static_pose": 1,
+        "repeating_visual_sequence": 0,
+        "changing_then_hold": 3,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 24,
+      "second_period_ticks": 4
+    },
+    {
+      "costume": 103,
+      "declared_slots": 30,
+      "counts": {
+        "empty": 22,
+        "no_drawable_cold_start": 3,
+        "static_pose": 3,
+        "repeating_visual_sequence": 0,
+        "changing_then_hold": 2,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 13,
+      "second_period_ticks": 5
+    },
+    {
+      "costume": 104,
+      "declared_slots": 26,
+      "counts": {
+        "empty": 4,
+        "no_drawable_cold_start": 0,
+        "static_pose": 12,
+        "repeating_visual_sequence": 8,
+        "changing_then_hold": 2,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 132,
+      "second_period_ticks": 116
+    },
+    {
+      "costume": 105,
+      "declared_slots": 34,
+      "counts": {
+        "empty": 16,
+        "no_drawable_cold_start": 2,
+        "static_pose": 8,
+        "repeating_visual_sequence": 6,
+        "changing_then_hold": 2,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 174,
+      "second_period_ticks": 150
+    },
+    {
+      "costume": 107,
+      "declared_slots": 74,
+      "counts": {
+        "empty": 41,
+        "no_drawable_cold_start": 10,
+        "static_pose": 11,
+        "repeating_visual_sequence": 2,
+        "changing_then_hold": 9,
+        "intro_then_cycle": 1
+      },
+      "first_span_ticks": 362,
+      "second_period_ticks": 294
+    },
+    {
+      "costume": 108,
+      "declared_slots": 11,
+      "counts": {
+        "empty": 6,
+        "no_drawable_cold_start": 0,
+        "static_pose": 4,
+        "repeating_visual_sequence": 0,
+        "changing_then_hold": 1,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 35,
+      "second_period_ticks": 5
+    },
+    {
+      "costume": 109,
+      "declared_slots": 34,
+      "counts": {
+        "empty": 20,
+        "no_drawable_cold_start": 4,
+        "static_pose": 0,
+        "repeating_visual_sequence": 0,
+        "changing_then_hold": 8,
+        "intro_then_cycle": 2
+      },
+      "first_span_ticks": 152,
+      "second_period_ticks": 24
+    },
+    {
+      "costume": 110,
+      "declared_slots": 16,
+      "counts": {
+        "empty": 8,
+        "no_drawable_cold_start": 0,
+        "static_pose": 4,
+        "repeating_visual_sequence": 0,
+        "changing_then_hold": 4,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 52,
+      "second_period_ticks": 8
+    },
+    {
+      "costume": 111,
+      "declared_slots": 12,
+      "counts": {
+        "empty": 0,
+        "no_drawable_cold_start": 10,
+        "static_pose": 1,
+        "repeating_visual_sequence": 0,
+        "changing_then_hold": 1,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 13,
+      "second_period_ticks": 2
+    },
+    {
+      "costume": 112,
+      "declared_slots": 27,
+      "counts": {
+        "empty": 22,
+        "no_drawable_cold_start": 4,
+        "static_pose": 0,
+        "repeating_visual_sequence": 0,
+        "changing_then_hold": 1,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 8,
+      "second_period_ticks": 1
+    },
+    {
+      "costume": 113,
+      "declared_slots": 38,
+      "counts": {
+        "empty": 26,
+        "no_drawable_cold_start": 4,
+        "static_pose": 0,
+        "repeating_visual_sequence": 0,
+        "changing_then_hold": 8,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 72,
+      "second_period_ticks": 8
+    },
+    {
+      "costume": 114,
+      "declared_slots": 16,
+      "counts": {
+        "empty": 4,
+        "no_drawable_cold_start": 0,
+        "static_pose": 12,
+        "repeating_visual_sequence": 0,
+        "changing_then_hold": 0,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 12,
+      "second_period_ticks": 12
+    },
+    {
+      "costume": 115,
+      "declared_slots": 38,
+      "counts": {
+        "empty": 24,
+        "no_drawable_cold_start": 4,
+        "static_pose": 2,
+        "repeating_visual_sequence": 2,
+        "changing_then_hold": 6,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 314,
+      "second_period_ticks": 188
+    },
+    {
+      "costume": 116,
+      "declared_slots": 28,
+      "counts": {
+        "empty": 20,
+        "no_drawable_cold_start": 0,
+        "static_pose": 8,
+        "repeating_visual_sequence": 0,
+        "changing_then_hold": 0,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 8,
+      "second_period_ticks": 8
+    },
+    {
+      "costume": 117,
+      "declared_slots": 27,
+      "counts": {
+        "empty": 22,
+        "no_drawable_cold_start": 3,
+        "static_pose": 1,
+        "repeating_visual_sequence": 0,
+        "changing_then_hold": 1,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 25,
+      "second_period_ticks": 2
+    },
+    {
+      "costume": 118,
+      "declared_slots": 27,
+      "counts": {
+        "empty": 22,
+        "no_drawable_cold_start": 4,
+        "static_pose": 0,
+        "repeating_visual_sequence": 0,
+        "changing_then_hold": 1,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 24,
+      "second_period_ticks": 1
+    },
+    {
+      "costume": 119,
+      "declared_slots": 48,
+      "counts": {
+        "empty": 20,
+        "no_drawable_cold_start": 12,
+        "static_pose": 16,
+        "repeating_visual_sequence": 0,
+        "changing_then_hold": 0,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 16,
+      "second_period_ticks": 16
+    },
+    {
+      "costume": 120,
+      "declared_slots": 48,
+      "counts": {
+        "empty": 20,
+        "no_drawable_cold_start": 12,
+        "static_pose": 16,
+        "repeating_visual_sequence": 0,
+        "changing_then_hold": 0,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 16,
+      "second_period_ticks": 16
+    },
+    {
+      "costume": 121,
+      "declared_slots": 31,
+      "counts": {
+        "empty": 25,
+        "no_drawable_cold_start": 4,
+        "static_pose": 0,
+        "repeating_visual_sequence": 0,
+        "changing_then_hold": 2,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 44,
+      "second_period_ticks": 2
+    },
+    {
+      "costume": 122,
+      "declared_slots": 31,
+      "counts": {
+        "empty": 25,
+        "no_drawable_cold_start": 5,
+        "static_pose": 0,
+        "repeating_visual_sequence": 0,
+        "changing_then_hold": 1,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 31,
+      "second_period_ticks": 1
+    },
+    {
+      "costume": 123,
+      "declared_slots": 39,
+      "counts": {
+        "empty": 33,
+        "no_drawable_cold_start": 4,
+        "static_pose": 1,
+        "repeating_visual_sequence": 1,
+        "changing_then_hold": 0,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 3,
+      "second_period_ticks": 3
+    },
+    {
+      "costume": 124,
+      "declared_slots": 43,
+      "counts": {
+        "empty": 36,
+        "no_drawable_cold_start": 4,
+        "static_pose": 3,
+        "repeating_visual_sequence": 0,
+        "changing_then_hold": 0,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 3,
+      "second_period_ticks": 3
+    },
+    {
+      "costume": 125,
+      "declared_slots": 48,
+      "counts": {
+        "empty": 41,
+        "no_drawable_cold_start": 6,
+        "static_pose": 0,
+        "repeating_visual_sequence": 0,
+        "changing_then_hold": 1,
+        "intro_then_cycle": 0
+      },
+      "first_span_ticks": 5,
+      "second_period_ticks": 1
+    }
+  ],
+  "independent_audit": {
+    "method": "Existing independent v4 archive and cursor adapter with accelerated Pillow L-mode indexed and binary alpha composition; SHA-256 of canonical anchor-relative x,y,width,height + row-major mapped index bytes + alpha. All 919 earlier priority records and available pose hashes exactly reproduced. No original runtime or initialization context asserted.",
+    "prior_slots": 919,
+    "prior_mismatches": 0,
+    "baseline_status_mismatches": 0
+  },
+  "native_core_comparison": {
+    "commit": "b5c736b7a22c41dbb06a05642d40d33101d1da73",
+    "test_checkpoint": "6a7b9c01c23c6186742e3d8003cb675ab053bc28",
+    "source_transfer": "Extracted relevant functions from pinned GitHub source into isolated local Python namespace; compared SHA-256 of the exact extracted fragments, with trailing whitespace stripped. Source imports supplied by harness, MAX_PIXELS=2000000 as in object_images.py. No substitutions for decoder, cursor track, preview_canvas, compositor or audit_selection.",
+    "source_fragments": [
+      {
+        "path": "scummbucket/classic_costume.py",
+        "blob": "6466d4549ca3bfeee9e19940de58898b81eab814",
+        "scope": "start through pointer, plus limb and compose (omits drawn_walk_positions and apply_depth)",
+        "sha256": "15245d457a20949d1e010ea8a02af1778f899544bcbfafa3f093108dfc8d71fd"
+      },
+      {
+        "path": "scummbucket/costume_playback.py",
+        "blob": "80ce38109fc7a9a43ba5b32cbafcc05a0b798635",
+        "scope": "DIRECTION_SLOTS through sample_cursor, before direct_poses",
+        "sha256": "2a749c160258efcf37dfe38538cebe372a4a9fa5ee4bb1a7e79eb1103aa2a3b7"
+      },
+      {
+        "path": "scummbucket/costume_batch.py",
+        "blob": "106d2e05597d2c3be70ac89fdf7bee67ca0ba6ac",
+        "scope": "preview_canvas, before costume_package",
+        "sha256": "654724c78f42ba5970abc301fc74e88ac0c37f333ef035c197e13bbcca6f1692"
+      },
+      {
+        "path": "scummbucket/costume_pose_audit.py",
+        "blob": "b07032ae51c703027a8d3d35cc821e09b098d7bc",
+        "scope": "NO_DRAWABLE through audit_selection, before audit_archive",
+        "sha256": "2165084cb101c21205d10bf789f612c3efc8bdf0b9b2e3d36ec67e5140bdb4de"
+      }
+    ],
+    "resource_input": "Independent archive extraction; each of 120 decrypted CO resource size/hash checked against earlier private inventory before instantiating native ClassicCostume.",
+    "comparison_fields": [
+      "behavior",
+      "intro_ticks",
+      "cursor_period_ticks",
+      "visual_period_ticks",
+      "distinct_anchored_poses",
+      "blank_ticks",
+      "pose_sha256",
+      "recurrence_verified",
+      "animation",
+      "facing",
+      "original_tick_ms",
+      "initialization"
+    ],
+    "matched_slots": 4667,
+    "slot_mismatches": 0,
+    "first_span_pose_hashes_compared": 51970,
+    "elapsed_seconds": 11,
+    "private_raw_comparison_sha256": "a37bd38e974be9c3ced4b8caae3531555109290e7bfa97d86001ab3493377ff6",
+    "scope_limit": "Exact committed native core exercised on every located costume; full native V4Archive.open, audit_archive, module imports and CLI entry point not exercised with private archive. No end-to-end private-fixture claim."
+  },
+  "optimization": {
+    "description": "Cache immutable ordered decoded Cel tuples within fixed costume/facing, preserving all cursor ticks and pose hashes. Cel equality includes size, relative placement, move deltas and slot bytes; None preserves no-cel behavior.",
+    "unoptimized_matched_slots": 4616,
+    "unoptimized_costume_24_run": "Timed out at configured 200 seconds; no completed result.",
+    "costume_24_optimized_seconds": 0.7,
+    "costume_24_matched_slots": 51,
+    "example": {
+      "costume": 24,
+      "slot": 34,
+      "animation": 8,
+      "facing": 180,
+      "cursor_period_ticks": 14136,
+      "distinct_decoded_cel_tuples": 45,
+      "distinct_anchored_poses": 45
+    },
+    "note": "Timings from isolated chat environment, not general performance benchmarks."
+  },
+  "limitations": [
+    "Cold-start selection behavior only; does not verify original gameplay triggers, timing, colors or inherited initializers.",
+    "Six unresolved directory slots still have unknown selection counts; 317 cold starts are nondrawable, not assumed corrupt or all inherited.",
+    "No production semantic labels changed. Formal C1/C2 acceptance and full C3 initialization/context review remain open."
+  ]
+}

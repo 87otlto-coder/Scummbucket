@@ -1,0 +1,440 @@
+"""Room object kits: every decoded image object of a room, placed at its stored position.
+
+A kit is an ordinary room configuration, so Explore's assembled mode, its layer toggles and the
+shared scene compiler all apply. Positions, images and states are decoded from the archive;
+which objects the game shows at a given moment is NOT established. The default "typical view"
+applies entry-script states where known, shows one object per shared box and hides solid covers;
+"As the game starts" and "Everything" are the strict and the unfiltered alternatives.
+"""
+
+import json
+import re
+
+KIT_ROLE = "room_configuration_objects"
+CATEGORIES = {"object": "Interactive scenery", "scenery": "Decorative scenery"}
+
+
+def state_tag(state):
+    """SCUMM image tags count in hexadecimal: state 10 is IM0A, state 16 is IM10."""
+    return f"IM{state:02X}"
+
+
+ARRANGEMENTS = {"typical": "Typical view (one object per spot, covers hidden)",
+                "start": "As the game starts (index states + entry scripts)",
+                "first": "Everything (first state of every object)"}
+DEFAULT_ARRANGEMENT = "typical"
+SEQUENCE_LABEL = "suggested sequence (script-backed, timing partly AUTHORED)"
+
+
+def kit_configuration(asset, record, inventory, states=None, keyframes=None, actors=None, camera=None):
+    """Configuration for a room asset, or None when the room has no image objects.
+
+    `states` maps object id -> chosen image state (1-based); missing objects use state 1.
+    `keyframes` maps object id -> suggested_keyframes() entry, carried to Create as keyframes.
+    """
+    if not inventory or record.get("kind") != "room":
+        return None
+    room_id = record["metadata"].get("id")
+    room = inventory.get("rooms", {}).get(str(room_id))
+    checksum = record["metadata"].get("source_sha256")
+    if not room or not checksum:
+        return None
+    states = states or {}
+    components = []
+    for item in room["objects"]:
+        if not item["has_image"] or item["role"] not in CATEGORIES:
+            continue
+        state = min(max(1, int(states.get(item["object"], 1))), max(1, item["image_states"]))
+        label = item["name"] or f"Scenery piece {item['object']}"
+        if item["image_states"] > 1:
+            label += f" · state {state} of {item['image_states']}"
+        if item.get("flat_fill"):
+            label += " · flat fill (likely placeholder)"
+        component = {"object": item["object"], "image": state_tag(state), "position": item["position"],
+                     "category": CATEGORIES[item["role"]], "label": label}
+        if item.get("image_sha256"):
+            component["sha256"] = item["image_sha256"]
+        if keyframes and item["object"] in keyframes:
+            suggestion = keyframes[item["object"]]
+            component["keyframes"] = [[time, state] for time, state in suggestion["keyframes"]]
+            component["repeat_ms"] = suggestion.get("repeat_ms")
+            component["timeline"] = [[time, state_tag(state) if state else None] for time, state in
+                                     repeated(suggestion["keyframes"], suggestion.get("repeat_ms"),
+                                              animated_duration(keyframes))]
+            component["label"] += f" · {SEQUENCE_LABEL}"
+        components.append(component)
+    if not components:
+        return None
+    name = room.get("name")
+    configuration = {"id": f"objects-{room_id}", "label": "Room objects" + (f" · {name}" if name else ""),
+            "game": asset.game, "edition": asset.edition, "physical_room": room_id, "logical_room": room_id,
+            "room_sha256": checksum, "components": components, "generated": "room-object-kit"}
+    if keyframes:
+        configuration["duration_ms"] = animated_duration(keyframes)
+    if asset.game == "monkey":
+        # v4 colour cycling (CC block): every cycle steps together each 90 ms, the cadence
+        # the C4/C9 reviews authored for MI1 rooms. Rooms without cycles drop it when compiled.
+        configuration["palette_cycle"] = dict(V4_CYCLE_TIMING)
+        configuration.setdefault("duration_ms", ANIMATED_DURATION_MS)
+    if camera:
+        configuration["camera_view"] = camera
+    if actors:
+        configuration["actors"] = [{key: actor[key] for key in
+                                    ("id", "actor", "costume", "position", "facing", "animation", "stand", "init",
+                                     "label", "conditional", "gestures", "elevation", "ignore_boxes", "z_plane",
+                                     "routine", "routine_step_ms") if key in actor} for actor in actors]
+        configuration.setdefault("duration_ms", ANIMATED_DURATION_MS)
+    return configuration
+
+
+def hidden_by_default(inventory, room_id):
+    """Entity names of likely placeholders and solid covers that a kit starts with hidden."""
+    room = (inventory or {}).get("rooms", {}).get(str(room_id), {})
+    return {f"room-object-{item['object']}" for item in room.get("objects", ())
+            if item.get("flat_fill") or item.get("solid")}
+
+
+def shared_boxes(inventory, room_id):
+    """Groups of image objects drawn in exactly the same box: alternatives the engine swaps.
+
+    drawObject sets every other object with the same position and size to state 0 (ScummVM
+    o5_drawObject), so only one member of a group is ever shown at a time.
+    """
+    room = (inventory or {}).get("rooms", {}).get(str(room_id), {})
+    groups = {}
+    for item in room.get("objects", ()):
+        if item["has_image"] and item.get("size"):
+            groups.setdefault((tuple(item["position"]), tuple(item["size"])), []).append(item)
+    return [sorted(group, key=lambda item: item["object"]) for group in groups.values() if len(group) > 1]
+
+
+def typical_arrangement(inventory, room_id, entered=None):
+    """(states, hidden objects) for the default kit view.
+
+    Entry-script states apply where the script settles them; otherwise each object shows its
+    first state. Solid covers and placeholders are hidden, and only one object per shared box is
+    shown: the one the entry script turns on, else the lowest-numbered visible member.
+    """
+    entered = entered or {}
+    room = (inventory or {}).get("rooms", {}).get(str(room_id), {})
+    by_number = {item["object"]: item for item in room.get("objects", ()) if item["has_image"]}
+    states, hidden = {}, set()
+    for number, item in by_number.items():
+        if item.get("flat_fill") or item.get("solid"):
+            hidden.add(number)
+        if number in entered:
+            state = entered[number]["state"]
+            if state <= 0:
+                hidden.add(number)
+            elif state <= max(1, item["image_states"]):
+                states[number] = state
+                hidden.discard(number)
+    for group in shared_boxes(inventory, room_id):
+        numbers = [item["object"] for item in group]
+        chosen = next((n for n in numbers if n in states), None)
+        chosen = chosen or next((n for n in numbers if n not in hidden), None)
+        hidden.update(n for n in numbers if n != chosen)
+    # Objects sharing a real name are one set (MI1 Room 70: three "ghost ship" patches that
+    # together erase the ship painted in the background). Showing only some of them cuts the
+    # picture up, so if any is hidden, all are, unless the entry script turns one on.
+    for members in named_sets(by_number).values():
+        if any(n in hidden for n in members):
+            hidden.update(n for n in members if n not in states)
+    return states, hidden
+
+
+GENERIC_NAME = re.compile(r"^(scenery piece|object|unnamed)\b|^$", re.IGNORECASE)
+
+
+def named_sets(by_number):
+    """name -> objects, for names given to more than one imaged object."""
+    sets = {}
+    for number, item in by_number.items():
+        name = (item.get("name") or "").strip()
+        if not GENERIC_NAME.search(name):
+            sets.setdefault(name.casefold(), []).append(number)
+    return {name: numbers for name, numbers in sets.items() if len(numbers) > 1}
+
+
+def multi_state_objects(inventory, room_id):
+    room = (inventory or {}).get("rooms", {}).get(str(room_id), {})
+    return [item for item in room.get("objects", ()) if item["has_image"] and item["image_states"] > 1]
+
+
+def click_areas(inventory, room_id):
+    """Interactive rectangles (decoded CDHD box) of a room: (x, y, width, height, label)."""
+    room = (inventory or {}).get("rooms", {}).get(str(room_id), {})
+    boxes = []
+    for item in room.get("objects", ()):
+        if item["role"] not in ("object", "click_area", "hotspot") or not item.get("size"):
+            continue
+        width, height = item["size"]
+        if width <= 0 or height <= 0:
+            continue
+        label = item["name"] or (f"hotspot {item['object']}" if item["role"] == "hotspot" else f"object {item['object']}")
+        boxes.append((item["position"][0], item["position"][1], width, height, label))
+    return boxes
+
+
+# Pause between two passes of a counted loop that a caller starts with one argument at a time
+# (Room 28 local 210 waits 24-42 jiffies; the midpoint is used). AUTHORED.
+TURN_GAP_MS = 550
+TURN_LABEL = "takes turns in argument order; the game picks at random (AUTHORED order and gap)"
+
+
+def _binding(run):
+    return json.dumps(run.get("binding") or {}, sort_keys=True)
+
+
+def _usable(run, images):
+    obj = run.get("object")
+    return isinstance(obj, int) and obj in images and all(0 <= step["state"] <= max(1, images[obj]) for step in run["steps"])
+
+
+# Pause before a restarted one-shot plays again (AUTHORED; the game's timing comes from dialogue).
+RESTART_GAP_MS = 3000
+
+
+def suggested_keyframes(runs, inventory, room_id, restarted=None):
+    """object id -> (keyframes, description) for image objects with a script-backed sequence.
+
+    `runs` are evidence-file sequences for the room. The first run per object whose states all
+    have decoded images (or are 0, hidden) is used; identical runs from other blocks are skipped.
+
+    Counted-loop runs that play once per argument binding (a caller starting the same flipbook on
+    one pirate after another) are scheduled in turns: binding k starts at k * (pass + gap), and the
+    round repeats. Only the first such script per object is used (MI1 Room 28 starts 208 or 209
+    depending on an object class; 208 is taken).
+    """
+    room = (inventory or {}).get("rooms", {}).get(str(room_id), {})
+    images = {item["object"]: item["image_states"] for item in room.get("objects", ())
+              if item["has_image"] and item["role"] in CATEGORIES}
+    runs = [run for run in runs or () if _usable(run, images)]
+    turns = {}
+    for run in runs:
+        if run.get("origin") == "counted-loop" and not run.get("repeats"):
+            bindings = turns.setdefault(run["script"], [])
+            if _binding(run) not in bindings:
+                bindings.append(_binding(run))
+    turns = {script: bindings for script, bindings in turns.items() if len(bindings) > 1}
+    chosen = {}
+    for run in runs:
+        obj = run["object"]
+        if obj in chosen:
+            continue
+        states = [step["state"] for step in run["steps"]]
+        frames = list(zip(run["times_ms"], states))
+        bindings = turns.get(run["script"]) if run.get("origin") == "counted-loop" else None
+        if bindings:
+            # Every run of this script for this object, placed in its binding's turn.
+            turn = run["block_ms"] + TURN_GAP_MS
+            frames, seen = [], set()
+            for other in runs:
+                key = _binding(other)
+                if other["object"] != obj or other["script"] != run["script"] or key in seen:
+                    continue
+                seen.add(key)
+                at = bindings.index(key) * turn
+                frames += [(at + time, step["state"]) for time, step in zip(other["times_ms"], other["steps"])]
+            frames.sort(key=lambda frame: frame[0])
+            description = (f"{run['script']} · {len(bindings)} argument bindings, {run['block_ms']} ms each · "
+                           + TURN_LABEL)
+            chosen[obj] = {"keyframes": frames, "repeat_ms": len(bindings) * turn, "description": description,
+                           "timing_evidence": run.get("timing_evidence", []), "origin": "counted-loop",
+                           "assumptions": run.get("assumptions", [])}
+            continue
+        description = (" → ".join(str(state) for state in states)
+                       + f" over {run['times_ms'][-1]} ms · {run['script']}"
+                       + (f" · repeats every {run['block_ms']} ms" if run.get("repeats") else ""))
+        if run.get("origin") == "counted-loop":
+            description += " · counted loop"
+        repeat_ms = run["block_ms"] if run.get("repeats") else None
+        sites = (restarted or {}).get(run["script"])
+        if repeat_ms is None and sites:
+            repeat_ms = max(run["block_ms"], run["times_ms"][-1]) + RESTART_GAP_MS
+            description += (f" · started from {sites} places, repeated every {repeat_ms} ms "
+                            "(pause AUTHORED)")
+        chosen[obj] = {"keyframes": frames, "repeat_ms": repeat_ms,
+                       "description": description, "timing_evidence": run.get("timing_evidence", []),
+                       "origin": run.get("origin", "straight-line"), "assumptions": run.get("assumptions", [])}
+    return chosen
+
+
+def animated_duration(keyframes):
+    """Preview length: 12 s, or long enough for one full round of the longest repeat (at most 30 s)."""
+    longest = max((entry.get("repeat_ms") or 0 for entry in (keyframes or {}).values()), default=0)
+    return min(max(ANIMATED_DURATION_MS, longest), 30000)
+
+
+def repeated(keyframes, repeat_ms, duration):
+    """Keyframes, repeated every repeat_ms while they fit inside duration."""
+    out = [(time, state) for time, state in keyframes if time <= duration]
+    if not repeat_ms or repeat_ms <= keyframes[-1][0]:
+        return out
+    cycle = 1
+    while True:
+        shifted = [(time + cycle * repeat_ms, state) for time, state in keyframes]
+        fitting = [frame for frame in shifted if frame[0] <= duration]
+        out += fitting
+        if len(fitting) < len(shifted) or cycle >= 500:
+            return out
+        cycle += 1
+
+
+V4_CYCLE_TIMING = {"tick_ms": 90, "counter_delta": 1}  # AUTHORED cadence (C4/C9 reviews)
+
+# Preview length for animated kits: long enough for several cycles of typical script loops.
+ANIMATED_DURATION_MS = 12000
+ACTOR_TICK_MS = 100  # the costume previews' tick (6 jiffies, RUNTIME OBSERVED in Room 7)
+FACINGS = (0, 90, 180, 270)
+
+
+def _facing(direction):
+    return min(FACINGS, key=lambda facing: min(abs(direction - facing) % 360, 360 - abs(direction - facing) % 360))
+
+
+def guarded_actor(event):
+    """The actor number, also when the operand is a variable the enclosing branch pins with
+    ``var == N`` (MI1 Room 53 local 201: a loop over Local[0] = 3..7 dresses each actor in an
+    if/else-if chain on Local[0])."""
+    number = event.get("actor")
+    if isinstance(number, int) or not isinstance(number, dict) or number.get("indexed"):
+        return number
+    for guard in reversed(event.get("guard") or ()):
+        if (guard.get("variable") == number.get("variable") and guard.get("test") == "=="
+                and guard.get("branch") == "then" and isinstance(guard.get("value"), int)):
+            return guard["value"]
+    return number
+
+
+def room_actors(context, room_id, inventory=None):
+    """Actors the room's entry script (and the locals it starts) put in this room.
+
+    Ops are replayed in evidence order per constant actor number: costume and name from actorOps,
+    room from putActorInRoom, position from putActor / putActorAtObject, facing and animation from
+    animateActor. The first script that puts an actor in this room decides its placement; later
+    scripts (often the ones that walk it off or remove it) are not replayed for that actor. Only
+    actors with a costume and a position in this room are returned.
+    """
+    objects = {item["object"]: item for room in (inventory or {}).get("rooms", {}).values()
+               for item in room["objects"]}
+    actors, order = {}, []
+    for event in (context or {}).get("actors", ()):
+        number = guarded_actor(event)
+        if not isinstance(number, int):
+            continue
+        actor = actors.setdefault(number, {"actor": number, "conditional": False, "scripts": []})
+        if number not in order:
+            order.append(number)
+        if actor.get("placed_by") not in (None, event["script"]) or actor.get("left"):
+            # A placing script may leave the costume to another one (MI1 Room 29: local 200 puts
+            # actor 4 down, local 205 gives it the cauldron, costume 30).
+            if (event["operation"] == "actorOps" and isinstance(event.get("costume"), int)
+                    and "costume" not in actor and not actor.get("left")):
+                actor["costume"], actor["costume_by"] = event["costume"], event["script"]
+                if isinstance(event.get("elevation"), int):
+                    actor["elevation"] = event["elevation"]
+            elif (event["operation"] == "actorOps" and isinstance(event.get("elevation"), int)
+                  and event["script"] == actor.get("costume_by")):
+                actor["elevation"] = event["elevation"]
+            elif (event["operation"] == "putActorInRoom" and event.get("room") == 0
+                  and event["script"] == actor.get("costume_by")):
+                # The script that dressed the actor parks it in room 0 until the placing script
+                # shows it (MI1 Room 29 local 205: the cauldron contents, costume 30, wait for
+                # local 200 to put actor 4 in the room). Preparation, not removal.
+                pass
+            elif (event["operation"] == "putActorInRoom" and actor.get("placed_by")
+                  and event.get("room") != room_id and "removed_by" not in actor):
+                actor["removed_by"] = event["script"]  # another script takes it out again
+            continue
+        actor["conditional"] |= bool(event.get("conditional"))
+        if event["script"] not in actor["scripts"]:
+            actor["scripts"].append(event["script"])
+        operation = event["operation"]
+        costume = event.get("costume") if operation == "actorOps" else None
+        if costume is None and "costume" not in actor:
+            costume = (event.get("costume_in_script") or {}).get("costume")
+        if isinstance(costume, int):
+            if actor.get("placed_by") and actor.get("costume") not in (None, costume):
+                # A new costume after placement starts another moment of the scene (MI1 Room 28
+                # local 205: the cook at the table in costume 37, then costume 26); keep the first.
+                actor["left"] = True
+                continue
+            actor["costume"] = costume
+        if operation == "actorOps":
+            if isinstance(event.get("elevation"), int):
+                actor["elevation"] = event["elevation"]
+            if event.get("name"):
+                actor["name"] = event["name"]
+            if isinstance(event.get("stand_frame"), int):
+                actor["stand_frame"] = event["stand_frame"]
+            if isinstance(event.get("init_frame"), int):
+                actor["init_frame"] = event["init_frame"]
+        elif operation == "putActorInRoom":
+            if event.get("room") == room_id:
+                actor["in_room"], actor["placed_by"] = True, event["script"]
+            elif actor.get("placed_by"):
+                actor["left"] = True  # the placing script removes it again; keep the placement
+            else:
+                actor["in_room"] = False
+        elif operation == "putActor" and isinstance(event.get("x"), int) and isinstance(event.get("y"), int):
+            actor["position"] = (event["x"], event["y"])
+            if event.get("room_basis") and not actor.get("placed_by"):
+                # External records carry the room in room_basis rather than a putActorInRoom.
+                actor["in_room"], actor["placed_by"] = True, event["script"]
+        elif operation == "putActorAtObject" and isinstance(event.get("object"), int) and event["object"] in objects:
+            item = objects[event["object"]]
+            actor["position"] = tuple(item.get("walk_position") or item["position"])
+        elif operation == "animateActor":
+            command = event.get("animation_command") or {}
+            if command.get("command") in ("set_direction", "turn_to_direction") and "direction" in command:
+                actor["facing"] = _facing(command["direction"])
+            elif command.get("command") == "start_animation" and isinstance(command.get("frame"), int):
+                actor["animation"] = command["frame"]
+    for walk in (context or {}).get("walk_destinations", ()):
+        actor = actors.get(walk.get("actor")) if isinstance(walk.get("actor"), int) else None
+        if (actor is None or walk.get("script") != actor.get("placed_by") or not walk.get("last_in_script")):
+            continue
+        if isinstance(walk.get("x"), int) and isinstance(walk.get("y"), int):
+            settled = (walk["x"], walk["y"])
+        elif isinstance(walk.get("object"), int) and walk["object"] in objects \
+                and objects[walk["object"]].get("walk_position"):
+            settled = tuple(objects[walk["object"]]["walk_position"])
+        else:
+            continue
+        # Where the placing script's last walk leaves the actor (its settled position).
+        actor["start"], actor["position"] = actor.get("position"), settled
+    placed, spots = [], set()
+    for number in order:
+        actor = actors[number]
+        if not actor.get("in_room") or "costume" not in actor or "position" not in actor:
+            continue
+        stand = actor.get("stand_frame", 3)
+        animation = actor.get("animation", stand)
+        label = (actor.get("name") or f"Actor {number}") + f" · costume {actor['costume']}"
+        if actor["conditional"]:
+            label += " · conditional"
+        if actor.get("start"):
+            label += f" · walks from {tuple(actor['start'])}"
+        if actor.get("removed_by"):
+            label += f" · removed by {actor['removed_by']}, hidden"
+        spot = tuple(actor["position"])
+        offscreen = spot[0] < 0 or spot[1] < 0
+        if offscreen:
+            label += " · off-screen, hidden"
+        shared = spot in spots and spot != (0, 0) and not offscreen
+        if not offscreen:
+            spots.add(spot)
+        if shared:
+            label += " · shares a spot, hidden"
+        placed.append({"id": f"room-actor-{number}", "actor": number, "costume": actor["costume"],
+                       "name": actor.get("name"), "position": list(actor["position"]),
+                       "facing": actor.get("facing", 180), "animation": animation, "stand": stand,
+                       "init": actor.get("init_frame", 1),
+                       **({"elevation": actor["elevation"]} if actor.get("elevation") else {}),
+                       "conditional": actor["conditional"], "scripts": actor["scripts"], "label": label,
+                       # Actors parked at the origin are usually off-screen helpers.
+                       "hidden": tuple(actor["position"]) == (0, 0) or shared or offscreen
+                                 or bool(actor.get("removed_by"))})
+    return placed
+

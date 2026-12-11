@@ -1,0 +1,20 @@
+{
+  "room": 65,
+  "duration_ms": 6000,
+  "camera": [0, 0],
+  "size": [960, 144],
+  "palette_cycle": {"tick_ms": 90, "counter_delta": 1},
+  "room_masks": ["ZP01"],
+  "actors": [
+    {"id": "traveller", "costume": 1, "stateful": true, "states": [
+      {"at_ms": 0, "animation": 1, "facing": 180, "tick_ms": 120, "position": [79, 92], "depth": 1, "occlusion_mask": "ZP01"},
+      {"at_ms": 600, "animation": 4, "facing": 180, "tick_ms": 120, "position": [79, 92], "depth": 1, "occlusion_mask": "ZP01"}
+    ]},
+    {"id": "cavern-bird", "costume": 5, "states": [
+      {"at_ms": 0, "animation": 6, "facing": 180, "tick_ms": 90, "position": [350, 50], "native_scale": 105, "depth": 0, "loop": true}
+    ]},
+    {"id": "visitor", "costume": 2, "states": [
+      {"at_ms": 0, "animation": 2, "facing": 180, "tick_ms": 165, "position": [505, 64], "native_scale": 205, "depth": 1, "occlusion_mask": "ZP01", "loop": true}
+    ]}
+  ]
+}

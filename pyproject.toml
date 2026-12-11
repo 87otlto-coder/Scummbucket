@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "scummbucket"
+version = "0.1.0a0"
+description = "Read-only SCUMM resource investigation and extraction toolkit"
+requires-python = ">=3.10"
+
+[project.optional-dependencies]
+gif = ["Pillow>=12.3,<14"]
+workbench = ["Pillow>=12.3,<14"]
+fontstudio = ["fonttools>=4.60,<5", "Pillow>=12.3,<14"]
+
+[project.scripts]
+scummbucket = "scummbucket.cli:main"
+scummbucket-workbench = "scummbucket.workbench:main"
+
+[tool.setuptools]
+include-package-data = false
+
+[tool.setuptools.packages.find]
+include = ["scummbucket*"]
+
+[tool.setuptools.package-data]
+scummbucket = ["curated_semantics.json"]

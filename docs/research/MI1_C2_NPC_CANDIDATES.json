@@ -1,0 +1,1055 @@
+{
+  "schema": "scummbucket-c2-review-candidates/1",
+  "game": "monkey",
+  "edition": "dos-vga-floppy",
+  "archive_sha256": "8eccc094ed123c0015185bde6e2ba8b3e2d5f76ce711f1b18313c0fb0ab319b7",
+  "review_pack_sha256": "45e8a5adfc8291b8e1051af422bcd53130435d32732e71bdb91859c167c9ee7b",
+  "method": "38 representative cold-start poses rendered with both room 7 and archive storage room palettes. All 31 sampled detailed pages for 18 selected costumes inspected as half-size montages; remaining 20 reviewed at representative-pose level only. Original palettes, runtime and initialized contexts not verified.",
+  "counts": {
+    "compared": {
+      "costumes": 38,
+      "playable": 910,
+      "empty": 740,
+      "no_drawable": 86,
+      "pages": 89,
+      "sampled_poses": 2360
+    },
+    "detailed": {
+      "costumes": 18,
+      "playable": 299,
+      "empty": 425,
+      "no_drawable": 27,
+      "pages": 31,
+      "sampled_poses": 809
+    }
+  },
+  "candidates": [
+    {
+      "key": "costume:2",
+      "storage_room": 37,
+      "storage_room_is_not_runtime_usage": true,
+      "review_depth": "all_detailed_sample_pages",
+      "classification_status": "suggested_visual_only",
+      "identity_candidate": "Meathook",
+      "candidate_group": "meathook",
+      "group_status": "suggested",
+      "example": {
+        "animation": 1,
+        "facing": 180,
+        "tick": 0,
+        "page": "costumes/C002-01.png",
+        "tile": 3
+      },
+      "inventory_counts": {
+        "playable": 34,
+        "empty": 4,
+        "no_drawable": 2,
+        "pages": 3,
+        "sampled_poses": 83
+      },
+      "observation": "Hook-handed muscular man"
+    },
+    {
+      "key": "costume:9",
+      "storage_room": 25,
+      "storage_room_is_not_runtime_usage": true,
+      "review_depth": "representative_pose_comparison",
+      "classification_status": "suggested_visual_only",
+      "identity_candidate": null,
+      "candidate_group": null,
+      "group_status": null,
+      "example": {
+        "animation": 12,
+        "facing": 270,
+        "tick": 0,
+        "page": "costumes/C009-04.png",
+        "tile": 9
+      },
+      "inventory_counts": {
+        "playable": 72,
+        "empty": 8,
+        "no_drawable": 16,
+        "pages": 6,
+        "sampled_poses": 176
+      },
+      "observation": "Red-headed/masked character"
+    },
+    {
+      "key": "costume:13",
+      "storage_room": 31,
+      "storage_room_is_not_runtime_usage": true,
+      "review_depth": "representative_pose_comparison",
+      "classification_status": "suggested_visual_only",
+      "identity_candidate": null,
+      "candidate_group": null,
+      "group_status": null,
+      "example": {
+        "animation": 2,
+        "facing": 0,
+        "tick": 4,
+        "page": "costumes/C013-01.png",
+        "tile": 8
+      },
+      "inventory_counts": {
+        "playable": 33,
+        "empty": 17,
+        "no_drawable": 6,
+        "pages": 3,
+        "sampled_poses": 69
+      },
+      "observation": "White-shirted human character"
+    },
+    {
+      "key": "costume:14",
+      "storage_room": 35,
+      "storage_room_is_not_runtime_usage": true,
+      "review_depth": "representative_pose_comparison",
+      "classification_status": "suggested_visual_only",
+      "identity_candidate": null,
+      "candidate_group": null,
+      "group_status": null,
+      "example": {
+        "animation": 7,
+        "facing": 180,
+        "tick": 4,
+        "page": "costumes/C014-01.png",
+        "tile": 10
+      },
+      "inventory_counts": {
+        "playable": 14,
+        "empty": 33,
+        "no_drawable": 0,
+        "pages": 2,
+        "sampled_poses": 44
+      },
+      "observation": "Striped-shirt figure with open jacket"
+    },
+    {
+      "key": "costume:15",
+      "storage_room": 29,
+      "storage_room_is_not_runtime_usage": true,
+      "review_depth": "representative_pose_comparison",
+      "classification_status": "suggested_visual_only",
+      "identity_candidate": "Voodoo Lady",
+      "candidate_group": "voodoo-lady",
+      "group_status": "suggested",
+      "example": {
+        "animation": 1,
+        "facing": 180,
+        "tick": 0,
+        "page": "costumes/C015-01.png",
+        "tile": 2
+      },
+      "inventory_counts": {
+        "playable": 10,
+        "empty": 34,
+        "no_drawable": 3,
+        "pages": 1,
+        "sampled_poses": 31
+      },
+      "observation": "Seated woman in headwrap"
+    },
+    {
+      "key": "costume:18",
+      "storage_room": 33,
+      "storage_room_is_not_runtime_usage": true,
+      "review_depth": "representative_pose_comparison",
+      "classification_status": "suggested_visual_only",
+      "identity_candidate": null,
+      "candidate_group": null,
+      "group_status": null,
+      "example": {
+        "animation": 17,
+        "facing": 0,
+        "tick": 1,
+        "page": "costumes/C018-06.png",
+        "tile": 8
+      },
+      "inventory_counts": {
+        "playable": 100,
+        "empty": 4,
+        "no_drawable": 0,
+        "pages": 9,
+        "sampled_poses": 202
+      },
+      "observation": "Green-coated character with broad hat"
+    },
+    {
+      "key": "costume:20",
+      "storage_room": 57,
+      "storage_room_is_not_runtime_usage": true,
+      "review_depth": "representative_pose_comparison",
+      "classification_status": "suggested_visual_only",
+      "identity_candidate": "Bridge troll",
+      "candidate_group": null,
+      "group_status": null,
+      "example": {
+        "animation": 9,
+        "facing": 180,
+        "tick": 4,
+        "page": "costumes/C020-01.png",
+        "tile": 11
+      },
+      "inventory_counts": {
+        "playable": 16,
+        "empty": 43,
+        "no_drawable": 0,
+        "pages": 2,
+        "sampled_poses": 38
+      },
+      "observation": "Green-faced troll-like figure"
+    },
+    {
+      "key": "costume:21",
+      "storage_room": 59,
+      "storage_room_is_not_runtime_usage": true,
+      "review_depth": "representative_pose_comparison",
+      "classification_status": "suggested_visual_only",
+      "identity_candidate": "Stan",
+      "candidate_group": "stan",
+      "group_status": "suggested",
+      "example": {
+        "animation": 2,
+        "facing": 0,
+        "tick": 5,
+        "page": "costumes/C021-01.png",
+        "tile": 8
+      },
+      "inventory_counts": {
+        "playable": 25,
+        "empty": 9,
+        "no_drawable": 2,
+        "pages": 3,
+        "sampled_poses": 66
+      },
+      "observation": "Checkered coat and white hat"
+    },
+    {
+      "key": "costume:22",
+      "storage_room": 43,
+      "storage_room_is_not_runtime_usage": true,
+      "review_depth": "representative_pose_comparison",
+      "classification_status": "suggested_visual_only",
+      "identity_candidate": null,
+      "candidate_group": null,
+      "group_status": null,
+      "example": {
+        "animation": 1,
+        "facing": 0,
+        "tick": 3,
+        "page": "costumes/C022-01.png",
+        "tile": 4
+      },
+      "inventory_counts": {
+        "playable": 20,
+        "empty": 4,
+        "no_drawable": 0,
+        "pages": 2,
+        "sampled_poses": 80
+      },
+      "observation": "Bandana-wearing figure with smoke-like detail"
+    },
+    {
+      "key": "costume:23",
+      "storage_room": 32,
+      "storage_room_is_not_runtime_usage": true,
+      "review_depth": "representative_pose_comparison",
+      "classification_status": "suggested_visual_only",
+      "identity_candidate": null,
+      "candidate_group": null,
+      "group_status": null,
+      "example": {
+        "animation": 1,
+        "facing": 0,
+        "tick": 0,
+        "page": "costumes/C023-01.png",
+        "tile": 4
+      },
+      "inventory_counts": {
+        "playable": 22,
+        "empty": 4,
+        "no_drawable": 0,
+        "pages": 2,
+        "sampled_poses": 52
+      },
+      "observation": "Bald uniformed figure"
+    },
+    {
+      "key": "costume:24",
+      "storage_room": 28,
+      "storage_room_is_not_runtime_usage": true,
+      "review_depth": "all_detailed_sample_pages",
+      "classification_status": "suggested_visual_only",
+      "identity_candidate": "Three pirate leaders",
+      "candidate_group": null,
+      "group_status": null,
+      "example": {
+        "animation": 9,
+        "facing": 180,
+        "tick": 0,
+        "page": "costumes/C024-01.png",
+        "tile": 8
+      },
+      "inventory_counts": {
+        "playable": 11,
+        "empty": 40,
+        "no_drawable": 0,
+        "pages": 1,
+        "sampled_poses": 35
+      },
+      "observation": "Three seated pirates; separate figures in some selections"
+    },
+    {
+      "key": "costume:25",
+      "storage_room": 61,
+      "storage_room_is_not_runtime_usage": true,
+      "review_depth": "all_detailed_sample_pages",
+      "classification_status": "suggested_visual_only",
+      "identity_candidate": "Carla",
+      "candidate_group": "carla",
+      "group_status": "suggested",
+      "example": {
+        "animation": 1,
+        "facing": 270,
+        "tick": 0,
+        "page": "costumes/C025-01.png",
+        "tile": 1
+      },
+      "inventory_counts": {
+        "playable": 20,
+        "empty": 4,
+        "no_drawable": 0,
+        "pages": 2,
+        "sampled_poses": 44
+      },
+      "observation": "Green-clothed woman; head-only selections"
+    },
+    {
+      "key": "costume:26",
+      "storage_room": 28,
+      "storage_room_is_not_runtime_usage": true,
+      "review_depth": "all_detailed_sample_pages",
+      "classification_status": "suggested_visual_only",
+      "identity_candidate": "Scumm Bar cook",
+      "candidate_group": "scumm-bar-cook",
+      "group_status": "suggested",
+      "example": {
+        "animation": 2,
+        "facing": 180,
+        "tick": 2,
+        "page": "costumes/C026-01.png",
+        "tile": 7
+      },
+      "inventory_counts": {
+        "playable": 20,
+        "empty": 4,
+        "no_drawable": 0,
+        "pages": 2,
+        "sampled_poses": 44
+      },
+      "observation": "Cook with white hat and apron, standing/walking"
+    },
+    {
+      "key": "costume:27",
+      "storage_room": 51,
+      "storage_room_is_not_runtime_usage": true,
+      "review_depth": "representative_pose_comparison",
+      "classification_status": "suggested_visual_only",
+      "identity_candidate": null,
+      "candidate_group": null,
+      "group_status": null,
+      "example": {
+        "animation": 2,
+        "facing": 180,
+        "tick": 0,
+        "page": "costumes/C027-01.png",
+        "tile": 7
+      },
+      "inventory_counts": {
+        "playable": 40,
+        "empty": 4,
+        "no_drawable": 0,
+        "pages": 4,
+        "sampled_poses": 88
+      },
+      "observation": "Purple-clad moustached character"
+    },
+    {
+      "key": "costume:28",
+      "storage_room": 30,
+      "storage_room_is_not_runtime_usage": true,
+      "review_depth": "representative_pose_comparison",
+      "classification_status": "suggested_visual_only",
+      "identity_candidate": "Storekeeper",
+      "candidate_group": null,
+      "group_status": null,
+      "example": {
+        "animation": 1,
+        "facing": 180,
+        "tick": 0,
+        "page": "costumes/C028-01.png",
+        "tile": 3
+      },
+      "inventory_counts": {
+        "playable": 21,
+        "empty": 7,
+        "no_drawable": 0,
+        "pages": 2,
+        "sampled_poses": 48
+      },
+      "observation": "White-haired bearded man with cane"
+    },
+    {
+      "key": "costume:32",
+      "storage_room": 72,
+      "storage_room_is_not_runtime_usage": true,
+      "review_depth": "all_detailed_sample_pages",
+      "classification_status": "suggested_visual_only",
+      "identity_candidate": "LeChuck",
+      "candidate_group": "lechuck",
+      "group_status": "suggested",
+      "example": {
+        "animation": 2,
+        "facing": 180,
+        "tick": 5,
+        "page": "costumes/C032-01.png",
+        "tile": 7
+      },
+      "inventory_counts": {
+        "playable": 20,
+        "empty": 4,
+        "no_drawable": 0,
+        "pages": 2,
+        "sampled_poses": 68
+      },
+      "observation": "Ghost-like pirate, independent poses and partial upper body"
+    },
+    {
+      "key": "costume:33",
+      "storage_room": 38,
+      "storage_room_is_not_runtime_usage": true,
+      "review_depth": "representative_pose_comparison",
+      "classification_status": "suggested_visual_only",
+      "identity_candidate": null,
+      "candidate_group": null,
+      "group_status": null,
+      "example": {
+        "animation": 1,
+        "facing": 180,
+        "tick": 0,
+        "page": "costumes/C033-01.png",
+        "tile": 3
+      },
+      "inventory_counts": {
+        "playable": 20,
+        "empty": 4,
+        "no_drawable": 0,
+        "pages": 2,
+        "sampled_poses": 44
+      },
+      "observation": "Grey-coated bearded man"
+    },
+    {
+      "key": "costume:37",
+      "storage_room": 28,
+      "storage_room_is_not_runtime_usage": true,
+      "review_depth": "all_detailed_sample_pages",
+      "classification_status": "suggested_visual_only",
+      "identity_candidate": "Scumm Bar cook",
+      "candidate_group": "scumm-bar-cook",
+      "group_status": "suggested",
+      "example": {
+        "animation": 6,
+        "facing": 180,
+        "tick": 1,
+        "page": "costumes/C037-01.png",
+        "tile": 8
+      },
+      "inventory_counts": {
+        "playable": 12,
+        "empty": 34,
+        "no_drawable": 1,
+        "pages": 1,
+        "sampled_poses": 33
+      },
+      "observation": "Cook upper body; arms, falling and splash-like components"
+    },
+    {
+      "key": "costume:41",
+      "storage_room": 35,
+      "storage_room_is_not_runtime_usage": true,
+      "review_depth": "all_detailed_sample_pages",
+      "classification_status": "suggested_visual_only",
+      "identity_candidate": "Men of Low Moral Fiber",
+      "candidate_group": null,
+      "group_status": null,
+      "example": {
+        "animation": 1,
+        "facing": 180,
+        "tick": 5,
+        "page": "costumes/C041-01.png",
+        "tile": 3
+      },
+      "inventory_counts": {
+        "playable": 23,
+        "empty": 60,
+        "no_drawable": 0,
+        "pages": 2,
+        "sampled_poses": 62
+      },
+      "observation": "Group of three people; individual head and arm fragments"
+    },
+    {
+      "key": "costume:45",
+      "storage_room": 44,
+      "storage_room_is_not_runtime_usage": true,
+      "review_depth": "all_detailed_sample_pages",
+      "classification_status": "suggested_visual_only",
+      "identity_candidate": "Carla",
+      "candidate_group": "carla",
+      "group_status": "suggested",
+      "example": {
+        "animation": 1,
+        "facing": 90,
+        "tick": 0,
+        "page": "costumes/C045-01.png",
+        "tile": 3
+      },
+      "inventory_counts": {
+        "playable": 56,
+        "empty": 27,
+        "no_drawable": 0,
+        "pages": 5,
+        "sampled_poses": 190
+      },
+      "observation": "Green-clothed sword fighter, legs and upper-body selections"
+    },
+    {
+      "key": "costume:51",
+      "storage_room": 70,
+      "storage_room_is_not_runtime_usage": true,
+      "review_depth": "representative_pose_comparison",
+      "classification_status": "suggested_visual_only",
+      "identity_candidate": null,
+      "candidate_group": null,
+      "group_status": null,
+      "example": {
+        "animation": 7,
+        "facing": 270,
+        "tick": 2,
+        "page": "costumes/C051-01.png",
+        "tile": 11
+      },
+      "inventory_counts": {
+        "playable": 12,
+        "empty": 4,
+        "no_drawable": 16,
+        "pages": 1,
+        "sampled_poses": 36
+      },
+      "observation": "Blue outline/fragment of humanoid silhouette"
+    },
+    {
+      "key": "costume:53",
+      "storage_room": 77,
+      "storage_room_is_not_runtime_usage": true,
+      "review_depth": "representative_pose_comparison",
+      "classification_status": "suggested_visual_only",
+      "identity_candidate": null,
+      "candidate_group": null,
+      "group_status": null,
+      "example": {
+        "animation": 6,
+        "facing": 180,
+        "tick": 14,
+        "page": "costumes/C053-01.png",
+        "tile": 9
+      },
+      "inventory_counts": {
+        "playable": 9,
+        "empty": 18,
+        "no_drawable": 0,
+        "pages": 1,
+        "sampled_poses": 12
+      },
+      "observation": "Ghost-like figure holding a long object"
+    },
+    {
+      "key": "costume:54",
+      "storage_room": 77,
+      "storage_room_is_not_runtime_usage": true,
+      "review_depth": "representative_pose_comparison",
+      "classification_status": "suggested_visual_only",
+      "identity_candidate": null,
+      "candidate_group": null,
+      "group_status": null,
+      "example": {
+        "animation": 2,
+        "facing": 180,
+        "tick": 5,
+        "page": "costumes/C054-01.png",
+        "tile": 7
+      },
+      "inventory_counts": {
+        "playable": 36,
+        "empty": 8,
+        "no_drawable": 0,
+        "pages": 3,
+        "sampled_poses": 100
+      },
+      "observation": "Ghost-like skeletal pirate"
+    },
+    {
+      "key": "costume:69",
+      "storage_room": 19,
+      "storage_room_is_not_runtime_usage": true,
+      "review_depth": "all_detailed_sample_pages",
+      "classification_status": "suggested_visual_only",
+      "identity_candidate": "Meathook",
+      "candidate_group": "meathook",
+      "group_status": "suggested",
+      "example": {
+        "animation": 1,
+        "facing": 180,
+        "tick": 0,
+        "page": "costumes/C069-01.png",
+        "tile": 3
+      },
+      "inventory_counts": {
+        "playable": 13,
+        "empty": 32,
+        "no_drawable": 2,
+        "pages": 2,
+        "sampled_poses": 28
+      },
+      "observation": "Seated muscular man; partial head and body selections"
+    },
+    {
+      "key": "costume:70",
+      "storage_room": 19,
+      "storage_room_is_not_runtime_usage": true,
+      "review_depth": "all_detailed_sample_pages",
+      "classification_status": "suggested_visual_only",
+      "identity_candidate": "Carla",
+      "candidate_group": "carla",
+      "group_status": "suggested",
+      "example": {
+        "animation": 6,
+        "facing": 180,
+        "tick": 0,
+        "page": "costumes/C070-01.png",
+        "tile": 7
+      },
+      "inventory_counts": {
+        "playable": 12,
+        "empty": 33,
+        "no_drawable": 2,
+        "pages": 1,
+        "sampled_poses": 21
+      },
+      "observation": "Seated green-clothed woman; partial head and torso"
+    },
+    {
+      "key": "costume:71",
+      "storage_room": 19,
+      "storage_room_is_not_runtime_usage": true,
+      "review_depth": "all_detailed_sample_pages",
+      "classification_status": "suggested_visual_only",
+      "identity_candidate": "Possibly Otis",
+      "candidate_group": null,
+      "group_status": null,
+      "example": {
+        "animation": 1,
+        "facing": 180,
+        "tick": 0,
+        "page": "costumes/C071-01.png",
+        "tile": 3
+      },
+      "inventory_counts": {
+        "playable": 18,
+        "empty": 27,
+        "no_drawable": 2,
+        "pages": 2,
+        "sampled_poses": 33
+      },
+      "observation": "Reclining moustached man with cup"
+    },
+    {
+      "key": "costume:75",
+      "storage_room": 20,
+      "storage_room_is_not_runtime_usage": true,
+      "review_depth": "representative_pose_comparison",
+      "classification_status": "suggested_visual_only",
+      "identity_candidate": null,
+      "candidate_group": null,
+      "group_status": null,
+      "example": {
+        "animation": 2,
+        "facing": 180,
+        "tick": 2,
+        "page": "costumes/C075-01.png",
+        "tile": 7
+      },
+      "inventory_counts": {
+        "playable": 28,
+        "empty": 7,
+        "no_drawable": 4,
+        "pages": 3,
+        "sampled_poses": 82
+      },
+      "observation": "Pirate with hat and brown vest"
+    },
+    {
+      "key": "costume:77",
+      "storage_room": 53,
+      "storage_room_is_not_runtime_usage": true,
+      "review_depth": "all_detailed_sample_pages",
+      "classification_status": "suggested_visual_only",
+      "identity_candidate": "Elaine",
+      "candidate_group": "elaine",
+      "group_status": "suggested",
+      "example": {
+        "animation": 1,
+        "facing": 180,
+        "tick": 0,
+        "page": "costumes/C077-01.png",
+        "tile": 3
+      },
+      "inventory_counts": {
+        "playable": 20,
+        "empty": 4,
+        "no_drawable": 0,
+        "pages": 2,
+        "sampled_poses": 44
+      },
+      "observation": "Red-haired woman with purple jacket; directional head selections"
+    },
+    {
+      "key": "costume:87",
+      "storage_room": 49,
+      "storage_room_is_not_runtime_usage": true,
+      "review_depth": "representative_pose_comparison",
+      "classification_status": "suggested_visual_only",
+      "identity_candidate": null,
+      "candidate_group": null,
+      "group_status": null,
+      "example": {
+        "animation": 6,
+        "facing": 180,
+        "tick": 0,
+        "page": "costumes/C087-02.png",
+        "tile": 5
+      },
+      "inventory_counts": {
+        "playable": 72,
+        "empty": 46,
+        "no_drawable": 0,
+        "pages": 6,
+        "sampled_poses": 224
+      },
+      "observation": "Striped-shirt sword fighter; visible partial body"
+    },
+    {
+      "key": "costume:93",
+      "storage_room": 59,
+      "storage_room_is_not_runtime_usage": true,
+      "review_depth": "all_detailed_sample_pages",
+      "classification_status": "suggested_visual_only",
+      "identity_candidate": "LeChuck",
+      "candidate_group": "lechuck",
+      "group_status": "suggested",
+      "example": {
+        "animation": 6,
+        "facing": 180,
+        "tick": 19,
+        "page": "costumes/C093-01.png",
+        "tile": 1
+      },
+      "inventory_counts": {
+        "playable": 1,
+        "empty": 22,
+        "no_drawable": 4,
+        "pages": 1,
+        "sampled_poses": 4
+      },
+      "observation": "Ghost pirate changing size/pose"
+    },
+    {
+      "key": "costume:96",
+      "storage_room": 72,
+      "storage_room_is_not_runtime_usage": true,
+      "review_depth": "all_detailed_sample_pages",
+      "classification_status": "suggested_visual_only",
+      "identity_candidate": "LeChuck",
+      "candidate_group": "lechuck",
+      "group_status": "suggested",
+      "example": {
+        "animation": 7,
+        "facing": 180,
+        "tick": 11,
+        "page": "costumes/C096-01.png",
+        "tile": 3
+      },
+      "inventory_counts": {
+        "playable": 4,
+        "empty": 28,
+        "no_drawable": 3,
+        "pages": 1,
+        "sampled_poses": 13
+      },
+      "observation": "Uniformed man to ghost-pirate-like transformation and effects"
+    },
+    {
+      "key": "costume:99",
+      "storage_room": 59,
+      "storage_room_is_not_runtime_usage": true,
+      "review_depth": "all_detailed_sample_pages",
+      "classification_status": "suggested_visual_only",
+      "identity_candidate": "LeChuck scene component",
+      "candidate_group": "lechuck",
+      "group_status": "suggested",
+      "example": {
+        "animation": 10,
+        "facing": 0,
+        "tick": 8,
+        "page": "costumes/C099-01.png",
+        "tile": 6
+      },
+      "inventory_counts": {
+        "playable": 7,
+        "empty": 38,
+        "no_drawable": 3,
+        "pages": 1,
+        "sampled_poses": 25
+      },
+      "observation": "Compound ghost pirate and Guybrush-like figure; do not treat as standalone actor"
+    },
+    {
+      "key": "costume:104",
+      "storage_room": 35,
+      "storage_room_is_not_runtime_usage": true,
+      "review_depth": "representative_pose_comparison",
+      "classification_status": "suggested_visual_only",
+      "identity_candidate": null,
+      "candidate_group": null,
+      "group_status": null,
+      "example": {
+        "animation": 2,
+        "facing": 180,
+        "tick": 2,
+        "page": "costumes/C104-01.png",
+        "tile": 7
+      },
+      "inventory_counts": {
+        "playable": 22,
+        "empty": 4,
+        "no_drawable": 0,
+        "pages": 2,
+        "sampled_poses": 52
+      },
+      "observation": "Cyan ghost-like human figure"
+    },
+    {
+      "key": "costume:105",
+      "storage_room": 83,
+      "storage_room_is_not_runtime_usage": true,
+      "review_depth": "representative_pose_comparison",
+      "classification_status": "suggested_visual_only",
+      "identity_candidate": null,
+      "candidate_group": null,
+      "group_status": null,
+      "example": {
+        "animation": 2,
+        "facing": 270,
+        "tick": 5,
+        "page": "costumes/C105-01.png",
+        "tile": 3
+      },
+      "inventory_counts": {
+        "playable": 16,
+        "empty": 16,
+        "no_drawable": 2,
+        "pages": 2,
+        "sampled_poses": 40
+      },
+      "observation": "Blue figure in red hat"
+    },
+    {
+      "key": "costume:107",
+      "storage_room": 60,
+      "storage_room_is_not_runtime_usage": true,
+      "review_depth": "representative_pose_comparison",
+      "classification_status": "suggested_visual_only",
+      "identity_candidate": "Circus performers and equipment",
+      "candidate_group": null,
+      "group_status": null,
+      "example": {
+        "animation": 17,
+        "facing": 90,
+        "tick": 3,
+        "page": "costumes/C107-02.png",
+        "tile": 10
+      },
+      "inventory_counts": {
+        "playable": 23,
+        "empty": 41,
+        "no_drawable": 10,
+        "pages": 2,
+        "sampled_poses": 67
+      },
+      "observation": "Performers with wheeled apparatus"
+    },
+    {
+      "key": "costume:109",
+      "storage_room": 45,
+      "storage_room_is_not_runtime_usage": true,
+      "review_depth": "all_detailed_sample_pages",
+      "classification_status": "suggested_visual_only",
+      "identity_candidate": "Elaine",
+      "candidate_group": "elaine",
+      "group_status": "suggested",
+      "example": {
+        "animation": 8,
+        "facing": 270,
+        "tick": 11,
+        "page": "costumes/C109-01.png",
+        "tile": 9
+      },
+      "inventory_counts": {
+        "playable": 10,
+        "empty": 20,
+        "no_drawable": 4,
+        "pages": 1,
+        "sampled_poses": 40
+      },
+      "observation": "Purple-jacketed woman and rope-only selections"
+    },
+    {
+      "key": "costume:115",
+      "storage_room": 45,
+      "storage_room_is_not_runtime_usage": true,
+      "review_depth": "all_detailed_sample_pages",
+      "classification_status": "suggested_visual_only",
+      "identity_candidate": "LeChuck",
+      "candidate_group": "lechuck",
+      "group_status": "suggested",
+      "example": {
+        "animation": 8,
+        "facing": 270,
+        "tick": 13,
+        "page": "costumes/C115-01.png",
+        "tile": 7
+      },
+      "inventory_counts": {
+        "playable": 10,
+        "empty": 24,
+        "no_drawable": 4,
+        "pages": 1,
+        "sampled_poses": 34
+      },
+      "observation": "Ghost pirate, vertical effect, skeleton sequences"
+    },
+    {
+      "key": "costume:116",
+      "storage_room": 85,
+      "storage_room_is_not_runtime_usage": true,
+      "review_depth": "all_detailed_sample_pages",
+      "classification_status": "suggested_visual_only",
+      "identity_candidate": "LeChuck",
+      "candidate_group": "lechuck",
+      "group_status": "suggested",
+      "example": {
+        "animation": 1,
+        "facing": 270,
+        "tick": 0,
+        "page": "costumes/C116-01.png",
+        "tile": 1
+      },
+      "inventory_counts": {
+        "playable": 8,
+        "empty": 20,
+        "no_drawable": 0,
+        "pages": 1,
+        "sampled_poses": 8
+      },
+      "observation": "Bearded skull pirate close-up; repeated still pose"
+    }
+  ],
+  "cel_comparison": {
+    "method": "Same nontrivial mapped-index cel signature definition as Guybrush report; compared distinct signature sets across 14 selected pairs, each selected resource hash verified; all pairs had zero exact intersections. This does not disprove shared identities.",
+    "pairs": [
+      {
+        "a": 2,
+        "b": 69,
+        "shared": 0
+      },
+      {
+        "a": 25,
+        "b": 45,
+        "shared": 0
+      },
+      {
+        "a": 25,
+        "b": 70,
+        "shared": 0
+      },
+      {
+        "a": 45,
+        "b": 70,
+        "shared": 0
+      },
+      {
+        "a": 26,
+        "b": 37,
+        "shared": 0
+      },
+      {
+        "a": 77,
+        "b": 109,
+        "shared": 0
+      },
+      {
+        "a": 23,
+        "b": 96,
+        "shared": 0
+      },
+      {
+        "a": 32,
+        "b": 93,
+        "shared": 0
+      },
+      {
+        "a": 32,
+        "b": 96,
+        "shared": 0
+      },
+      {
+        "a": 32,
+        "b": 99,
+        "shared": 0
+      },
+      {
+        "a": 32,
+        "b": 115,
+        "shared": 0
+      },
+      {
+        "a": 32,
+        "b": 116,
+        "shared": 0
+      },
+      {
+        "a": 93,
+        "b": 99,
+        "shared": 0
+      },
+      {
+        "a": 96,
+        "b": 115,
+        "shared": 0
+      }
+    ],
+    "scan_errors": 0
+  },
+  "production_overlay_changed": false
+}

@@ -1,0 +1,355 @@
+{
+  "schema": "scummbucket-mi2-c5-cold-start-summary/1",
+  "game": "monkey2",
+  "edition": "dos-vga",
+  "edition_confidence": "SCUMM v5 structure and exact archive fingerprint; not a new retail-edition determination",
+  "archive_sha256": "fa23ba097c30a66df9fbaf436d0381cd4747220ce7a2b315290dea167535d0cf",
+  "members": [
+    {
+      "name": "mi2/MONKEY2.000",
+      "size": 11135,
+      "sha256": "cde7aa8980317e3a750fbb3b49884cdddaf1ff3d4231a0c840b22cceed9033f1"
+    },
+    {
+      "name": "mi2/MONKEY2.001",
+      "size": 9080329,
+      "sha256": "ad045372e0d49626503bb50fca29a687ec8e01ef75d9b8bca702a366d143819e"
+    }
+  ],
+  "source_commit": "c882a3504410d4712ca328190f717915821cc67b",
+  "coverage": {
+    "room_bundles": 110,
+    "directory_slots": 199,
+    "unused": 37,
+    "linked_opened": 162,
+    "unresolved_directory_links": 0,
+    "physical_costume_chunks": 164,
+    "declared_selections": 7193,
+    "drawable": 3198,
+    "visually_changing": 1812,
+    "costumes_with_drawable": 161,
+    "costumes_with_changing": 154,
+    "first_span_pose_hashes": 49598,
+    "additional_recurrence_ticks": 41357,
+    "counts": {
+      "empty": 3719,
+      "static_pose": 1386,
+      "repeating_visual_sequence": 938,
+      "changing_then_hold": 864,
+      "no_drawable_cold_start": 257,
+      "intro_then_cycle": 10,
+      "bounded_unexamined": 7,
+      "decode_failed": 12
+    }
+  },
+  "unlinked_physical_costumes": [
+    {
+      "room": 36,
+      "offset": 2883634,
+      "size": 17978,
+      "sha256": "2db033e77fa9ecfee334003e221fd62a872eb1fbb61b746487e58f056933d70a"
+    },
+    {
+      "room": 37,
+      "offset": 2928840,
+      "size": 10346,
+      "sha256": "ab0b03580aff213591286f71223f0757c38fcbb78c5a515f3b07f2d38cae2164"
+    }
+  ],
+  "failure": {
+    "costume": 129,
+    "slots": [
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15
+    ],
+    "size": 169,
+    "sha256": "6ba5fb15dd825567e521fb55c079dcb27ea88c3930fed3fd23cc13404d6f452b",
+    "reason": "truncated cel",
+    "prior_evidence": "docs/M4_ASSET_COVERAGE.md"
+  },
+  "bounded_selections": [
+    {
+      "costume": 77,
+      "slot": 16,
+      "cursor_period_ticks": 572880
+    },
+    {
+      "costume": 77,
+      "slot": 17,
+      "cursor_period_ticks": 572880
+    },
+    {
+      "costume": 77,
+      "slot": 18,
+      "cursor_period_ticks": 86955
+    },
+    {
+      "costume": 96,
+      "slot": 16,
+      "cursor_period_ticks": 572880
+    },
+    {
+      "costume": 96,
+      "slot": 17,
+      "cursor_period_ticks": 572880
+    },
+    {
+      "costume": 134,
+      "slot": 16,
+      "cursor_period_ticks": 572880
+    },
+    {
+      "costume": 134,
+      "slot": 17,
+      "cursor_period_ticks": 81840
+    }
+  ],
+  "tick_cap_including_second_period": 100000,
+  "independent_audit": {
+    "method": "Bounded independent v5 directory and physical chunk scan; classic COST cel/cursor decode; indexed and alpha Pillow composition; canonical anchor-relative SHA-256 and complete intro/period plus second period checks.",
+    "mi1_regression": {
+      "slots": 4667,
+      "pose_hashes": 51970,
+      "mismatches": 0
+    }
+  },
+  "native_core": {
+    "scope": "Exact source fragments verified against established C3 SHA-256; native ClassicCostume, compose, CostumePlayback, preview_canvas and audit_selection on independently extracted MI2 chunks; 12 shared fields compared per slot, zero mismatches.",
+    "source_sha256": [
+      "15245d457a20949d1e010ea8a02af1778f899544bcbfafa3f093108dfc8d71fd",
+      "2a749c160258efcf37dfe38538cebe372a4a9fa5ee4bb1a7e79eb1103aa2a3b7",
+      "654724c78f42ba5970abc301fc74e88ac0c37f333ef035c197e13bbcca6f1692",
+      "2165084cb101c21205d10bf789f612c3efc8bdf0b9b2e3d36ec67e5140bdb4de"
+    ],
+    "slots": 7193,
+    "pose_hashes": 49598,
+    "mismatches": 0,
+    "elapsed_seconds": 14.477
+  },
+  "native_adapter": {
+    "module": "scummbucket/costume_pose_audit.py",
+    "commit": "82c33cc193b0c5c99718ba921c4a008adbe071ec",
+    "test_commit": "ff01f58690b83c3ac471c3a93e08b9be791b9e9f",
+    "ci_run": 581,
+    "ci_run_id": 47640450320,
+    "ci_conclusion": "success",
+    "source_fragment_sha256": "6c480e81a2e75c713747bc4c36408105e0370f792b6cd383ce9d890172078088",
+    "source_fragment_fnv32": 3427683112,
+    "directory_rows_matched": 199,
+    "exact_selection_rows_matched": 7193,
+    "scope": "Native adapter and audit_archive run with independently constructed inspector-shaped report. Actual inspect_archive, full installed package and complete CLI not run on private MI2 fixture."
+  },
+  "private_outputs": [
+    {
+      "file": "MI2_C5_pose_audit.json",
+      "sha256": "cbc8129cf6ceba96b6e2f8a09bb009be36763b8a45e78a54b8192adf5477e69b",
+      "bytes": 4933582
+    },
+    {
+      "file": "MI2_C5_native_core_comparison.json",
+      "sha256": "9761d0cc78e1a5d693a92cb409f6bba8dbdec23ad84a881a6ec5c901337e70d2",
+      "bytes": 4894443
+    },
+    {
+      "file": "MI2_C5_native_adapter_audit.json",
+      "sha256": "14767f47e6772912d42afce59ef34f750becc5adc60903180370af8b65f517ab",
+      "bytes": 4967010
+    },
+    {
+      "file": "MI2_C5_visual_overview.zip",
+      "sha256": "b4bfb59b1fba08093590b137cd5626840ae4801e1f5bf774058a3337d163416b",
+      "bytes": 419966,
+      "manifest_sha256": "8dbe64365657a9bed56e35151a413ba71a47e072956ac42e8dc1c11b43e7fbee",
+      "sheets": 7,
+      "costumes": 162,
+      "visible": 161,
+      "sampled_pose_hashes_matched": 6724,
+      "method": "Sample first/middle/last first-span ticks of all drawable selections; choose largest opaque sample per costume for navigation. Storage-room CLUT; no original runtime context asserted. Representative review pack, not exhaustive visual identity review."
+    }
+  ],
+  "existing_semantics": {
+    "source_blob": "88333280cc753a4dd4a5de836c1ce87063c42a09",
+    "annotations": [
+      {
+        "game": "monkey2",
+        "edition": "dos-vga",
+        "key": "costume:16",
+        "classification": "character",
+        "display_name": "Largo",
+        "verification": "verified",
+        "tags": [
+          "actor",
+          "woodtick"
+        ],
+        "evidence": [
+          "docs/M4_ASSET_COVERAGE.md, Largo's Woodtick costume: the forced Room 7 runtime trace links actor 6 to costume 16."
+        ],
+        "character_group": {
+          "id": "largo",
+          "name": "Largo",
+          "verification": "suggested",
+          "evidence": [
+            "Visual comparison of the owner's M5 contact sheet, 4 December 2026; identity and original usage remain provisional."
+          ]
+        }
+      },
+      {
+        "game": "monkey2",
+        "edition": "dos-vga",
+        "key": "costume:76",
+        "classification": "creature",
+        "display_name": "Piano performer",
+        "verification": "verified",
+        "tags": [
+          "piano",
+          "bloody-lip"
+        ],
+        "evidence": [
+          "docs/M3_ROOM9_PIANO_EVIDENCE.md: Room 9 local script 217 selects costume 76 for actor 10; the M3 headless playback and accepted Room 9 preview show the creature performing."
+        ]
+      },
+      {
+        "game": "monkey2",
+        "edition": "dos-vga",
+        "key": "costume:1",
+        "classification": "character",
+        "display_name": "Possible Guybrush variant",
+        "verification": "suggested",
+        "evidence": [
+          "Visual review of the owner's M5 contact sheet, 4 December 2026; original identity and usage remain unverified."
+        ],
+        "character_group": {
+          "id": "guybrush",
+          "name": "Guybrush Threepwood",
+          "verification": "suggested",
+          "evidence": [
+            "Visual comparison of the owner's M5 contact sheet, 4 December 2026; identity and original usage remain provisional."
+          ]
+        }
+      },
+      {
+        "game": "monkey2",
+        "edition": "dos-vga",
+        "key": "costume:50",
+        "classification": "character",
+        "display_name": "Possible Guybrush variant",
+        "verification": "suggested",
+        "evidence": [
+          "Visual review of the owner's M5 contact sheet, 4 December 2026; original identity and usage remain unverified."
+        ],
+        "character_group": {
+          "id": "guybrush",
+          "name": "Guybrush Threepwood",
+          "verification": "suggested",
+          "evidence": [
+            "Visual comparison of the owner's M5 contact sheet, 4 December 2026; identity and original usage remain provisional."
+          ]
+        }
+      },
+      {
+        "game": "monkey2",
+        "edition": "dos-vga",
+        "key": "costume:83",
+        "classification": "character",
+        "display_name": "Possible Guybrush variant",
+        "verification": "suggested",
+        "evidence": [
+          "Visual review of the owner's M5 contact sheet, 4 December 2026; original identity and usage remain unverified."
+        ],
+        "character_group": {
+          "id": "guybrush",
+          "name": "Guybrush Threepwood",
+          "verification": "suggested",
+          "evidence": [
+            "Visual comparison of the owner's M5 contact sheet, 4 December 2026; identity and original usage remain provisional."
+          ]
+        }
+      },
+      {
+        "game": "monkey2",
+        "edition": "dos-vga",
+        "key": "costume:131",
+        "classification": "character",
+        "display_name": "Possible Guybrush variant",
+        "verification": "suggested",
+        "evidence": [
+          "Visual review of the owner's M5 contact sheet, 4 December 2026; original identity and usage remain unverified."
+        ],
+        "character_group": {
+          "id": "guybrush",
+          "name": "Guybrush Threepwood",
+          "verification": "suggested",
+          "evidence": [
+            "Visual comparison of the owner's M5 contact sheet, 4 December 2026; identity and original usage remain provisional."
+          ]
+        }
+      },
+      {
+        "game": "monkey2",
+        "edition": "dos-vga",
+        "key": "costume:147",
+        "classification": "character",
+        "display_name": "Possible Guybrush with fishing rod",
+        "verification": "suggested",
+        "evidence": [
+          "Visual review of the owner's M5 contact sheet, 4 December 2026; original identity and usage remain unverified."
+        ],
+        "character_group": {
+          "id": "guybrush",
+          "name": "Guybrush Threepwood",
+          "verification": "suggested",
+          "evidence": [
+            "Visual comparison of the owner's M5 contact sheet, 4 December 2026; identity and original usage remain provisional."
+          ]
+        }
+      },
+      {
+        "game": "monkey2",
+        "edition": "dos-vga",
+        "key": "costume:99",
+        "classification": "character",
+        "display_name": "Possible Largo variant",
+        "verification": "suggested",
+        "evidence": [
+          "Visual review of the owner's M5 contact sheet, 4 December 2026; original identity and usage remain unverified."
+        ],
+        "character_group": {
+          "id": "largo",
+          "name": "Largo",
+          "verification": "suggested",
+          "evidence": [
+            "Visual comparison of the owner's M5 contact sheet, 4 December 2026; identity and original usage remain provisional."
+          ]
+        }
+      },
+      {
+        "game": "monkey2",
+        "edition": "dos-vga",
+        "key": "costume:18",
+        "classification": "character",
+        "display_name": "Possible gardener",
+        "verification": "suggested",
+        "evidence": [
+          "Visual review of the owner's M5 contact sheet, 4 December 2026; original identity and usage remain unverified."
+        ]
+      }
+    ],
+    "production_changed": false
+  },
+  "limitations": [
+    "No new semantic identity or character group claims. Full visual classification remains pending; existing annotations preserved verbatim.",
+    "Two unlinked physical resources do not receive invented costume IDs; seven bounded and 12 failed selections are explicit.",
+    "Cold-start analysis does not verify original initialization, runtime palettes, timing or script triggers.",
+    "No copyrighted game bytes or media committed. Full native private-fixture CLI check outstanding."
+  ]
+}

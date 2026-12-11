@@ -52,7 +52,20 @@ None of this is in Git.
 When a rendition could not be rendered, the preview note says why in plain words:
 - **Silent by design**: for example, MI1's PC-speaker versions of music 101–103, 108, 109 and
   114–116 set up their channels and end without a single note.
+- **Silent by design** (MI2): sound 130's AdLib and MT-32 versions put all 13 notes on an iMUSE
+  part that is allocated switched off, and nothing in the sound switches it on. No DOS script starts
+  sound 130. Its General MIDI preview, labelled as an approximation, is the only option offered.
 - **Unsupported**: the external renderer produced silence or failed, and the reason is given.
+
+## Results on the owner's machine (11 December 2026)
+
+| Game | Renditions | Native | Silent by design | Unsupported |
+| --- | --- | --- | --- | --- |
+| MI1 DOS VGA floppy | 199 (90 AdLib, 19 MT-32, 90 PC speaker) | 191 | 8 (PC-speaker music 101–103, 108, 109, 114–116) | 0 |
+| MI2 DOS VGA | 401 (194 AdLib, 142 MT-32, 65 PC speaker) | 399 | 2 (sound 130, AdLib and MT-32) | 0 |
+
+MI2's 8 Sound Blaster samples (sounds 11, 13, 25, 26, 63 and 70–72) are decoded at import and all
+play. MI1 has 15 empty sound slots with no data.
 
 ## Exporting music
 
@@ -69,6 +82,12 @@ version with the real instruments, as one standalone pass.
 - Capture length is one full pass of the longest MIDI rendition plus 3 s, from the music-labels
   index, which is built from the game files if missing. Effects with no MIDI length get 12 s. This is
   AUTHORED, and the ending note above says what the capture shows.
-- "Silent by design" is ARCHIVE DECODED. A walk of the `WA` byte code finds no note before the
-  channel ends, and the renderer's own run produced silence. See
+- "Silent by design" is ARCHIVE DECODED and agrees with the renderer's silent run. For MI1 PC
+  speaker, a walk of the `WA` byte code finds no note before the channel ends. For MI2 iMUSE, the
+  allocate-part sysex leaves the part-on bit clear and no other message could set it. Those
+  semantics were read from ScummVM's `imuse/sysex_scumm.cpp`; no code was copied. Out of all 336
+  MI2 MIDI renditions, the check flags only sound 130.
+- Ending notes use the last sample louder than 64 (about -54 dBFS, AUTHORED threshold). The
+  PC-speaker player leaves a faint hum after a sound ends, so the last non-zero sample would
+  otherwise read as "still playing". See
   `docs/research/MI1_EFFECTS_FORMATS_20261207.md` for the format.

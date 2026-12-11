@@ -198,9 +198,82 @@ def wa_notes(chunk):
     return results
 
 
-def silent_by_design(catalogue, source, sound):
-    """Plain reason when a PC-speaker rendition holds no notes, else ``None``."""
-    if catalogue["game"] != "monkey":
+# iMUSE sysex commands (manufacturer 0x7D) that cannot switch a part on. Semantics read from ScummVM's
+# imuse/sysex_scumm.cpp (no code copied): 0 allocate part, 1 shut down part, 2 start of song,
+# 16/17 AdLib instrument, 48 hook jump, 49 hook transpose, 64 marker, 80/81 loop.
+_IMUSE_HARMLESS = {0, 1, 2, 16, 17, 48, 49, 64, 80, 81}
+
+
+def imuse_parts_off(midi):
+    """``(notes, reason)`` when every note of an iMUSE MIDI sits on a part allocated switched off.
+
+    The allocate-part sysex (F0 7D 00 ch, then nibble pairs) carries a part-on bit in decoded byte 1.
+    Returns ``None`` when any noted channel is on, has no allocation, or another sysex could turn
+    a part on (hook part-on/off, parameter adjust, unknown commands): only then is the claim safe.
+    """
+    if midi[:4] != b"MThd":
+        return None
+    cursor, allocated, noted, notes = 8 + int.from_bytes(midi[4:8], "big"), {}, set(), 0
+    while cursor + 8 <= len(midi):
+        size = int.from_bytes(midi[cursor + 4:cursor + 8], "big")
+        track, cursor = midi[cursor + 8:cursor + 8 + size], cursor + 8 + size
+        if midi[cursor - 8 - size:cursor - size - 4] != b"MTrk":
+            return None
+        index, status = 0, 0
+
+        def varlen():
+            nonlocal index
+            value = 0
+            while True:
+                byte = track[index]
+                index += 1
+                value = (value << 7) | (byte & 0x7F)
+                if not byte & 0x80:
+                    return value
+
+        try:
+            while index < len(track):
+                varlen()
+                byte = track[index]
+                if byte == 0xFF:
+                    index += 2
+                    length = varlen()  # read first: varlen() moves index
+                    index += length
+                    continue
+                if byte in (0xF0, 0xF7):
+                    index += 1
+                    length = varlen()
+                    body = track[index:index + length]
+                    index += length
+                    if body[:1] != b"\x7d":
+                        continue
+                    command = body[1] if len(body) > 1 else None
+                    if command not in _IMUSE_HARMLESS:
+                        return None
+                    if command == 0 and len(body) > 4:
+                        flags = ((body[3] << 4) & 0xFF) | (body[4] & 0x0F)
+                        allocated[body[2] & 0x0F] = bool(flags & 0x01)
+                    continue
+                if byte & 0x80:
+                    status = byte
+                    index += 1
+                kind = status >> 4
+                if kind == 0x9 and track[index + 1]:
+                    noted.add(status & 0x0F)
+                    notes += 1
+                index += 1 if kind in (0xC, 0xD) else 2
+        except IndexError:
+            return None
+    if not noted or any(allocated.get(channel) is not False for channel in noted):
+        return None
+    return notes, sorted(noted)
+
+
+def silent_by_design(catalogue, source, sound, hardware="pcspk"):
+    """Plain reason when a rendition provably plays nothing, else ``None``."""
+    if catalogue["game"] == "monkey2" and hardware in ("adlib", "mt32"):
+        return _imuse_silent(source, sound, hardware)
+    if catalogue["game"] != "monkey" or hardware != "pcspk":
         return None
     from .archive_v4 import V4Archive
 
@@ -217,6 +290,35 @@ def silent_by_design(catalogue, source, sound):
     if channels and not any(notes for _, notes, _ in channels):
         return (f"Silent by design: the game's PC-speaker version of sound {sound} sets up its channels and "
                 f"ends without a single note ({len(chunk)} bytes). The original PC speaker plays nothing here.")
+    return None
+
+
+def _imuse_silent(source, sound, hardware):
+    from tempfile import TemporaryDirectory
+
+    from .music import inventory
+
+    tag = {"adlib": "ADL", "mt32": "ROL"}[hardware]
+    with TemporaryDirectory(prefix="scummbucket-imuse-") as temporary:
+        folder = Path(temporary) / "inventory"
+        try:
+            inventory(source, folder, {sound})
+            rows = json.loads((folder / "inventory.json").read_bytes())["sounds"]
+        except (OSError, ValueError, KeyError):
+            return None
+        for entry in rows:
+            for index, rendition in enumerate(entry.get("renditions", ())):
+                path = folder / f"{entry['id']:03d}_{index:02d}.mid"
+                if entry["id"] != sound or rendition.get("tag", "").strip() != tag or not path.is_file():
+                    continue
+                found = imuse_parts_off(path.read_bytes())
+                if found:
+                    notes, channels = found
+                    return (f"Silent by design: sound {sound}'s {HARDWARE_TITLES[hardware]} version has {notes} "
+                            f"notes, but the only instrument part{'s' if len(channels) > 1 else ''} they use "
+                            "(MIDI channel " + ", ".join(str(channel + 1) for channel in channels) + ") "
+                            "is set up switched off, and nothing in the sound switches it on. Only a game "
+                            "script could turn it on.")
     return None
 
 
@@ -374,10 +476,10 @@ def render_library(catalogue, source, renderer, folder, *, runtime_bin=None, rom
                  default_seconds=EFFECT_SECONDS, progress=progress, cancelled=cancelled)
     silent = {}
     for row in report["renditions"]:
-        if row.get("status") == "failed" and row["hardware"] == "pcspk":
-            reason = silent_by_design(catalogue, source_archive or game, row["sound"])
+        if row.get("status") == "failed":
+            reason = silent_by_design(catalogue, source_archive or game, row["sound"], row["hardware"])
             if reason:
-                silent[row["sound"], "pcspk"] = reason
+                silent[row["sound"], row["hardware"]] = reason
     previous = read_status(folder)
     rows = outcomes(report, jobs, silent=silent)
     if previous and sounds is not None:

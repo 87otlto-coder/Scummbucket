@@ -65,6 +65,33 @@ class PcSpeakerTests(unittest.TestCase):
             native_audio.wa_notes(b"\x10\x00\x00\x00AD" + bytes(10))
 
 
+def smf(*events):
+    track = b"".join(events) + b"\x00\xff\x2f\x00"
+    return (b"MThd" + (6).to_bytes(4, "big") + b"\x00\x00\x00\x01\x01\xe0" + b"MTrk"
+            + len(track).to_bytes(4, "big") + track)
+
+
+def allocate(on):
+    # F0, length, 7D 00 (allocate part) channel 0, nibble pairs: flags (part on = bit 0), priority, volume.
+    body = bytes([0x7D, 0x00, 0x00, 0x00, 0x03 if on else 0x02, 0x00, 0x00, 0x07, 0x0F, 0xF7])
+    return b"\x00\xf0" + bytes([len(body)]) + body
+
+
+NOTE = b"\x00\xff\x03\x02ab" + b"\x10\x90\x40\x40" + b"\x10\x80\x40\x40"
+
+
+class ImuseTests(unittest.TestCase):
+    def test_notes_on_a_part_allocated_off_are_silent_by_design(self):
+        self.assertEqual(native_audio.imuse_parts_off(smf(allocate(False), NOTE)), (1, [0]))
+
+    def test_part_on_unallocated_or_switchable_parts_are_not_claimed(self):
+        self.assertIsNone(native_audio.imuse_parts_off(smf(allocate(True), NOTE)))
+        self.assertIsNone(native_audio.imuse_parts_off(smf(NOTE)))
+        hook_part_on = b"\x00\xf0\x04\x7d\x32\x00\xf7"  # hook part on/off could switch it on
+        self.assertIsNone(native_audio.imuse_parts_off(smf(allocate(False), hook_part_on, NOTE)))
+        self.assertIsNone(native_audio.imuse_parts_off(b"RIFF"))
+
+
 class OutcomeTests(unittest.TestCase):
     def test_outcomes_say_native_silent_or_unsupported_in_plain_words(self):
         jobs = [{"sound": 1, "hardware": "adlib", "seconds": 12}, {"sound": 101, "hardware": "pcspk", "seconds": 26},

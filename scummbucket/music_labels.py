@@ -353,7 +353,9 @@ def game_file_view(document):
             entry["status"] = "no_context"
         sounds[number] = entry
     if document.get("game") == "monkey":
-        overlay = []  # MI1 sounds are named by workbench_descriptions.mi1_sound_overlay
+        # MI1 sounds are named by workbench_descriptions.mi1_sound_overlay; its stored overlay (built by
+        # mi1_music from game files only) is kept as it is.
+        overlay = list(document.get("overlay", {}).get("assets", ()))
     view = dict(document, sounds=sounds, remaster={"folder": None, "vgmstream": None},
                 overlay={"schema": OVERLAY_SCHEMA, "assets": overlay})
     view.pop("special_edition", None)

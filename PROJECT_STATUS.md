@@ -3,7 +3,7 @@
 **Current focus: the Creative Workbench, driven by script evidence. Overall project incomplete.**
 Editions in scope: *The Secret of Monkey Island*, DOS VGA floppy (SCUMM v4) and *Monkey Island 2:
 LeChuck's Revenge*, DOS VGA (SCUMM v5), both imported from the owner's original files. The MI2
-Special Edition is used only for music export. No other edition, platform or general SCUMM script
+Special Edition is parked (opt-in only, 11 December 2026). No other edition, platform or general SCUMM script
 interpreter is claimed.
 
 ## Where the work is
@@ -23,7 +23,15 @@ interpreter is claimed.
   scenes are under Advanced.
 - **Explore**: every room, costume, object, sound, script and font, searchable and classified.
   Costumes preview with the engine's init and stand layering in their storage room's palette.
-  Music shows the matching AdLib and MT-32 versions (MI1 MIDI is labelled an approximation).
+  Music shows the matching AdLib and MT-32 versions.
+- **Native audio** (11 December 2026, branch `feat/native-audio-from-game-files`, pushed as
+  `claude/project-thread-7xm11b`): **Native audio ▾ › Render native audio for this library**
+  renders every AdLib, MT-32 and PC-speaker sound of a game-files library with the game's own
+  instruments, then attaches the renders on every load. On the owner's machine MI1 has 191 native
+  renders and 8 silent by design; MI2 has 399 native and 2 silent by design; neither has any
+  unsupported. General MIDI previews are hidden where a native render exists. The Special Edition
+  is parked behind an opt-in ([docs/NATIVE_AUDIO.md](docs/NATIVE_AUDIO.md),
+  [docs/SPECIAL_EDITION_PARKED.md](docs/SPECIAL_EDITION_PARKED.md)).
 - **Assembled rooms**: a room's objects in a typical, as-entered or complete arrangement, with
   - script-backed object sequences (including counted-loop flipbooks and restarted one-shots);
   - actors placed by the room's scripts, scaled and depth-masked by the walk box under their

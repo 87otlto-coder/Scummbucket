@@ -495,7 +495,13 @@ class SceneEditor(ttk.Frame):
                 frames = repeated(component["keyframes"], component.get("repeat_ms"), self.model.duration)
                 roles = [HIDDEN_ROLE if state == 0 else state_tag(state).casefold() for _, state in frames]
                 if all(binding.has_role(asset, name) for name in roles):
-                    points = [Waypoint(time, position, name) for (time, _), name in zip(frames, roles)]
+                    timed = {}
+                    for (time, _), name in zip(frames, roles):
+                        timed[time] = name  # a later state at the same instant wins
+                    if 0 not in timed:  # animation begins in the kit's chosen state until its first change
+                        timed[0] = role
+                    points = [Waypoint(time, position, name) for time, name in sorted(timed.items())
+                              if 0 <= time <= self.model.duration]
             self.serial += 1
             layers[f"layer-{self.serial}"] = Layer(component.get("label") or asset.key, asset, points,
                                                    source=binding.digest)

@@ -195,7 +195,11 @@ def media_options(record, annotation=None, motion=None):
 
             hardware, _, capture = role.removeprefix("audio_").partition("_")
             name = HARDWARE_NAMES.get(hardware)
-            label = " · ".join(filter(None, (name[0], capture))) if name else role
+            # The capture token only tells two renders of one hardware apart.
+            same = sum(other["role"].startswith(f"audio_{hardware}_") or other["role"] == f"audio_{hardware}"
+                       for other in record.get("media", ())
+                       if Path(other["path"]).suffix.lower() == ".wav")
+            label = " · ".join(filter(None, (name[0], capture if same > 1 else ""))) if name else role
         else:
             continue
         options.append((label, role, suffix))

@@ -219,7 +219,7 @@ def sound_rendition_inventory(asset, links, directory):
     for ref in links:
         if not ref["role"].startswith("audio_evidence_") or Path(ref["path"]).suffix.lower() != ".json":
             continue
-        evidence = json.loads(confined_path(directory, ref["path"]).read_bytes())
+        evidence = json.loads(confined_path(Path(ref.get("base", directory)), ref["path"]).read_bytes())
         signature = evidence["rendition_tag"], evidence["catalogue_rendition_sha256"]
         matches = [row for row in renditions if (row["tag"], row["sha256"]) == signature]
         if (evidence.get("schema") != "scummbucket-audio-evidence/1"

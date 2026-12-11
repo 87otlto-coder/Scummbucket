@@ -19,7 +19,7 @@ from zipfile import BadZipFile, ZipFile
 
 from PIL import Image, ImageTk
 
-from .asset_library import AssetId, AssetLibrary
+from .asset_library import AssetId, AssetLibrary, AudioDeliveryMismatch
 from .asset_media import digest_file
 from .asset_semantics import CLASSIFICATIONS
 from .workbench_classify import ClassificationReview
@@ -620,7 +620,20 @@ class Workbench:
         library = self.new_library(extra)
         self.room_objects[Path(path).resolve()] = inventory
         identity = library.register(path, edition=edition, verify=verify)
+        self.attach_registered_audio(library)
         return library, identity
+
+    def attach_registered_audio(self, library):
+        """Attach every registered rendered-audio folder that was made from this library's game files."""
+        problems = []
+        for folder in self.preferences.data.get("audio_folders", []):
+            try:
+                library.attach_audio(folder)
+            except AudioDeliveryMismatch:
+                continue  # rendered from another game or edition
+            except (OSError, ValueError, KeyError, TypeError) as exc:
+                problems.append(f"{folder}: {exc}")
+        self.audio_problems = problems
 
     def mount(self, path, edition=None, *, receipt=None, verify=False, prepared=None):
         path = Path(path).resolve()
@@ -641,6 +654,8 @@ class Workbench:
         if receipt:
             self.import_info[label] = receipt
         self.games.configure(values=tuple(self.editions))
+        if getattr(self, "audio_problems", None):
+            self.status.set("Rendered audio not attached: " + "; ".join(self.audio_problems)[:300])
         return label
 
     def register_portable(self):
@@ -658,6 +673,29 @@ class Workbench:
         self.submit(f"Register local catalogue {path}",
                     lambda: self.prepare_library(path, verify=True), complete,
                     failed=lambda exc: self.status.set("Catalogue registration failed. Open Error details."))
+
+    def attach_audio(self):
+        label = self.game.get()
+        if label not in self.libraries:
+            raise ValueError("Select the library the audio was rendered from first")
+        path = filedialog.askdirectory(parent=self.root, title="Rendered audio folder (contains media.json)")
+        if not path:
+            return
+        library = self.libraries[label]
+        self.status.set(f"Checking {path} against this library's original files and hashes…")
+
+        def attach():
+            return library.attach_audio(path)
+
+        def complete(result):
+            folders = [folder for folder in self.preferences.data.get("audio_folders", []) if folder != path]
+            self.preferences.save(dict(self.preferences.data, audio_folders=[*folders, path]))
+            self.refresh()
+            self.status.set(f"Attached {result[1]:,} rendered audio files from {path}. "
+                            "They are listed before the MIDI preview.")
+
+        self.submit(f"Attach rendered audio {path}", attach, complete,
+                    failed=lambda exc: self.status.set(f"Audio not attached: {exc}"))
 
     def import_scene(self):
         label = self.game.get()
@@ -696,6 +734,7 @@ class Workbench:
         advanced = tk.Menu(menu, tearoff=False)
         advanced.add_command(label="Register portable catalogue (exported package)…", command=self.register_portable)
         advanced.add_command(label="Open compiled scene ZIP…", command=self.import_scene)
+        advanced.add_command(label="Attach rendered audio folder…", command=self.attach_audio)
         menu.add_cascade(label="Advanced", menu=advanced)
         try:
             menu.tk_popup(self.import_button.winfo_rootx(),

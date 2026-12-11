@@ -9,8 +9,12 @@ from pathlib import Path
 from .asset_catalogue import query_catalogue, validate_catalogue
 from .asset_semantics import CLASSIFICATIONS, parse_overlay, read_overlay
 from .asset_media import (
-    DIGEST, confined_path, digest_file, publish_file, sound_rendition_inventory, validate_media,
+    DIGEST, ROLE, confined_path, digest_file, publish_file, sound_rendition_inventory, validate_media,
 )
+
+
+class AudioDeliveryMismatch(ValueError):
+    """The audio delivery was rendered from different original files than any registered library."""
 
 
 @dataclass(frozen=True)
@@ -32,6 +36,8 @@ class InstalledCatalogue:
 class AssetLibrary:
     def __init__(self, *, semantic_overlay=None, generated_overlays=()):
         self._catalogues = {}
+        # Rendered audio attached from delivery folders: (game, edition) -> key -> [reference].
+        self._attached = {}
         # Generated overlays (for example local music labels) fill gaps only:
         # curated and explicitly supplied overlays take precedence.
         self._semantics = {}
@@ -80,6 +86,63 @@ class AssetLibrary:
         self._catalogues[identity] = InstalledCatalogue(path, document, sha256(raw).hexdigest())
         return identity
 
+    def attach_audio(self, folder):
+        """Attach a rendered-audio delivery (``media.json`` plus its WAV and evidence files).
+
+        The delivery must name the same original archives as one registered catalogue and every
+        file must match its recorded hash; nothing is attached otherwise. The catalogue itself is
+        never changed, so compiled scenes and its digest stay valid. A role the catalogue already
+        has wins over an attached one. Returns ``((game, edition), attached reference count)``.
+        """
+        folder = Path(folder).resolve(strict=True)
+        manifest = json.loads((folder / "media.json").read_bytes())
+        if not isinstance(manifest, dict) or manifest.get("schema") != "scummbucket-media-input/1":
+            raise ValueError("Expected a scummbucket-media-input/1 media.json")
+        wanted = source_fingerprints(manifest.get("sources"))
+        identity = next((key for key, found in self._catalogues.items()
+                         if source_fingerprints(found.document["sources"]) == wanted), None)
+        if identity is None:
+            raise AudioDeliveryMismatch("This audio delivery was rendered from different original game "
+                                        "files than any registered library")
+        catalogue = self._catalogues[identity].document
+        sounds = {asset["key"]: asset for asset in catalogue["assets"] if asset["kind"] == "sound"}
+        attached, seen, hashed = {}, set(), {}
+        for item in manifest["media"]:
+            key, role, expected = item["key"], item["role"], item["sha256"]
+            if key not in sounds or not ROLE.fullmatch(role) or not DIGEST.fullmatch(expected):
+                raise ValueError("Audio delivery entry has an unknown sound, invalid role or invalid SHA-256")
+            if (key, role) in seen:
+                raise ValueError(f"Duplicate audio role {role} for {key}")
+            seen.add((key, role))
+            path = confined_path(folder, item["path"])
+            if path not in hashed:
+                try:
+                    hashed[path] = digest_file(path)
+                except FileNotFoundError as exc:
+                    raise ValueError(f"Audio delivery file is missing: {item['path']}") from exc
+            if hashed[path] != expected:
+                raise ValueError(f"Audio delivery file differs from its recorded hash: {item['path']}")
+            if any(ref["role"] == role for ref in sounds[key].get("media", [])):
+                continue
+            attached.setdefault(key, []).append(
+                {"role": role, "path": item["path"], "sha256": expected, "base": str(folder)})
+        for key, refs in attached.items():
+            sound = dict(sounds[key], media=[*sounds[key].get("media", []), *refs])
+            sound_rendition_inventory(sound, sound["media"], self._catalogues[identity].path.parent)
+        merged = self._attached.setdefault(identity, {})
+        for key, refs in attached.items():
+            merged[key] = [ref for ref in merged.get(key, []) if ref["role"] not in {r["role"] for r in refs}] + refs
+        return identity, sum(len(refs) for refs in attached.values())
+
+    def audio_attached(self, game, edition):
+        return sum(len(refs) for refs in self._attached.get((game, edition), {}).values())
+
+    def _with_attached(self, game, edition, asset):
+        refs = self._attached.get((game, edition), {}).get(asset["key"])
+        if refs:
+            asset["media"] = [*asset.get("media", []), *deepcopy(refs)]
+        return asset
+
     def open_scene_package(self, game, edition, path):
         catalogue = self._catalogues[game, edition].document
         room, scene = read_scene_package(catalogue, path)
@@ -126,7 +189,8 @@ class AssetLibrary:
                 continue
             if not required_tags.issubset(semantic["tags"]):
                 continue
-            matches.append((asset_id, dict(deepcopy(asset), semantics=semantic)))
+            matches.append((asset_id, self._with_attached(
+                game, edition, dict(deepcopy(asset), semantics=semantic))))
         return matches
 
     def character_groups(self, game, edition):
@@ -176,11 +240,14 @@ class AssetLibrary:
             raise KeyError(asset_id)
         references = [ref for ref in matches[0].get("media", []) if ref["role"] == role]
         if not references:
+            references = [ref for ref in self._attached.get(
+                (asset_id.game, asset_id.edition), {}).get(asset_id.key, ()) if ref["role"] == role]
+        if not references:
             raise KeyError((asset_id, role))
         if len(references) != 1 or not DIGEST.fullmatch(references[0]["sha256"]):
             raise ValueError(f"Invalid media reference for {asset_id} / {role}")
         reference = references[0]
-        path = confined_path(catalogue.path.parent, reference["path"])
+        path = confined_path(Path(reference.get("base", catalogue.path.parent)), reference["path"])
         try:
             checksum = digest_file(path)
         except FileNotFoundError as exc:

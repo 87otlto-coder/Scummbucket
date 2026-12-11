@@ -89,3 +89,10 @@ python -B -m scummbucket.audio_batch $game $renderer $catalogue $checklist $out 
 `--sounds` limits the run to those IDs (MI1 AdLib music is 100-118, MT-32 music 150-168). `--music-labels`
 captures each sound for one full pass of its computed length plus a 3 s tail instead of a flat duration.
 Rendered WAVs appear in the Workbench as **AdLib** or **Roland MT-32** media, listed before the MIDI preview.
+
+To attach the delivery folder (the one holding `media.json`) to your normal game-files library, choose
+**Import game files… › Advanced › Attach rendered audio folder…** with that library selected. The Workbench checks
+that the audio was rendered from the same original files and re-hashes every file; it then remembers the folder and
+attaches it each time that library opens. The library's catalogue is not changed, so compiled scenes stay valid. A
+folder rendered from different game files is ignored for this library (no error), and a failing folder is named in
+the status line. No portable package is needed.

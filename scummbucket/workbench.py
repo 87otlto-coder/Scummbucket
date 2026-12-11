@@ -1047,7 +1047,8 @@ class Workbench:
         if asset_id and self.records[asset_id]["kind"] == "sound":
             native = any(suffix == ".wav" for _, _, suffix in self.options)
             self.options.extend(self.music.options(
-                asset_id, include_midi=not native or native_audio_ui.show_midi(self.preferences),
+                asset_id, include_midi=not native_audio_ui.midi_hidden(self, asset_id) and (
+                    not native or native_audio_ui.show_midi(self.preferences)),
                 include_special_edition=special_edition_enabled(self.preferences)))
         self.linked_rooms = {}
         self.room_variants = {}

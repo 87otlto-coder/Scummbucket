@@ -39,6 +39,22 @@ def show_midi(preferences):
     return bool(preferences.data.get(MIDI_KEY, False))
 
 
+def midi_hidden(workbench, asset_id):
+    """True when a General MIDI preview stays hidden for this sound, unless the setting shows it.
+
+    Hidden where a native render exists (owner decision, 11 December 2026) and where the native
+    render is silent by design, so a preview never suggests notes the game does not play.
+    """
+    if show_midi(workbench.preferences):
+        return False
+    folder = folder_for(workbench, workbench.game.get())
+    if folder is None:
+        return False
+    number = int(asset_id.key.split(":", 1)[1])
+    return any(row.get("outcome") == "silent_by_design"
+               for row in native_audio.sound_status(native_audio.read_status(folder), number))
+
+
 def folder_for(workbench, label):
     """Native-audio folder of a game-files library, or ``None`` for other libraries."""
     if label not in workbench.import_info or label not in workbench.editions:

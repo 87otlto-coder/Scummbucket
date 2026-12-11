@@ -92,6 +92,28 @@ class ImuseTests(unittest.TestCase):
         self.assertIsNone(native_audio.imuse_parts_off(b"RIFF"))
 
 
+class MidiGateTests(unittest.TestCase):
+    def test_midi_preview_hidden_for_silent_by_design_sounds(self):
+        from types import SimpleNamespace as NS
+        from scummbucket import workbench_native_audio as ui
+        from scummbucket.asset_library import AssetId
+
+        with TemporaryDirectory() as temp:
+            folder = Path(temp)
+            status = {"schema": native_audio.SCHEMA, "renditions": [
+                {"sound": 130, "hardware": "adlib", "outcome": "silent_by_design", "reason": "x"},
+                {"sound": 1, "hardware": "adlib", "outcome": "native"}]}
+            (folder / "native-audio.json").write_text(json.dumps(status), encoding="utf-8")
+            prefs = NS(data={}, path=folder / "workbench.json")
+            workbench = NS(preferences=prefs, game=NS(get=lambda: "label"))
+            with mock.patch.object(ui, "folder_for", return_value=folder):
+                asset = lambda n: AssetId("monkey2", "dos-vga", f"sound:{n}")
+                self.assertTrue(ui.midi_hidden(workbench, asset(130)))
+                self.assertFalse(ui.midi_hidden(workbench, asset(1)))
+                prefs.data["show_approximate_midi"] = True
+                self.assertFalse(ui.midi_hidden(workbench, asset(130)))
+
+
 class OutcomeTests(unittest.TestCase):
     def test_outcomes_say_native_silent_or_unsupported_in_plain_words(self):
         jobs = [{"sound": 1, "hardware": "adlib", "seconds": 12}, {"sound": 101, "hardware": "pcspk", "seconds": 26},

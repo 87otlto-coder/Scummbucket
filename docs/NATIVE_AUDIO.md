@@ -45,16 +45,17 @@ None of this is in Git.
   MI2 music renders also say they are one standalone render of the resource. They do not play the
   game's in-room iMUSE transitions between pieces, such as Woodtick's.
 - **Sound Blaster**: MI2's sampled effects, decoded from the game files (sampled audio).
-- **General MIDI approximation (not the game's instruments)**: notes only. Where a native render
-  exists, this is hidden unless **Native audio ▾ › Show approximate MIDI previews** is ticked.
-  Where none exists, it is the only option.
+- **General MIDI approximation (not the game's instruments)**: notes only. Hidden where a native
+  render exists, and where the native render is silent by design, unless **Native audio ▾ › Show
+  approximate MIDI previews** is ticked. Shown only where no native render exists at all.
 
 When a rendition could not be rendered, the preview note says why in plain words:
 - **Silent by design**: for example, MI1's PC-speaker versions of music 101–103, 108, 109 and
   114–116 set up their channels and end without a single note.
 - **Silent by design** (MI2): sound 130's AdLib and MT-32 versions put all 13 notes on an iMUSE
   part that is allocated switched off, and nothing in the sound switches it on. No DOS script starts
-  sound 130. Its General MIDI preview, labelled as an approximation, is the only option offered.
+  sound 130. Its General MIDI preview is hidden (owner decision, 11 December 2026), so the media list
+  says why there is nothing to play.
 - **Unsupported**: the external renderer produced silence or failed, and the reason is given.
 
 ## Results on the owner's machine (11 December 2026)

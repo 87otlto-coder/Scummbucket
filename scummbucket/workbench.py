@@ -44,6 +44,7 @@ from . import piano_roll, soundfonts, workbench_roll as roll_view, workbench_sou
 from .workbench_tree import SORTS, VIEWS as TREE_VIEWS, layout as tree_layout, sort_rows
 from .workbench_phases import apply_phase, default_phase, phase_options, restarted_scripts
 from .workbench_room_overrides import apply_actor_overrides, filter_runs, room_camera, room_override
+from . import room_kit_assembly
 from .workbench_room_kit import (ARRANGEMENTS, DEFAULT_ARRANGEMENT, KIT_ROLE, click_areas, hidden_by_default,
                                  room_actors,
                                  kit_configuration, shared_boxes, typical_arrangement,
@@ -546,11 +547,10 @@ class Workbench:
         if not inventory:
             return None, {}
         room_id = self.records[asset_id]["metadata"].get("id")
-        game, edition = inventory["game"], inventory["edition"]
-        entered = self.object_evidence.entered(game, edition, room_id)
-        _, runs, _, _ = self.room_phase_view(asset_id)
-        restarted = restarted_scripts(self.object_evidence.document(game, edition), room_id)
-        return entered, suggested_keyframes(runs, inventory, room_id, restarted)
+        document = self.object_evidence.document(inventory["game"], inventory["edition"])
+        return room_kit_assembly.suggestions(document, inventory, inventory["game"], room_id,
+                                             self.room_phase.get(asset_id),
+                                             external_actors=self.external_actors.get(asset_id, False))
 
     def room_phase_view(self, asset_id):
         """(room context, sequence runs, phase object states, notes) under the chosen room phase."""
@@ -558,13 +558,9 @@ class Workbench:
         if not inventory:
             return {}, [], {}, []
         room_id = self.records[asset_id]["metadata"].get("id")
-        game, edition = inventory["game"], inventory["edition"]
-        context = self.object_evidence.room_context(game, edition, room_id) or {}
-        runs = filter_runs(self.object_evidence.room_sequences(game, edition, room_id),
-                           room_override(game, room_id))
-        document = self.object_evidence.document(game, edition)
-        return apply_phase(context, document, room_id, self.current_phase(asset_id, context, document), runs,
-                           external_actors=self.external_actors.get(asset_id, False))
+        document = self.object_evidence.document(inventory["game"], inventory["edition"])
+        return room_kit_assembly.phase_view(document, inventory["game"], room_id, self.room_phase.get(asset_id),
+                                            external_actors=self.external_actors.get(asset_id, False))
 
     def room_camera_view(self, asset_id, image):
         """The part of a room the entry script's camera range shows, when the kit's crop is on."""
@@ -592,34 +588,22 @@ class Workbench:
         return default_phase(phase_options(context, document))
 
     def room_kit(self, asset_id):
-        """The room-object kit in the chosen arrangement, and the entity names it starts hidden."""
+        """The room-object kit in the chosen arrangement, and the entity names it starts hidden.
+
+        Explore and Create both call this; the assembly itself is room_kit_assembly.assemble."""
         inventory = self.current_room_objects()
-        room_id = self.records[asset_id]["metadata"].get("id")
-        states = dict(self.object_states.get(asset_id, {}))
-        entered, suggestions = self.object_state_evidence(asset_id)
-        arrangement = self.object_arrangement.get(asset_id, DEFAULT_ARRANGEMENT)
-        if arrangement == "start":
-            chosen, gone, _ = entered_arrangement(inventory, room_id, entered or {})
-        elif arrangement == "typical":
-            chosen, gone = typical_arrangement(inventory, room_id, entered)
-        else:
-            chosen, gone = {}, set()
-        keyframes = suggestions if self.object_sequences.get(asset_id, True) else None
-        # Objects a script animates are shown so their sequence plays.
-        context, _, phase_states, _ = self.room_phase_view(asset_id)
-        override = room_override(asset_id.game, self.records[asset_id]["metadata"].get("id"))
-        gone = set(gone) | set(override.get("hide_objects", ()))
-        hidden = {f"room-object-{obj}" for obj in gone if obj not in states and obj not in (keyframes or {})
-                  and not phase_states.get(obj)}
-        hidden |= {f"room-object-{obj}" for obj, state in phase_states.items() if state == 0 and obj not in states}
-        states = {**chosen, **{obj: state for obj, state in phase_states.items() if state}, **states}
-        actors = self.room_actors(asset_id) if self.kit_actors.get(asset_id, True) else []
-        hidden |= {actor["id"] for actor in actors if actor["hidden"]}
-        metadata = self.records[asset_id]["metadata"]
-        width, height = metadata.get("size") or (metadata.get("width"), metadata.get("height"))
-        camera = room_camera(context, width, height) if self.kit_camera.get(asset_id, True) else None
-        return kit_configuration(asset_id, self.records[asset_id], inventory, states, keyframes, actors,
-                                 camera), hidden
+        document = self.object_evidence.document(inventory["game"], inventory["edition"]) if inventory else None
+        return room_kit_assembly.assemble(
+            asset_id, self.records[asset_id], inventory, document,
+            arrangement=self.object_arrangement.get(asset_id, DEFAULT_ARRANGEMENT),
+            user_states=self.object_states.get(asset_id, {}), phase=self.room_phase.get(asset_id),
+            sequences=self.object_sequences.get(asset_id, True), actors=self.kit_actors.get(asset_id, True),
+            camera=self.kit_camera.get(asset_id, True), external_actors=self.external_actors.get(asset_id, False),
+            costumes=self.library_costumes(asset_id.game))
+
+    def library_costumes(self, game):
+        return {record["metadata"].get("id") for key, record in self.records.items()
+                if record["kind"] == "costume" and key.game == game}
 
     def room_actors(self, asset_id):
         """Actors the room's scripts place here (SCRIPT-STATIC ALIGNED), from the object-states evidence."""
@@ -627,12 +611,10 @@ class Workbench:
         if not inventory:
             return []
         room_id = self.records[asset_id]["metadata"].get("id")
-        context, _, _, _ = self.room_phase_view(asset_id)
-        costumes = {record["metadata"].get("id") for key, record in self.records.items()
-                    if record["kind"] == "costume" and key.game == asset_id.game}
-        actors = [actor for actor in room_actors(context, room_id, inventory) if actor["costume"] in costumes]
-        return apply_actor_overrides(actors, room_override(inventory["game"], room_id),
-                                     self.current_phase(asset_id))
+        document = self.object_evidence.document(inventory["game"], inventory["edition"])
+        return room_kit_assembly.kit_actors(document, inventory, inventory["game"], room_id,
+                                            self.library_costumes(asset_id.game), self.room_phase.get(asset_id),
+                                            external_actors=self.external_actors.get(asset_id, False))
 
     def current_room_objects(self):
         catalogue = self.paths.get(self.game.get())
@@ -2291,6 +2273,9 @@ class Workbench:
             "<minus>": lambda: self.editor.adjust_layer("scale", -5),
             "<KP_Add>": lambda: self.editor.adjust_layer("scale", 5),
             "<KP_Subtract>": lambda: self.editor.adjust_layer("scale", -5),
+            "<x>": lambda: self.editor.flip_layer(),
+            "<comma>": lambda: self.editor.cycle_animation(-1),
+            "<period>": lambda: self.editor.cycle_animation(1),
             "<h>": lambda: self.editor.toggle_layer_property("visible"),
             "<l>": lambda: self.editor.toggle_layer_property("locked"),
             "<Control-bracketright>": lambda: self.editor.move_layer(1),
@@ -2328,6 +2313,7 @@ class Workbench:
         messagebox.showinfo("Scene editor shortcuts",
             "Ctrl+Z Undo · Ctrl+Y or Ctrl+Shift+Z Redo\nCtrl+S Save · Ctrl+Shift+S Save As\n"
             "Ctrl+D Deselect · Ctrl+Shift+D Duplicate · Delete Remove\nArrow keys Move 1 pixel · Shift+arrows Move 10 pixels\n"
+            "X Flip left/right · , and . Previous/next animation · Ctrl+wheel Resize\n"
             "+/− Scale 5% · H Visibility · L Lock · Ctrl+[/] Draw order\n"
             "Alt+Up/Down Depth 1 · Alt+Left/Right Phase 100 ms · R Facing · F2 Rename · M Depth mask\n"
             "Wheel Zoom · Middle drag or Space+drag Pan\nF Fit · Home Start timeline · Esc Cancel gesture or deselect",

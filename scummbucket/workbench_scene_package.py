@@ -11,6 +11,7 @@ from PIL import Image
 
 from .asset_media import publish_file
 from .compiled_scene import CostumeSequence, load_scene_spec
+from .mirror import MirroredCostumeSequence
 
 
 def track_data(track):
@@ -92,6 +93,9 @@ def encode_scene(scene):
             if sequence_id is None:
                 sequence_id = sequence_ids[key] = f"sequence-{len(specs)+1}"
                 asset = {"provenance": provenance}
+                if isinstance(sequence, MirroredCostumeSequence):
+                    raise ValueError("A compiled scene ZIP cannot hold a flipped costume yet. Turn Flip off for "
+                                     "costume layers before exporting the ZIP (PNG and GIF export keep the flip).")
                 if isinstance(sequence, CostumeSequence):
                     asset.update(costume=bytes_ref(sequence.costume.data), facing=sequence.facing,
                                  tick_ms=sequence.tick_ms, native_scale=sequence.scale,

@@ -133,6 +133,20 @@ def main(argv=None) -> int:
     states.add_argument("--descumm", required=True, help="ScummVM Tools descumm executable")
     states.add_argument("--output-dir", help="Evidence folder (default: the Workbench settings folder)")
     states.add_argument("--workers", type=int, default=4, help="Parallel descumm processes")
+    transparency = sub.add_parser("transparency-audit",
+                                  help="Count transparent-index and see-through pixels of every object state")
+    transparency.add_argument("input", help="MI1 or MI2 DOS game folder (or ZIP)")
+    transparency.add_argument("--output", required=True, help="New JSON report (never overwritten)")
+    transparency.add_argument("--markdown", help="New Markdown report (never overwritten)")
+    transparency.add_argument("--room", type=int, action="append", default=[],
+                              help="List every object state of this room in the Markdown report (repeatable)")
+    kit_audit = sub.add_parser("room-kit-audit",
+                               help="Audit every room's compiled kit against the scripts (resting pieces, "
+                                    "conditional objects, overlapping sequences, stacked pieces)")
+    kit_audit.add_argument("input", help="MI1 or MI2 DOS game folder (or ZIP)")
+    kit_audit.add_argument("--evidence", required=True, help="object-states.json built for these game files")
+    kit_audit.add_argument("--transparency", help="JSON from transparency-audit, to list its outliers per room")
+    kit_audit.add_argument("--output", required=True, help="New Markdown report (never overwritten)")
     render_music = sub.add_parser("render-music", help="Render music-only MI2 DOS AdLib WAVs")
     render_music.add_argument("input", help="Directory containing MONKEY2.000 and MONKEY2.001")
     render_music.add_argument("--preset", choices=("woodtick",), default="woodtick")
@@ -373,6 +387,50 @@ def main(argv=None) -> int:
         print(f"Rendered {report['seconds']:.2f}s of music-only AdLib audio to {args.output_dir}")
         return 0
 
+    if args.command == "room-kit-audit":
+        from .game_archive import open_archive
+        from .room_objects import object_inventory
+        from .room_kit_audit import audit_game, markdown as kit_markdown
+
+        output = Path(args.output)
+        if output.exists():
+            print(f"Refusing to overwrite {output}", file=sys.stderr)
+            return 1
+        try:
+            archive = open_archive(args.input)
+            document = json.loads(Path(args.evidence).read_bytes())
+            if (document.get("game"), document.get("edition")) != (archive.game, archive.edition):
+                raise ValueError("The evidence file was built for another game or edition")
+            transparency = json.loads(Path(args.transparency).read_bytes()) if args.transparency else None
+            audit = audit_game(archive.game, archive.edition, object_inventory(archive, Path(args.input)),
+                               document, transparency)
+        except (ValueError, OSError, KeyError) as exc:
+            print(f"Room kit audit failed: {exc}", file=sys.stderr)
+            return 1
+        output.write_text(kit_markdown(audit) + "\n", encoding="utf-8")
+        print(f"{len(audit['rooms'])} rooms with findings; wrote {output}")
+        return 0
+    if args.command == "transparency-audit":
+        from .game_archive import open_archive
+        from .object_transparency_audit import audit_archive, markdown
+
+        outputs = [Path(args.output)] + ([Path(args.markdown)] if args.markdown else [])
+        existing = [str(path) for path in outputs if path.exists()]
+        if existing:
+            print(f"Refusing to overwrite {', '.join(existing)}", file=sys.stderr)
+            return 1
+        try:
+            audit = audit_archive(open_archive(args.input))
+        except (ValueError, OSError, KeyError) as exc:
+            print(f"Transparency audit failed: {exc}", file=sys.stderr)
+            return 1
+        outputs[0].write_text(json.dumps(audit, indent=1) + "\n", encoding="utf-8")
+        if args.markdown:
+            outputs[1].write_text(markdown(audit, rooms=args.room) + "\n", encoding="utf-8")
+        summary = audit["summary"]
+        print(f"{summary['states']} object states: {summary['decoded']} decoded, {summary['failed']} failed; "
+              f"flags {summary['flags'] or 'none'}")
+        return 1 if summary["failed"] else 0
     if args.command == "object-states":
         from .object_states import build_evidence, default_folder, write_evidence
 

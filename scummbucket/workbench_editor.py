@@ -11,7 +11,8 @@ from PIL import Image, ImageTk
 
 from .asset_library import AssetId
 from .compiled_scene import Scene, load_scene
-from .workbench_assets import DIRECTION, animation_labels, natural_key
+from . import layer_assets, layer_groups
+from .workbench_assets import DIRECTION, animation_labels, load_costume_motion, natural_key
 from .workbench_canvas import CanvasView
 from .workbench_classify import thumbnail_frame
 from .workbench_composition import (
@@ -57,6 +58,9 @@ class SceneEditor(ttk.Frame):
         self.placeholder = tk.PhotoImage(width=24, height=24, master=self)
         self.placeholder.put("#39373d", to=(3,3,21,21))
         self.thumbnail_pending = set()
+        self.collapsed = set()
+        self.role_choices = []
+        self.asset_details = {}
         self.thumbnail_generation = 0
         self.thumbnail_timer = None
         self.drag_sprite = None
@@ -102,14 +106,18 @@ class SceneEditor(ttk.Frame):
         property_canvas.bind("<MouseWheel>", lambda event: property_canvas.yview_scroll(-event.delta // 120, "units"))
 
         ttk.Label(sidebar, text="Layers").pack(anchor="w")
-        self.layers = ttk.Treeview(sidebar, show="tree", height=5, selectmode="browse")
+        self.layers = ttk.Treeview(sidebar, show="tree", height=5, selectmode="extended")
         self.layers.pack(fill="both", expand=True)
         self.layers.bind("<<TreeviewSelect>>", lambda event: (self.populate_layer(event), self.draw_selection()))
+        self.layers.bind("<Button-3>", self.layer_tree_menu)
+        self.layers.bind("<<TreeviewOpen>>", lambda _: self.remember_collapsed())
+        self.layers.bind("<<TreeviewClose>>", lambda _: self.remember_collapsed())
         layer_buttons = ttk.Frame(sidebar)
         layer_buttons.pack(fill="x", pady=4)
-        for text, action in (("Remove", self.remove_layer), ("Up", lambda: self.move_layer(-1)),
+        for text, action in (("Group", self.group_selected), ("Ungroup", self.ungroup_selected),
+                             ("Remove", self.remove_layer), ("Up", lambda: self.move_layer(-1)),
                              ("Down", lambda: self.move_layer(1))):
-            ttk.Button(layer_buttons, text=text, command=action).pack(side="left")
+            ttk.Button(layer_buttons, text=text, command=action, style="Quiet.TButton", width=7).pack(side="left")
         ttk.Label(sidebar, text="Asset library").pack(anchor="w", pady=(10, 0))
         self.source_picker = ttk.Combobox(sidebar, state="readonly", width=24,
                                           postcommand=self.list_source_options)
@@ -126,11 +134,15 @@ class SceneEditor(ttk.Frame):
         self.assets.configure(yscrollcommand=scroll_assets)
         scroll.pack(side="right", fill="y")
         self.assets.pack(fill="both", expand=True)
+        self.asset_info = tk.StringVar()
+        ttk.Label(sidebar, textvariable=self.asset_info, wraplength=215, justify="left", foreground="#b9b5af",
+                  font=("Segoe UI", 8)).pack(side="bottom", anchor="w", pady=(4, 0))
         self.assets.bind("<ButtonPress-1>", self.start_asset_drag)
         self.assets.bind("<ButtonRelease-1>", self.drop_asset)
         self.assets.bind("<B1-Motion>", self.preview_asset_drag)
         self.assets.bind("<Map>", lambda _: self.schedule_thumbnails())
         self.assets.bind("<Double-1>", self.add_clicked_asset)
+        self.assets.bind("<<TreeviewSelect>>", self.show_asset_info)
         self.assets.bind("<Return>", self.add_selected_asset)
 
         self.canvas = tk.Canvas(stage, bg="#111217", highlightthickness=0)
@@ -142,6 +154,7 @@ class SceneEditor(ttk.Frame):
         self.canvas.bind("<B1-Motion>", self.move_drag_outline)
         self.canvas.bind("<Button-3>", self.layer_menu)
         self.canvas.bind("<MouseWheel>", lambda e: self.change_zoom(1 if e.delta > 0 else -1, (e.x, e.y)))
+        self.canvas.bind("<Control-MouseWheel>", lambda e: (self.resize_layer(wheel=e.delta > 0), "break")[1])
         self.canvas.bind("<ButtonPress-2>", self.start_pan)
         self.canvas.bind("<B2-Motion>", self.pan)
         self.canvas.bind("<ButtonRelease-2>", self.end_pan)
@@ -188,7 +201,18 @@ class SceneEditor(ttk.Frame):
         attach(self.facing_field, HELP["Facing"])
         self.facing_field.grid(row=4, column=1, sticky="ew", padx=4)
         self.facing_field.bind("<<ComboboxSelected>>", lambda _: self.change_facing(int(self.facing_field.get()[:-1])))
-        for label, key in (("Visible", "visible"), ("Use room depth mask", "occlude"),
+        sizing = ttk.Frame(props)
+        sizing.pack(anchor="w", pady=(4, 2))
+        ttk.Label(sizing, text="Size").pack(side="left", padx=(0, 4))
+        for text, action, tip in (("−", lambda: self.resize_layer(-1), "Smaller (next preset size)"),
+                                  ("+", lambda: self.resize_layer(1), "Larger (next preset size)"),
+                                  ("100%", lambda: self.resize_layer(to=100), "Back to the asset's own size"),
+                                  ("⇆ Flip", self.flip_layer, "Mirror left/right (X)")):
+            button = ttk.Button(sizing, text=text, command=action, style="Quiet.TButton",
+                                width=6 if len(text) > 2 else 3)
+            button.pack(side="left", padx=1)
+            attach(button, tip)
+        for label, key in (("Visible", "visible"), ("Flipped left/right", "flip"), ("Use room depth mask", "occlude"),
                            ("Face travel direction", "auto_face"), ("Locked", "locked")):
             value = self.values[key] = tk.BooleanVar()
             toggle = self.fields[key] = ttk.Checkbutton(
@@ -242,8 +266,13 @@ class SceneEditor(ttk.Frame):
         for label, value in zip(("Time (ms)", "X", "Y"), self.point_fields):
             ttk.Label(buttons, text=label).pack(side="left", padx=(4, 2))
             ttk.Entry(buttons, textvariable=value, width=7).pack(side="left")
-        self.point_role = ttk.Combobox(buttons, state="readonly", width=27)
+        self.point_role = ttk.Combobox(buttons, state="readonly", width=40)
         self.point_role.pack(side="left", padx=4)
+        for text, step, tip in (("◀", -1, "Previous animation (,)"), ("▶", 1, "Next animation (.)")):
+            cycle = ttk.Button(buttons, text=text, width=3, style="Quiet.TButton",
+                               command=lambda step=step: self.cycle_animation(step))
+            cycle.pack(side="left")
+            attach(cycle, tip)
         for label, action in (("Set waypoint", self.set_waypoint), ("Use playhead", self.use_playhead),
                               ("Remove waypoint", self.remove_waypoint), ("Patrol return", self.patrol)):
             ttk.Button(buttons, text=label, command=action).pack(side="left", padx=(0, 4))
@@ -321,8 +350,10 @@ class SceneEditor(ttk.Frame):
         self.assets.delete(*self.assets.get_children())
         self.palette = {}
         search = self.search.get().casefold().split()
+        self.asset_details = {}
         if self.model is None:
             return
+        motion = self.asset_motion()
         for asset, record in sorted(self.asset_source.records.items(), key=lambda pair: natural_key(pair[0].key)):
             if record["kind"] not in {"costume", "object"}:
                 continue
@@ -335,9 +366,13 @@ class SceneEditor(ttk.Frame):
                 walking = next((role for _,role in options if (match := DIRECTION.fullmatch(role))
                                 and animations.get(match[1], {}).get("type") == "Walking"), None)
                 self.palette[asset.key] = (asset, walking or options[0][1])
+                badge, detail = layer_assets.summary(record, self.app.preferences.annotation(asset), options,
+                                                     motion.get(asset.key, {}))
+                self.asset_details[asset.key] = f"{name}\n{detail}" if detail else ""
+                label = f"{name} · {asset.key}" if name != asset.key else name
                 self.assets.insert("", "end", iid=asset.key,
                                    image=self.thumbnail_images.get(asset.key, self.placeholder),
-                                   text=f"{name} · {asset.key}" if name != asset.key else name)
+                                   text=f"{label}   {badge}" if badge else label)
         self.schedule_thumbnails()
 
     def schedule_thumbnails(self):
@@ -404,7 +439,17 @@ class SceneEditor(ttk.Frame):
 
     def layer_options(self, asset, source=None):
         binding = source or self.sources[self.library_digest]
-        return layer_options(binding.record(asset), self.app.preferences.annotation(asset))
+        record, annotation = binding.record(asset), self.app.preferences.annotation(asset)
+        options = layer_options(record, annotation)
+        if record["kind"] != "costume":
+            return options
+        cache = self.__dict__.setdefault("_binding_motion", {})
+        if binding.path not in cache:
+            try:
+                cache[binding.path] = load_costume_motion(binding.path)
+            except (OSError, ValueError, KeyError):
+                cache[binding.path] = {}
+        return layer_assets.plain_options(record, annotation, options, cache[binding.path].get(asset.key, {}))
 
     def binding_for(self, layer):
         key = layer.source or self.library_digest
@@ -449,24 +494,35 @@ class SceneEditor(ttk.Frame):
         added = skipped = 0
         for component in configuration["components"]:
             track = f"room-object-{component['object']}"
-            hidden_tracks.add(track)
             asset = AssetId(room.game, room.edition, f"object:{configuration['physical_room']}:{component['object']}")
             role = HIDDEN_ROLE if track in hidden_names else component["image"].casefold()
             if not binding.has_role(asset, role):
-                skipped += 1
+                skipped += 1  # no layer replaces it, so the room's own copy must stay visible (no hole)
                 continue
+            hidden_tracks.add(track)
             position = tuple(component["position"])
             points = [Waypoint(0, position, role)]
             if component.get("keyframes"):
                 frames = repeated(component["keyframes"], component.get("repeat_ms"), self.model.duration)
                 roles = [HIDDEN_ROLE if state == 0 else state_tag(state).casefold() for _, state in frames]
                 if all(binding.has_role(asset, name) for name in roles):
-                    points = [Waypoint(time, position, name) for (time, _), name in zip(frames, roles)]
+                    timed = {}
+                    for (time, _), name in zip(frames, roles):
+                        timed[time] = name  # a later state at the same instant wins
+                    if 0 not in timed:  # animation begins in the kit's chosen state until its first change
+                        timed[0] = role
+                    points = [Waypoint(time, position, name) for time, name in sorted(timed.items())
+                              if 0 <= time <= self.model.duration]
             self.serial += 1
             layers[f"layer-{self.serial}"] = Layer(component.get("label") or asset.key, asset, points,
                                                    source=binding.digest)
             added += 1
-        self.update_model(replace(self.model, layers=layers, hidden_room_components=frozenset(hidden_tracks)))
+        groups = dict(self.model.groups)
+        fresh = [key for key in layers if key not in self.model.layers]
+        if len(fresh) > 1:  # one parent for the parts, so a many-piece room stays manageable
+            layers, groups, _ = layer_groups.make_group(layers, groups, fresh, "Room objects")
+        self.update_model(replace(self.model, layers=layers, groups=groups,
+                                  hidden_room_components=frozenset(hidden_tracks)))
         return added, skipped
 
     def start_asset_drag(self, event):
@@ -500,6 +556,157 @@ class SceneEditor(ttk.Frame):
         selection = self.layers.selection()
         return selection[0] if selection and selection[0] in self.model.layers else None
 
+    def selected_group(self):
+        if self.model is None:
+            return None
+        selection = self.layers.selection()
+        return selection[0] if selection and selection[0] in self.model.groups else None
+
+    def selected_layers(self):
+        if self.model is None:
+            return []
+        return [key for key in self.layers.selection() if key in self.model.layers]
+
+    def layer_locked(self, layer):
+        return layer_groups.is_locked(layer, self.model.groups)
+
+    def remember_collapsed(self):
+        """Remember which groups are folded (a view setting, not part of the saved document)."""
+        if self.model is None:
+            return
+        for gid in self.model.groups:
+            if self.layers.exists(gid):
+                (self.collapsed.discard if self.layers.item(gid, "open") else self.collapsed.add)(gid)
+
+    def group_selected(self):
+        """Put the selected layers into a new group (selected groups are grouped too)."""
+        if self.model is None:
+            return
+        keys = self.selected_layers()
+        if not keys:
+            self.app.status.set("Select one or more layers to group (Ctrl-click or Shift-click for several).")
+            return
+        name = simpledialog.askstring("New group", "Group name", initialvalue="Group", parent=self)
+        if not name:
+            return
+        layers, groups, gid = layer_groups.make_group(self.model.layers, self.model.groups, keys, name)
+        self.update_model(replace(self.model, layers=layers, groups=groups), gid)
+
+    def ungroup_selected(self):
+        """Dissolve the selected group (or the group of the selected layer); its layers are kept."""
+        if self.model is None:
+            return
+        gid = self.selected_group()
+        if gid is None and self.selected_layers():
+            gid = self.model.layers[self.selected_layers()[0]].group
+        if gid is None:
+            self.app.status.set("Select a group (or a layer inside one) to ungroup.")
+            return
+        layers, groups = layer_groups.ungroup(self.model.layers, self.model.groups, gid)
+        self.update_model(replace(self.model, layers=layers, groups=groups))
+
+    def toggle_group_property(self, name):
+        gid = self.selected_group()
+        if gid:
+            group = self.model.groups[gid]
+            self.update_model(replace(self.model, groups=dict(self.model.groups,
+                                                              **{gid: replace(group, **{name: not getattr(group, name)})})), gid)
+
+    def rename_group(self):
+        gid = self.selected_group()
+        if gid:
+            name = simpledialog.askstring("Rename group", "Group name", initialvalue=self.model.groups[gid].name,
+                                          parent=self)
+            if name and name.strip():
+                self.update_model(replace(self.model, groups=dict(
+                    self.model.groups, **{gid: replace(self.model.groups[gid], name=name.strip())})), gid)
+
+    def move_selected_to_group(self, gid):
+        keys = self.selected_layers()
+        if keys:
+            self.update_model(replace(self.model, layers=layer_groups.move_layers(
+                self.model.layers, self.model.groups, keys, gid)))
+
+    def move_group_by(self, dx, dy):
+        gid = self.selected_group()
+        if gid:
+            self.update_model(replace(self.model, layers=layer_groups.translate(
+                self.model.layers, self.model.groups, gid, dx, dy)), gid)
+
+    def layer_tree_menu(self, event):
+        """Right-click in the layer list: group actions."""
+        if self.model is None:
+            return
+        row = self.layers.identify_row(event.y)
+        if row and row not in self.layers.selection():
+            self.layers.selection_set(row)
+        menu = tk.Menu(self.layers, tearoff=False)
+        gid = self.selected_group()
+        menu.add_command(label="Group selected layers…", command=self.group_selected)
+        if gid:
+            menu.add_command(label="Rename group…", command=self.rename_group)
+            menu.add_command(label="Show / hide group", command=lambda: self.toggle_group_property("visible"))
+            menu.add_command(label="Lock / unlock group", command=lambda: self.toggle_group_property("locked"))
+            for label, vector in (("Nudge group left 10 px", (-10, 0)), ("Nudge group right 10 px", (10, 0)),
+                                  ("Nudge group up 10 px", (0, -10)), ("Nudge group down 10 px", (0, 10))):
+                menu.add_command(label=label, command=lambda v=vector: self.move_group_by(*v))
+        if self.selected_layers():
+            target = tk.Menu(menu, tearoff=False)
+            target.add_command(label="(no group)", command=lambda: self.move_selected_to_group(None))
+            for group_id, group in self.model.groups.items():
+                target.add_command(label=group.name, command=lambda g=group_id: self.move_selected_to_group(g))
+            menu.add_cascade(label="Move to group", menu=target)
+        menu.add_command(label="Ungroup", command=self.ungroup_selected)
+        try:
+            menu.tk_popup(event.x_root, event.y_root)
+        finally:
+            menu.grab_release()
+
+    def flip_layer(self):
+        self.toggle_layer_property("flip")
+
+    def resize_layer(self, direction=0, *, to=None, wheel=None):
+        """Size in presets (±), straight to a value, or a smooth wheel step."""
+        key = self.selected()
+        if not key:
+            return
+        if str(self.fields["scale"].cget("state")) == "disabled":
+            return
+        current = self.model.layers[key].scale
+        value = (to if to is not None else layer_assets.wheel_scale(current, wheel) if wheel is not None
+                 else layer_assets.step_scale(current, direction))
+        self.values["scale"].set(str(value))
+        self.commit_field("scale")
+
+    def cycle_animation(self, step, mode="animation"):
+        """Move the active waypoint to the next or previous animation (or facing) at the playhead."""
+        active = self.active_waypoint()
+        if not active or active[1].locked or self.layer_locked(active[1]):
+            return
+        key, layer, point = active
+        role = layer_assets.step_role(self.active_options, point.role, step, mode)
+        if role != point.role:
+            self.put_waypoint(key, replace(point, time=self.position, role=role,
+                                           position=self.scene.motion[key].at(self.position),
+                                           jump=point.jump and point.time == self.position, facing_override=True))
+            labels = {r: label for label, r in self.active_options}
+            self.app.status.set(f"{layer.name}: {labels.get(role, role)}")
+
+    def show_asset_info(self, event=None):
+        selection = self.assets.selection()
+        info = getattr(self, "asset_details", {}).get(selection[0]) if selection else None
+        self.asset_info.set(info or "")
+
+    def asset_motion(self):
+        cache = self.__dict__.setdefault("_motion", {})
+        path = self.asset_source.path
+        if path not in cache:
+            try:
+                cache[path] = load_costume_motion(path)
+            except (OSError, ValueError, KeyError):
+                cache[path] = {}
+        return cache[path]
+
     def document_state(self):
         return self.model, self.loop_region, self.loop_enabled.get()
 
@@ -516,7 +723,7 @@ class SceneEditor(ttk.Frame):
         compiled = model.compile(self.sequence_for, self.has_role, bind_layer=self.binding_for)
         previous = self.document_state()
         self.stop()
-        key = select or self.selected()
+        key = select or self.selected() or self.selected_group()
         changed_room = self.model is None or model.asset != self.model.asset
         if self.loop_region is None or (self.scene and self.loop_region == LoopRegion(0, self.scene.duration_ms)):
             self.loop_region = LoopRegion(0, compiled.duration_ms)
@@ -540,9 +747,10 @@ class SceneEditor(ttk.Frame):
         self.play_button.configure(state="normal")
         self.scrubber.configure(to=max(1, compiled.duration_ms - 1))
         self.layers.delete(*self.layers.get_children())
-        for name, layer in model.layers.items():
-            self.layers.insert("", "end", iid=name, text=layer.name if layer.visible else f"{layer.name} (hidden)")
-        if key in model.layers:
+        for iid, parent, text, is_open in layer_groups.tree(model.layers, model.groups):
+            self.layers.insert(parent, "end", iid=iid, text=text,
+                               open=(iid not in self.collapsed) if iid in model.groups else is_open)
+        if key in model.layers or key in model.groups:
             self.layers.selection_set(key)
             self.layers.see(key)
         self.populate_layer()
@@ -582,7 +790,8 @@ class SceneEditor(ttk.Frame):
             f"{layer.asset.game} / {layer.asset.edition} · {layer.asset.key} · {binding.digest[:8]}")
         self.active_options = self.layer_options(layer.asset, binding)
         labels = {role: label for label, role in self.active_options}
-        self.point_role.configure(values=tuple(label for label, _ in self.active_options))
+        self.role_choices = layer_assets.animation_choices(self.active_options)
+        self.point_role.configure(values=tuple(label for label, _ in self.role_choices))
         for point in layer.points:
             self.points.insert("", "end", iid=str(point.time),
                                values=(point.time, *point.position, labels[point.role]))
@@ -594,7 +803,7 @@ class SceneEditor(ttk.Frame):
 
     def action_role(self, kind):
         active = self.active_waypoint()
-        if not active or active[1].locked:
+        if not active or active[1].locked or self.layer_locked(active[1]):
             return None
         _, layer, point = active
         direction = DIRECTION.fullmatch(point.role)
@@ -660,7 +869,8 @@ class SceneEditor(ttk.Frame):
     def load_waypoint(self, point):
         for var, value in zip(self.point_fields, (point.time, *point.position)):
             var.set(str(value))
-        self.point_role.current(next(i for i, (_, role) in enumerate(self.active_options) if role == point.role))
+        self.point_role.current(next(i for i, (_, roles) in enumerate(self.role_choices)
+                                     if point.role in roles.values()))
         self.draw_tracks()
 
     def draw_tracks(self):
@@ -776,10 +986,14 @@ class SceneEditor(ttk.Frame):
             self.replace_layer(key, replace(self.model.layers[key], **values))
 
     def remove_layer(self):
-        key = self.selected()
-        if key:
+        keys = self.selected_layers()
+        if not keys and self.selected_group():
+            self.ungroup_selected()  # removing a group keeps its layers
+            self.app.status.set("Group dissolved. Its layers were kept.")
+            return
+        if keys:
             self.update_model(replace(self.model, layers={name: layer for name, layer in self.model.layers.items()
-                                                         if name != key}))
+                                                         if name not in keys}))
 
     def move_layer(self, step):
         key = self.selected()
@@ -792,6 +1006,14 @@ class SceneEditor(ttk.Frame):
             names[source], names[target] = names[target], names[source]
             self.update_model(replace(self.model, layers={name: self.model.layers[name] for name in names}), key)
 
+    def chosen_role(self):
+        """The role picked in the animation box, at the facing shown in the facing box."""
+        index = self.point_role.current()
+        if index < 0:
+            return None
+        facing = self.facing_field.get().removesuffix("°")
+        return layer_assets.role_for_choice(self.role_choices[index][1], int(facing) if facing.isdigit() else None)
+
     def put_waypoint(self, key, point):
         layer = self.model.layers[key]
         values = {item.time: item for item in layer.points}
@@ -802,11 +1024,11 @@ class SceneEditor(ttk.Frame):
         key = self.selected()
         if key:
             time_ms, x, y = (int(var.get()) for var in self.point_fields)
-            index = self.point_role.current()
-            if index < 0:
+            role = self.chosen_role()
+            if role is None:
                 raise ValueError("Choose an animation or object state")
             prior = next((p for p in self.model.layers[key].points if p.time == time_ms), None)
-            self.put_waypoint(key, Waypoint(time_ms, (x, y), self.active_options[index][1],
+            self.put_waypoint(key, Waypoint(time_ms, (x, y), role,
                                            jump=bool(prior and prior.jump), facing_override=bool(prior and prior.facing_override)))
             self.points.selection_set(str(time_ms))
             self.points.see(str(time_ms))
@@ -844,8 +1066,7 @@ class SceneEditor(ttk.Frame):
         return_time = last.time + travel_time
         if return_time > self.model.duration:
             raise ValueError(f"Increase the scene duration to at least {return_time} ms for the return")
-        index = self.point_role.current()
-        role = self.active_options[index][1] if index >= 0 else previous.role
+        role = self.chosen_role() or previous.role
         points = [*layer.points[:-1], replace(last, role=role),
                   Waypoint(return_time, initial.position, last.role if last.role != role else initial.role)]
         self.replace_layer(key, replace(layer, points=points))
@@ -992,7 +1213,7 @@ class SceneEditor(ttk.Frame):
         x, y = point[0] - camera_x, point[1] - camera_y
         return [(key, sprite, (sx, sy)) for key, sprite, (sx, sy), _ in
                 reversed(list(self.scene.drawables_at(self.position)))
-                if key in self.model.layers and not self.model.layers[key].locked
+                if key in self.model.layers and not self.layer_locked(self.model.layers[key])
                 and 0 <= x-sx < sprite.width and 0 <= y-sy < sprite.height and sprite.getpixel((x-sx,y-sy))[3]]
 
     def select_layer(self, key):
@@ -1008,7 +1229,7 @@ class SceneEditor(ttk.Frame):
         if not hits:
             key = self.selected()
             position = self.room_point(event.x, event.y)
-            if key and position and not self.model.layers[key].locked:
+            if key and position and not self.layer_locked(self.model.layers[key]):
                 menu = tk.Menu(self.canvas, tearoff=False)
                 def waypoint():
                     anchor = self.scene.motion[key].at(self.position)
@@ -1040,6 +1261,8 @@ class SceneEditor(ttk.Frame):
 
     def rename_layer(self):
         key = self.selected()
+        if not key and self.selected_group():
+            return self.rename_group()
         if key:
             layer = self.model.layers[key]
             name = simpledialog.askstring("Rename layer", "Layer name", initialvalue=layer.name, parent=self)
@@ -1152,7 +1375,7 @@ class SceneEditor(ttk.Frame):
 
     def move_at_playhead(self, key, dx, dy):
         layer = self.model.layers[key]
-        if layer.locked:
+        if self.layer_locked(layer):
             return
         current = self.scene.motion[key].at(self.position)
         active = next(p for p in reversed(layer.points) if p.time <= self.position)

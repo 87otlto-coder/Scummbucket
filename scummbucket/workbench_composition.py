@@ -9,6 +9,8 @@ from PIL import Image
 from .compiled_scene import CostumeSequence, Frame, PositionTrack, Scene, Sequence
 from .workbench_assets import DIRECTION
 from .workbench_costume_state import CostumeTimeline
+from .layer_groups import is_visible
+from .mirror import mirrored
 
 
 # An object layer keyframed to draw nothing (SCUMM object state 0).
@@ -37,6 +39,8 @@ class Layer:
     phase_ms: int = 0
     locked: bool = False
     source: str | None = None
+    group: str | None = None
+    flip: bool = False
 
 
 @dataclass
@@ -51,6 +55,7 @@ class Composition:
     palette_excerpt: tuple[int, int] | None = None
     room_clip: str | None = None
     hidden_room_components: frozenset[str] = frozenset()
+    groups: dict = field(default_factory=dict)
 
     def compile(self, sequence_for, has_role, *, bind_layer=None):
         width, height = self.base.background.size
@@ -122,8 +127,11 @@ class Composition:
                     selections.append(origin)
                 else:
                     sequence = sequence_for(layer.asset, role)
+                if layer.flip:
+                    sequence = mirrored(sequence)
                 states.append((point.time, sequence, point.position, layer.depth, layer.scale, phase,
-                               not isinstance(sequence, CostumeSequence), layer.visible and role != HIDDEN_ROLE,
+                               not isinstance(sequence, CostumeSequence),
+                               is_visible(layer, self.groups) and role != HIDDEN_ROLE,
                                self.mask if layer.occlude else None, order))
                 previous_role = role
             entities.append((key, tuple(state[0] for state in states), tuple(states)))

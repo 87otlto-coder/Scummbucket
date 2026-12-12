@@ -9,6 +9,7 @@ applies entry-script states where known, shows one object per shared box and hid
 
 import json
 import re
+from math import gcd
 
 KIT_ROLE = "room_configuration_objects"
 CATEGORIES = {"object": "Interactive scenery", "scenery": "Decorative scenery"}
@@ -58,9 +59,15 @@ def kit_configuration(asset, record, inventory, states=None, keyframes=None, act
             suggestion = keyframes[item["object"]]
             component["keyframes"] = [[time, state] for time, state in suggestion["keyframes"]]
             component["repeat_ms"] = suggestion.get("repeat_ms")
+            duration = animated_duration(keyframes)
+            # Only changes inside the preview: one exactly at its end is never compiled, and the
+            # compiled package must name every image its timeline lists (MI2 Room 105 object 1138).
             component["timeline"] = [[time, state_tag(state) if state else None] for time, state in
-                                     repeated(suggestion["keyframes"], suggestion.get("repeat_ms"),
-                                              animated_duration(keyframes))]
+                                     repeated(suggestion["keyframes"], suggestion.get("repeat_ms"), duration)
+                                     if time < duration]
+            if component["timeline"] and component["timeline"][0][0] == 0 and component["timeline"][0][1]:
+                # The sequence replaces the placement image at once; name the image actually compiled.
+                component["image"] = component["timeline"][0][1]
             component["label"] += f" · {SEQUENCE_LABEL}"
         components.append(component)
     if not components:
@@ -180,6 +187,11 @@ def click_areas(inventory, room_id):
 # (Room 28 local 210 waits 24-42 jiffies; the midpoint is used). AUTHORED.
 TURN_GAP_MS = 550
 TURN_LABEL = "takes turns in argument order; the game picks at random (AUTHORED order and gap)"
+REST_LABEL = ("between passes it rests on the piece the pass ends on: drawObject leaves that piece in "
+              "state 1 and its same-box siblings in state 0 (SCRIPT-STATIC ALIGNED, ScummVM o5_drawObject)")
+NO_BRANCH_EVIDENCE = ("class test not in this evidence file (rebuild object-states); "
+                      "the unconditional pass is used (AUTHORED choice)")
+CLASS_TEST = re.compile(r"classOfIs\(\s*(?P<var>[A-Za-z_]+\[\d+\])\s*,\s*\[(?P<classes>[\d,\s]+)\]\s*\)")
 
 
 def _binding(run):
@@ -191,32 +203,131 @@ def _usable(run, images):
     return isinstance(obj, int) and obj in images and all(0 <= step["state"] <= max(1, images[obj]) for step in run["steps"])
 
 
+def class_of_is(classes, tests):
+    """SCUMM classOfIs: every listed class must be set (value with bit 7) or clear (without).
+    `classes` is the object's class bit field from the index (class n is bit n-1)."""
+    for value in tests:
+        number, wanted = value & 0x7F, bool(value & 0x80)
+        if number and bool(classes >> (number - 1) & 1) != wanted:
+            return False
+    return True
+
+
+def class_branch(run, classes):
+    """True/False when the branch that started this pass can be decided from the index classes
+    (ARCHIVE DECODED), None when the evidence does not record it or the object is not known.
+
+    The caller's call-path step lists the conditions it was started under (``under``) and which
+    caller variables it passed (``argument_names``); a ``classOfIs(var, [...])`` test on a passed
+    variable is evaluated with the run's bound argument. A script could change classes at runtime;
+    only the index value is used."""
+    step = (run.get("call_path") or [{}])[-1]
+    if not isinstance(step, dict) or "under" not in step:
+        return None
+    names = step.get("argument_names") or []
+    decided = None
+    for condition in step["under"]:
+        match = CLASS_TEST.search(condition.get("condition", ""))
+        if not match or match["var"] not in names:
+            continue
+        value = (run.get("binding") or {}).get(f"Local[{names.index(match['var'])}]")
+        if not isinstance(value, int) or classes.get(value) is None:
+            return None
+        holds = class_of_is(classes[value], [int(item) for item in match["classes"].split(",") if item.strip()])
+        # "unless (X) goto": the jump is taken when X is false.
+        passes = holds if condition.get("jump") == "not_taken" else not holds
+        if not passes:
+            return False
+        decided = True
+    return decided
+
+
+def _caller(run):
+    step = (run.get("call_path") or [{}])[-1]
+    return step.get("called_from") if isinstance(step, dict) else None
+
+
+def _variant(run):
+    """The unevaluated conditions a pass was unrolled under (its branch), without wait loops."""
+    return json.dumps([[item.get("offset"), item.get("jump")] for item in run.get("assumptions") or ()
+                       if not item.get("wait_loop")])
+
+
+def choose_passes(runs, classes):
+    """(runs, notes): one script per caller and argument binding.
+
+    A caller that starts one of several scripts for the same argument (MI1 Room 28 local 210:
+    209 when the group has class 6, else 208) is resolved with the index classes when the
+    evidence records the branch; otherwise the script whose passes need no unevaluated condition
+    is used and the choice is labelled."""
+    notes, groups = {}, {}
+    kept = []
+    for run in runs:
+        decided = class_branch(run, classes)
+        if decided is False:
+            continue
+        kept.append(run)
+        if run.get("origin") == "counted-loop" and _caller(run):
+            groups.setdefault((_caller(run), _binding(run)), {}).setdefault(run["script"], []).append(
+                (run, decided))
+    chosen = {}
+    for key, scripts in groups.items():
+        if len(scripts) == 1:
+            chosen[key] = next(iter(scripts))
+            continue
+        decided = [script for script, rows in scripts.items() if any(flag for _, flag in rows)]
+        if len(decided) == 1:
+            chosen[key] = decided[0]
+            continue
+        plain = [script for script, rows in scripts.items() if all(_variant(run) == "[]" for run, _ in rows)]
+        chosen[key] = plain[0] if plain else next(iter(scripts))
+        notes[key] = NO_BRANCH_EVIDENCE
+    out = []
+    for run in kept:
+        key = (_caller(run), _binding(run))
+        if key in chosen and chosen[key] != run["script"]:
+            continue
+        if key in notes:
+            run = dict(run, branch_note=notes[key])
+        out.append(run)
+    return out
+
+
 # Pause before a restarted one-shot plays again (AUTHORED; the game's timing comes from dialogue).
 RESTART_GAP_MS = 3000
 
 
-def suggested_keyframes(runs, inventory, room_id, restarted=None):
+def suggested_keyframes(runs, inventory, room_id, restarted=None, *, document=None):
     """object id -> (keyframes, description) for image objects with a script-backed sequence.
 
     `runs` are evidence-file sequences for the room. The first run per object whose states all
     have decoded images (or are 0, hidden) is used; identical runs from other blocks are skipped.
 
-    Counted-loop runs that play once per argument binding (a caller starting the same flipbook on
-    one pirate after another) are scheduled in turns: binding k starts at k * (pass + gap), and the
-    round repeats. Only the first such script per object is used (MI1 Room 28 starts 208 or 209
-    depending on an object class; 208 is taken).
+    Counted-loop runs that one caller starts with one argument binding at a time (a script that
+    picks a pirate at random and plays its flipbook) are scheduled in turns: binding k starts at
+    k * (pass + gap), and the round repeats. When the caller chooses between scripts for a binding
+    (MI1 Room 28 local 210: 209 for groups with class 6, else 208), choose_passes() picks one per
+    binding. A script whose pass has several branches (209: forward when the first piece shows,
+    else backward) plays them in successive rounds. After a pass the last piece drawn stays (the
+    rest pose), as drawObject leaves it.
     """
     room = (inventory or {}).get("rooms", {}).get(str(room_id), {})
     images = {item["object"]: item["image_states"] for item in room.get("objects", ())
               if item["has_image"] and item["role"] in CATEGORIES}
-    runs = [run for run in runs or () if _usable(run, images)]
+    classes = {item["object"]: item.get("initial_class") for item in room.get("objects", ())}
+    randoms = [run for run in runs or () if run.get("origin") == "random-loop"]
+    runs = choose_passes([run for run in runs or () if run.get("origin") != "random-loop" and _usable(run, images)],
+                         classes)
     turns = {}
     for run in runs:
         if run.get("origin") == "counted-loop" and not run.get("repeats"):
-            bindings = turns.setdefault(run["script"], [])
+            bindings = turns.setdefault(_caller(run) or run["script"], [])
             if _binding(run) not in bindings:
                 bindings.append(_binding(run))
-    turns = {script: bindings for script, bindings in turns.items() if len(bindings) > 1}
+    # Argument order (the game picks at random): MI1 Room 28 groups 341, 344, ... 365.
+    turns = {caller: sorted(bindings, key=lambda key: [(name, str(value)) for name, value in
+                                                     sorted(json.loads(key).items())])
+             for caller, bindings in turns.items() if len(bindings) > 1}
     chosen = {}
     for run in runs:
         obj = run["object"]
@@ -224,22 +335,43 @@ def suggested_keyframes(runs, inventory, room_id, restarted=None):
             continue
         states = [step["state"] for step in run["steps"]]
         frames = list(zip(run["times_ms"], states))
-        bindings = turns.get(run["script"]) if run.get("origin") == "counted-loop" else None
+        caller = _caller(run) or run["script"]
+        bindings = turns.get(caller) if run.get("origin") == "counted-loop" and not run.get("repeats") else None
         if bindings:
-            # Every run of this script for this object, placed in its binding's turn.
-            turn = run["block_ms"] + TURN_GAP_MS
-            frames, seen = [], set()
-            for other in runs:
-                key = _binding(other)
-                if other["object"] != obj or other["script"] != run["script"] or key in seen:
-                    continue
-                seen.add(key)
-                at = bindings.index(key) * turn
-                frames += [(at + time, step["state"]) for time, step in zip(other["times_ms"], other["steps"])]
+            mates = [other for other in runs if other.get("origin") == "counted-loop" and not other.get("repeats")
+                     and (_caller(other) or other["script"]) == caller]
+            turn = max(other["block_ms"] for other in mates) + TURN_GAP_MS
+            # Branch variants per binding (209: forward, backward), in evidence order.
+            variants = {}
+            for other in mates:
+                names = variants.setdefault(_binding(other), [])
+                if _variant(other) not in names:
+                    names.append(_variant(other))
+            rounds = 1
+            for names in variants.values():
+                rounds = rounds * len(names) // gcd(rounds, len(names))
+            frames = []
+            for round_number in range(rounds):
+                for index, key in enumerate(bindings):
+                    names = variants[key]
+                    wanted = names[round_number % len(names)]
+                    other = next((item for item in mates if item["object"] == obj and _binding(item) == key
+                                  and _variant(item) == wanted), None)
+                    if other is None:
+                        continue
+                    at = (round_number * len(bindings) + index) * turn
+                    frames += [(at + time, step["state"]) for time, step in zip(other["times_ms"], other["steps"])]
             frames.sort(key=lambda frame: frame[0])
-            description = (f"{run['script']} · {len(bindings)} argument bindings, {run['block_ms']} ms each · "
-                           + TURN_LABEL)
-            chosen[obj] = {"keyframes": frames, "repeat_ms": len(bindings) * turn, "description": description,
+            scripts = sorted({other["script"] for other in mates})
+            description = (f"{run['script']} · {len(bindings)} argument bindings"
+                           + (f" across {', '.join(scripts)}" if len(scripts) > 1 else "")
+                           + f", {run['block_ms']} ms each"
+                           + (f", {rounds} rounds (branches alternate)" if rounds > 1 else "")
+                           + f" · {TURN_LABEL} · {REST_LABEL}")
+            if run.get("branch_note"):
+                description += f" · {run['branch_note']}"
+            chosen[obj] = {"keyframes": frames, "repeat_ms": rounds * len(bindings) * turn,
+                           "description": description, "script": run["script"],
                            "timing_evidence": run.get("timing_evidence", []), "origin": "counted-loop",
                            "assumptions": run.get("assumptions", [])}
             continue
@@ -248,16 +380,55 @@ def suggested_keyframes(runs, inventory, room_id, restarted=None):
                        + (f" · repeats every {run['block_ms']} ms" if run.get("repeats") else ""))
         if run.get("origin") == "counted-loop":
             description += " · counted loop"
+        if run.get("branch_note"):
+            description += f" · {run['branch_note']}"
         repeat_ms = run["block_ms"] if run.get("repeats") else None
         sites = (restarted or {}).get(run["script"])
         if repeat_ms is None and sites:
             repeat_ms = max(run["block_ms"], run["times_ms"][-1]) + RESTART_GAP_MS
             description += (f" · started from {sites} places, repeated every {repeat_ms} ms "
                             "(pause AUTHORED)")
-        chosen[obj] = {"keyframes": frames, "repeat_ms": repeat_ms,
+        chosen[obj] = {"keyframes": frames, "repeat_ms": repeat_ms, "script": run["script"],
                        "description": description, "timing_evidence": run.get("timing_evidence", []),
                        "origin": run.get("origin", "straight-line"), "assumptions": run.get("assumptions", [])}
+    for run in randoms:
+        for obj, entry in random_flipbook(run, images).items():
+            chosen.setdefault(obj, entry)
     return chosen
+
+
+RANDOM_PREVIEW_MS = 12000
+RANDOM_LABEL = ("the game picks a random piece each pass (getRandomNr); the order shown is one fixed "
+                "draw (AUTHORED), the pass length is from the script")
+
+
+def random_flipbook(run, images):
+    """object id -> keyframe entry for a loop that draws a random one of `objects` every pass
+    (MI1 Room 28 local 200: the fire, 325-327, one frame each). Pieces without an image (or object
+    0) draw nothing, so every piece is hidden for that pass."""
+    from random import Random
+
+    period = max(1, int(run["period_ms"]))
+    members = [obj for obj in run["objects"] if obj in images]
+    if len(members) < 2:
+        return {}
+    passes = max(2, -(-RANDOM_PREVIEW_MS // period))
+    generator = Random(f"{run['script']}:{run['offset']}")
+    picks = [generator.choice(run["objects"]) for _ in range(passes)]
+    description = (f"{run['script']} · random one of {len(run['objects'])} pieces ({run['source']}) every "
+                   f"{period} ms · {RANDOM_LABEL}")
+    out = {}
+    for obj in members:
+        frames, last = [], None
+        for index, pick in enumerate(picks):
+            state = 1 if pick == obj else 0
+            if state != last:
+                frames.append((index * period, state))
+                last = state
+        out[obj] = {"keyframes": frames, "repeat_ms": passes * period, "description": description,
+                    "script": run["script"], "timing_evidence": run.get("timing_evidence", []),
+                    "origin": "random-loop", "assumptions": []}
+    return out
 
 
 def animated_duration(keyframes):

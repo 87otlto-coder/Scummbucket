@@ -1,4 +1,4 @@
-# ScummBucket status — 11 December 2026
+# ScummBucket status — 12 December 2026
 
 **Current focus: the Creative Workbench, driven by script evidence. Overall project incomplete.**
 Editions in scope: *The Secret of Monkey Island*, DOS VGA floppy (SCUMM v4) and *Monkey Island 2:
@@ -60,6 +60,21 @@ interpreter is claimed.
   - Room layers to switch every object and actor on or off, and export of the current frame (PNG)
     or the loop (GIF).
 - **Create**: compose scenes from rooms, objects and costumes with keyframes.
+- **Create export, fonts and music cues** (12 December 2026, branch `claude/project-thread-a5wr6x`,
+  draft pull request against `fix/animation-choice-merge`):
+  - Export tab: start/end window (or the loop region), nearest-neighbour upscale, crop, solo layer or
+    group, PNG sequence, GIF, sprite sheet with JSON, MP4 through an external ffmpeg (with the scene's
+    audio), and compiled scene ZIP format 5 (flips, size keys, time window). Every export writes a
+    `scene-provenance.json`.
+  - Font Studio: font packages (`.sbfont.json`) with a suggested ASCII map, metrics, user kerning,
+    BMFont export, glyph editing and atlas import. Create: text layers in a game font (colour, anchor,
+    wrap, typewriter reveal), saved in projects. The fonts store no baseline and no kerning.
+  - Music cues: Tools › Music cues › Render with cues writes a `.cues.json` beside a native render
+    (MI2 decoded markers and hooks, observed jumps, loops; MI1 loop points; room starts) and exports
+    WAVs with cue/smpl chunks. Stitched room sequence (MI2 Woodtick village only) joins the Woodtick
+    preset's rendered themes and bridges as a resumable job ([design note](docs/MI2_MUSIC_STITCHING_DESIGN_20261212.md)).
+  - Create audio: WAV tracks on the timeline with cue marks, preview with the picture (Windows),
+    mixed WAV with cues, audio in MP4, and audio-only (blank) scenes.
 - **Owner reviews**: costume identifications in `scummbucket/curated_semantics.json`, 30 by the
   owner so far (25 MI1, 5 MI2), each with its script evidence.
 
@@ -107,6 +122,9 @@ rebuild before the Workbench can show camera ranges).
   timing comes from the MIDI conversion and can differ slightly from a chip capture. The soundfont
   render path has had one real-world test only (the renderer must be the x64 FluidSynth build on x64
   Windows).
+- **Music stitching** covers only the nine rendered Woodtick village transitions; other MI2 areas
+  are not stitched with a game rule, and MI1 has no stitching (plain stop/start). The stitched job and
+  Render with cues have not yet been run on the owner's machine against real renders.
 - **Documentation**: research findings from before 7 December are summarised in the feature
   register's earlier-findings section; the research notes remain the detailed record.
 

@@ -87,6 +87,7 @@ def project_document(editor):
         "palette_excerpt": model.palette_excerpt, "room_clip": model.room_clip,
         "hidden_room_components": sorted(model.hidden_room_components),
         "groups": {key: asdict(group) for key, group in model.groups.items()},
+        "audio": [asdict(track) for track in model.audio],
         "loop": asdict(editor.loop_region), "repeat": editor.loop_enabled.get(),
         "playhead": editor.position, "selected": editor.selected(),
         "view": asdict(editor.view),
@@ -175,7 +176,9 @@ def restore_recipe(data, base):
                                any(not isinstance(key, str) for key in hidden) or
                                set(hidden) - {key for key, _, _ in base.base.entities}):
         raise ValueError("Project contains an unknown room component")
-    model = replace(base, duration=duration, layers=layers, groups=groups,
+    from .audio_mix import restore_tracks
+    audio = restore_tracks(data.get("audio"))
+    model = replace(base, duration=duration, layers=layers, groups=groups, audio=audio,
                     hidden_room_components=base.hidden_room_components if hidden is None else frozenset(hidden),
                     camera_points={time: tuple(xy) for time, xy in data["camera"]},
                     viewport_width=data["viewport_width"],

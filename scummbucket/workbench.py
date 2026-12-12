@@ -35,6 +35,8 @@ from .workbench_tooltips import tooltips
 from .workbench_errors import record_error
 from .workbench_music import MidiPlayer, MusicLibrary
 from . import workbench_native_audio as native_audio_ui
+from . import workbench_music_cues as music_cues_ui
+from . import audio_mix
 from .special_edition_settings import enabled as special_edition_enabled
 from .workbench_playback import MODES, ROOM_TRACKS, filter_room, room_component_rows
 from .room_objects import load_inventory as load_room_objects, semantic_overlay as room_object_overlay
@@ -240,7 +242,8 @@ class Workbench:
         tabs.add(self.create_tab, text="Create")
         project_bar = ttk.Frame(self.create_tab, padding=4)
         project_bar.pack(fill="x")
-        for name, command in (("New from room", self.new_from_room), ("Open project…", self.open_project),
+        for name, command in (("New from room", self.new_from_room), ("New audio-only scene…", self.new_blank_scene),
+                              ("Open project…", self.open_project),
                               ("Recent / recover…", self.project_menu), ("Save", self.save_project),
                               ("Save As…", lambda: self.save_project(save_as=True)), ("Close scene", self.close_scene),
                               ("Undo", lambda: self.editor.restore_history("undo")),
@@ -1148,6 +1151,7 @@ class Workbench:
         menu.add_command(label="Validate library", command=self.validate, state=state(self.verify_button))
         menu.add_command(label="Coverage", command=self.coverage, state=state(self.coverage_button))
         menu.add_cascade(label="Native audio", menu=native_audio_ui.menu(self))
+        menu.add_cascade(label="Music cues", menu=music_cues_ui.menu(self))
         menu.add_command(label="Soundfonts…", command=lambda: workbench_soundfonts.open_panel(self))
         menu.add_separator()
         menu.add_command(label="Link room ZIP…", command=self.link_room, state=state(self.link_button))
@@ -2098,6 +2102,33 @@ class Workbench:
                 self.editor.stop()
             self.editor = current
 
+    def new_blank_scene(self):
+        """A black stage keyed to the selected library, for audio-only (and text-only) projects."""
+        label = self.game.get()
+        if label not in self.editions:
+            self.status.set("Select a library in Explore first: a blank scene still draws its layers and fonts "
+                            "from a library.")
+            return
+        choices = [f"{w} × {h}" for w, h in audio_mix.BLANK_SIZES]
+        answer = simpledialog.askstring("New audio-only scene", "Stage size (" + ", ".join(choices) + "):",
+                                        initialvalue=choices[0], parent=self.root)
+        if not answer:
+            return
+        try:
+            width, height = (int(part) for part in answer.replace("×", "x").lower().split("x"))
+            key = audio_mix.blank_key(width, height)
+        except ValueError as exc:
+            self.status.set(f"No blank scene: {exc}")
+            return
+        game, edition = self.editions[label]
+        asset = AssetId(game, edition, key)
+        editor = self.editor if not self.editor.model else self.new_document()
+        editor.start_room(asset, audio_mix.blank_scene(key), None, self.libraries[label], self.paths[label],
+                          {"blank": [width, height]})
+        self.tabs.select(self.create_tab)
+        self.status.set("Blank scene ready. Add audio tracks in the Audio panel (Add WAV… or Add selected sound); "
+                        "layers and text can be added as usual.")
+
     def new_from_room(self):
         self.tabs.select(0)
         self.search_box.focus_set()
@@ -2196,6 +2227,11 @@ class Workbench:
                         raise ValueError("Project source key differs from catalogue fingerprint")
                     bindings[key] = binding
             bg = document["background"]
+            if "blank" in bg:
+                if not audio_mix.is_blank(asset) or audio_mix.blank_key(*bg["blank"]) != asset.key:
+                    raise ValueError("Project blank stage does not match its room key")
+                base = audio_mix.blank_scene(asset.key)
+                return document, asset, base, None, catalogue, library, bindings
             if "package" in bg:
                 media = resolve_project_package(path, bg)
                 matched, base = library.open_scene_package(*identity, media)

@@ -29,6 +29,7 @@ from .workbench_sources import SourceLibrary, layer_options
 from .workbench_text_source import ROLE as TEXT_ROLE, FontPackageSource
 from .text_layer import default_settings as default_text_settings, text_codes
 from .workbench_text import text_dialog
+from . import workbench_audio_tracks as audio_tracks
 
 
 class SceneEditor(ttk.Frame):
@@ -249,6 +250,7 @@ class SceneEditor(ttk.Frame):
         ttk.Button(props, text="Reset camera", command=self.reset_camera).pack(anchor="w")
         ttk.Button(props, text="Close camera path", command=self.close_camera_path).pack(anchor="w", pady=4)
         ttk.Button(props, text="Loop path tools…", command=self.path_tools).pack(anchor="w", pady=4)
+        audio_tracks.build_audio_panel(self, props)
 
         timeline = ttk.Frame(self)
         timeline.pack(before=panes, side="bottom", fill="x", pady=(8, 0))
@@ -256,7 +258,7 @@ class SceneEditor(ttk.Frame):
         columns = ("time", "x", "y", "animation")
         tracks = ttk.Frame(timeline)
         tracks.pack(fill="x")
-        self.track_canvas = tk.Canvas(tracks, height=132, bg="#24252b", highlightthickness=0, width=420)
+        self.track_canvas = tk.Canvas(tracks, height=154, bg="#24252b", highlightthickness=0, width=420)
         self.track_canvas.pack(side="left", fill="x", expand=True, padx=(0, 8))
         self.track_canvas.bind("<Configure>", lambda _: self.draw_tracks())
         self.track_canvas.bind("<Button-1>", self.select_track_time)
@@ -328,8 +330,8 @@ class SceneEditor(ttk.Frame):
         self.source_library = source_library
         self.catalogue_path = catalogue_path
         self.records = binding.records
-        primary = source_library.query(asset.game, asset.edition, key=asset.key)[0][1]
         if not base.source:
+            primary = source_library.query(asset.game, asset.edition, key=asset.key)[0][1]
             base = replace(base, source={"archive": binding.descriptor()["archives"],
                                         "room_id": primary["metadata"]["id"],
                                         "room_sha256": primary["metadata"]["source_sha256"]})
@@ -804,7 +806,12 @@ class SceneEditor(ttk.Frame):
             self.layers.selection_set(key)
             self.layers.see(key)
         self.populate_layer()
+        audio_tracks.refresh(self)
         self.seek(self.position)
+
+    def audio_mix_job(self, options):
+        """MP4 export hook (workbench_export): writes this scene's audio mix for the export window."""
+        return audio_tracks.mix_job(self, options)
 
     def restore_history(self, direction):
         state = getattr(self.history, direction)(self.document_state())
@@ -946,14 +953,15 @@ class SceneEditor(ttk.Frame):
             for t in times:
                 x = start + (end - start) * t / duration
                 canvas.create_oval(x-3, y-3, x+3, y+3, fill="#e8b178", outline="")
+        audio_tracks.draw_row(self, canvas, 123, start, end, duration)
         if self.loop_enabled.get():
             for time_ms in (self.loop_region.start, self.loop_region.end):
                 x = min(end, start + (end - start) * time_ms / duration)
-                canvas.create_line(x, 3, x, 111, fill="#e8b178", dash=(2, 3))
+                canvas.create_line(x, 3, x, 133, fill="#e8b178", dash=(2, 3))
         marker = start + (end - start) * self.position / duration
-        canvas.create_line(marker, 3, marker, 112, fill="#f3efe8")
-        canvas.create_text(start, 122, anchor="w", fill="#b9b5af", text="0 s")
-        canvas.create_text(end, 122, anchor="e", fill="#b9b5af", text=f"{self.scene.duration_ms / 1000:g} s")
+        canvas.create_line(marker, 3, marker, 134, fill="#f3efe8")
+        canvas.create_text(start, 145, anchor="w", fill="#b9b5af", text="0 s")
+        canvas.create_text(end, 145, anchor="e", fill="#b9b5af", text=f"{self.scene.duration_ms / 1000:g} s")
 
     def select_track_time(self, event):
         if not self.scene:
@@ -1547,6 +1555,7 @@ class SceneEditor(ttk.Frame):
             self.play_button.configure(text="Pause")
 
     def stop(self):
+        audio_tracks.stop_audio(self)
         self.playing = False
         self.play_button.configure(text="Play")
 

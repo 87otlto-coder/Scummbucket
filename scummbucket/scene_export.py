@@ -160,6 +160,8 @@ def mp4_command(ffmpeg, size, fps, output, *, audio=None, silent_audio=False, du
     command += ["-map", "0:v"]
     if audio is not None or silent_audio:
         command += ["-map", "1:a", "-c:a", "aac", "-b:a", "192k"]
+        # The mix's WAV cue points become MP4 chapters (named cues with their evidence status).
+        command += ["-map_chapters", "1" if audio is not None else "-1"]
         if duration_ms is not None:
             command += ["-t", f"{duration_ms / 1000:.3f}"]
     command += ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "medium", "-crf", "12",

@@ -60,6 +60,7 @@ class Composition:
     room_clip: str | None = None
     hidden_room_components: frozenset[str] = frozenset()
     groups: dict = field(default_factory=dict)
+    audio: tuple = ()  # audio_mix.AudioTrack rows: AUTHORED placement, not part of the compiled picture
 
     def compile(self, sequence_for, has_role, *, bind_layer=None, text_for=None):
         width, height = self.base.background.size

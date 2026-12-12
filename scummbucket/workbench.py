@@ -116,6 +116,7 @@ class Workbench:
         self.object_evidence = ObjectStateLibrary(preferences.path.parent / OBJECT_STATES_FOLDER)
         self.object_arrangement = {}
         self.object_sequences = {}
+        self.object_draw_order = {}
         self.kit_actors = {}
         self.kit_hidden = set()
         self.kit_camera = {}
@@ -597,6 +598,7 @@ class Workbench:
             asset_id, self.records[asset_id], inventory, document,
             arrangement=self.object_arrangement.get(asset_id, DEFAULT_ARRANGEMENT),
             user_states=self.object_states.get(asset_id, {}), phase=self.room_phase.get(asset_id),
+            draw_order=self.object_draw_order.get(asset_id, "scripts"),
             sequences=self.object_sequences.get(asset_id, True), actors=self.kit_actors.get(asset_id, True),
             camera=self.kit_camera.get(asset_id, True), external_actors=self.external_actors.get(asset_id, False),
             costumes=self.library_costumes(asset_id.game))
@@ -1740,6 +1742,15 @@ class Workbench:
                     for obj, suggestion in sorted(suggestions.items()):
                         ttk.Label(panel, foreground=MUTED, text=f"  object {obj}: {suggestion['description']}"
                                   ).pack(anchor="w")
+                    order = tk.BooleanVar(value=self.object_draw_order.get(asset, "scripts") == "scripts")
+
+                    def toggle_order(order=order):
+                        self.object_draw_order[asset] = "scripts" if order.get() else "number"
+                        rebuild_kit()
+
+                    ttk.Checkbutton(panel, variable=order, command=toggle_order,
+                                    text="Draw script-drawn pieces above static pieces inside their box "
+                                         "(AUTHORED; off = object-number order)").pack(anchor="w")
                     ttk.Label(panel, foreground=MUTED, wraplength=300, justify="left",
                               text="Order and delays are descumm-aligned; breakHere is converted at 6 jiffies "
                                    "(RUNTIME OBSERVED in Room 7); waits are given 1 s (AUTHORED).").pack(anchor="w")

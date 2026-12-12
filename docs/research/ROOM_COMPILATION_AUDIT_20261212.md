@@ -163,3 +163,18 @@ What it shows, and what is decided:
 
 Limitations: runtime class changes are not modelled; the turn order of random callers and random
 flipbook order are AUTHORED; nothing here is RUNTIME OBSERVED except the frame length (Room 7).
+
+## 9. Draw order of room pieces (owner-tested in Create, MI1 Room 28)
+
+**Finding (owner, Create):** the patron with a piece missing from his chest was covered by a mug layer. Mugs 373-377 are 16x16 solid pieces (no see-through pixels, see the transparency audit) whose boxes lie inside the patrons' boxes (mug 375 at [264,96] inside patron 344 at [248,80], 32x56). The kit listed layers by object number, so the mug drew over the patron's frames. Moving the mug below fixed it (owner confirmed in Create).
+
+**What the archive and scripts show (ARCHIVE DECODED, SCRIPT-STATIC ALIGNED):**
+- The mugs are static in the room: the entry script only sets state 1 on those the player does not own (loop 373-377); nothing redraws them.
+- The patron frames (341-367) are drawn by scripts 208/209 through `drawObject` every few frames, after room entry. Script-drawn frames therefore come later than the room's own copy of a piece.
+- The archive order of the room's objects (OBCD order in DISK01.LEC) is not object-number order (mugs 373-377 sit before 332, 335..., the patrons come much later), so neither the number order nor the archive order is a statement about the game's own layering.
+
+**Rule now used (AUTHORED, supported by the above and by the owner's test; not RUNTIME OBSERVED in the original game):** a static piece whose box lies *inside* the box of a script-drawn piece is drawn below it. Pieces that only overlap, or are larger than the sequence piece, keep the object-number order: they may be deliberate foreground, and the evidence does not settle them (**UNKNOWN**, listed in section (e) of the kit audits). Implemented once, in `workbench_room_kit.script_draw_order`, used by Explore's Assembled view and Create's "add room objects". Switch: Workbench panel checkbox "Draw script-drawn pieces above static pieces inside their box" (off = number order); API `draw_order="scripts"|"number"`.
+
+**Rooms the rule changes** (see `ROOM_KIT_AUDIT_MI1/MI2_20261212.md`, section (e)): MI1 rooms 11 (952), 28 (mugs 373, 374, 375 under the patrons), MI2 rooms 14, 44, 88, 100. MI2 follows the same logic but has no owner test; treat it as suggested. **Unchanged but UNKNOWN:** MI1 rooms 11, 31, 37, 50, 78, 86 (partial overlaps), plus the MI2 overlaps in the audit.
+
+**Not fixed by draw order (Room 28 screenshot):** the black silhouette shapes in the pirates and patrons (e.g. 356-358 with ~25 % pure-black pixels, 359-361 with black boots and hat) are in the decoded images themselves. Whether the original shows them black cannot be decided from the archive: **UNKNOWN**, needs a reference screenshot of the original room.

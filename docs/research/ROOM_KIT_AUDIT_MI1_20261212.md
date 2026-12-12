@@ -2,6 +2,7 @@
 
 Generated with `python -m scummbucket room-kit-audit` on the owner's original files after this branch's fixes. Ids only, no game data. Every hit is *suggested* until compared with the original; see [ROOM_COMPILATION_AUDIT_20261212](ROOM_COMPILATION_AUDIT_20261212.md).
 
+## monkey / dos-vga-floppy
 
 ### (a) Passes that do not repeat: resting piece
 
@@ -241,4 +242,28 @@ None.
 | 58 | 656, 657, 658, 659, 660, 663 | 656, 657, 658, 659, 660, 663 | 0 ms |
 | 58 | 666, 667 | 666, 667 | 0 ms |
 | 89 | 283, 284, 287 | 283, 287 | 0 ms |
+
+### (e) Draw order: static pieces the number order draws over script-drawn pieces
+
+Only static pieces whose box lies *inside* a script-drawn piece's box move (the mug in the patron's box). Default now draws the static piece *below* these script-drawn pieces. Setting `draw_order="number"` restores the old order. Rooms not listed are unchanged.
+
+| Room | Static piece | Name | Box | Now below |
+| --- | --- | --- | --- | --- |
+| 11 | 952 |  | [232, 32] [24, 16] | 132 |
+| 28 | 373 | mug | [104, 96] [16, 16] | 341, 342, 343 |
+| 28 | 374 | mug | [176, 112] [16, 16] | 347, 348, 349 |
+| 28 | 375 | mug | [264, 96] [16, 16] | 344, 345, 346 |
+
+### (e) Overlap that is not contained: order UNKNOWN, left as it was
+
+A static piece drawn over a script-drawn piece it only partly covers (or that is smaller than it the other way round) may be deliberate foreground. Evidence does not settle it; the number order is kept.
+
+| Room | Static piece | Name | Box | Drawn over |
+| --- | --- | --- | --- | --- |
+| 11 | 952 |  | [232, 32] [24, 16] | 133, 134, 135, 136, 137 |
+| 31 | 421 |  | [56, 96] [8, 24] | 419 |
+| 37 | 487 | big wooden door | [328, 16] [96, 104] | 484, 485, 486 |
+| 50 | 612 |  | [104, 56] [80, 96] | 607, 608, 609, 610, 611 |
+| 78 | 974 |  | [192, 88] [72, 32] | 827, 828, 835, 836 |
+| 86 | 883 |  | [112, 64] [104, 80] | 873, 874, 875, 876, 877, 878, 879, 880, 881, 882 |
 

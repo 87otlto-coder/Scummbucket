@@ -27,7 +27,45 @@ DEFAULT_ARRANGEMENT = "typical"
 SEQUENCE_LABEL = "suggested sequence (script-backed, timing partly AUTHORED)"
 
 
-def kit_configuration(asset, record, inventory, states=None, keyframes=None, actors=None, camera=None):
+DRAW_ORDERS = ("scripts", "number")
+DRAW_ORDER_LABEL = "script-drawn pieces above static pieces inside their box (owner-tested in Create; AUTHORED)"
+
+
+def _overlap(a, b, sizes):
+    (ax, ay), (aw, ah) = a["position"], sizes[a["object"]]
+    (bx, by), (bw, bh) = b["position"], sizes[b["object"]]
+    return ax < bx + bw and bx < ax + aw and ay < by + bh and by < ay + ah
+
+
+def _inside(inner, outer, sizes):
+    (ix, iy), (iw, ih) = inner["position"], sizes[inner["object"]]
+    (ox, oy), (ow, oh) = outer["position"], sizes[outer["object"]]
+    return ox <= ix and oy <= iy and ix + iw <= ox + ow and iy + ih <= oy + oh
+
+
+def script_draw_order(components, sizes):
+    """Components reordered so a piece a script draws at run time sits above any static piece whose
+    box *contains* it and that would otherwise cover it (MI1 Room 28: mug 375 inside patron 344). Static
+    pieces are the room's own copy, drawn when the room is entered; scripts draw their frames later.
+    Only contained pairs that are currently the wrong way round move. A static piece that merely
+    overlaps (or is larger than) a sequence piece may be deliberate foreground, so its order is
+    UNKNOWN and stays as it was.
+    Returns (components, [(static, animated), ...] moved)."""
+    order, moved = list(components), []
+    for static in [c for c in components if "keyframes" not in c]:
+        at = order.index(static)
+        cover = [i for i, c in enumerate(order[:at]) if "keyframes" in c and c["object"] != static["object"]
+                 and _inside(static, c, sizes)]
+        if cover:
+            order.remove(static)
+            order.insert(cover[0], static)
+            moved.extend((static["object"], order[i]["object"]) for i in range(cover[0] + 1, at + 1)
+                         if "keyframes" in order[i] and _inside(static, order[i], sizes))
+    return order, moved
+
+
+def kit_configuration(asset, record, inventory, states=None, keyframes=None, actors=None, camera=None,
+                      draw_order="scripts"):
     """Configuration for a room asset, or None when the room has no image objects.
 
     `states` maps object id -> chosen image state (1-based); missing objects use state 1.
@@ -72,6 +110,9 @@ def kit_configuration(asset, record, inventory, states=None, keyframes=None, act
         components.append(component)
     if not components:
         return None
+    if draw_order == "scripts" and keyframes:
+        sizes = {item["object"]: item["size"] for item in room["objects"]}
+        components, _ = script_draw_order(components, sizes)
     name = room.get("name")
     configuration = {"id": f"objects-{room_id}", "label": "Room objects" + (f" · {name}" if name else ""),
             "game": asset.game, "edition": asset.edition, "physical_room": room_id, "logical_room": room_id,

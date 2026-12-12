@@ -2,6 +2,7 @@
 
 Generated with `python -m scummbucket room-kit-audit` on the owner's original files after this branch's fixes. Ids only, no game data. Every hit is *suggested* until compared with the original; see [ROOM_COMPILATION_AUDIT_20261212](ROOM_COMPILATION_AUDIT_20261212.md).
 
+## monkey2 / dos-vga
 
 ### (a) Passes that do not repeat: resting piece
 
@@ -312,4 +313,63 @@ Generated with `python -m scummbucket room-kit-audit` on the owner's original fi
 | 105 | 1137, 1139, 1142 | 1137, 1139 | 0 ms |
 | 107 | 1147, 1150 | 1147, 1150 | 0 ms |
 | 107 | 1148, 1152 | 1148, 1152 | 0 ms |
+
+### (e) Draw order: static pieces the number order draws over script-drawn pieces
+
+Only static pieces whose box lies *inside* a script-drawn piece's box move (the mug in the patron's box). Default now draws the static piece *below* these script-drawn pieces. Setting `draw_order="number"` restores the old order. Rooms not listed are unchanged.
+
+| Room | Static piece | Name | Box | Now below |
+| --- | --- | --- | --- | --- |
+| 14 | 133 | stick | [120, 112] [8, 16] | 131 |
+| 44 | 454 |  | [120, 64] [24, 16] | 448 |
+| 44 | 457 |  | [88, 64] [80, 64] | 455 |
+| 44 | 459 |  | [112, 80] [16, 32] | 448, 455, 456 |
+| 44 | 460 |  | [168, 72] [8, 32] | 455, 456 |
+| 44 | 463 |  | [120, 72] [16, 32] | 448, 455, 456 |
+| 44 | 464 |  | [176, 80] [8, 16] | 455, 456 |
+| 88 | 818 |  | [104, 48] [96, 72] | 813 |
+| 88 | 820 | door | [128, 56] [48, 64] | 813 |
+| 100 | 1098 |  | [0, 0] [32, 24] | 1097 |
+
+### (e) Overlap that is not contained: order UNKNOWN, left as it was
+
+A static piece drawn over a script-drawn piece it only partly covers (or that is smaller than it the other way round) may be deliberate foreground. Evidence does not settle it; the number order is kept.
+
+| Room | Static piece | Name | Box | Drawn over |
+| --- | --- | --- | --- | --- |
+| 14 | 133 | stick | [120, 112] [8, 16] | 132 |
+| 14 | 134 | string | [120, 112] [40, 16] | 131, 132 |
+| 28 | 269 | fishing pole | [168, 48] [128, 80] | 266 |
+| 29 | 284 | stick | [192, 120] [24, 8] | 281 |
+| 44 | 449 |  | [96, 48] [104, 88] | 448 |
+| 44 | 450 |  | [88, 40] [112, 96] | 448 |
+| 44 | 451 |  | [88, 48] [112, 96] | 448 |
+| 44 | 452 |  | [88, 48] [112, 80] | 448 |
+| 44 | 453 |  | [96, 112] [32, 32] | 448 |
+| 44 | 457 |  | [88, 64] [80, 64] | 448, 456 |
+| 44 | 458 |  | [80, 88] [80, 48] | 448, 455, 456 |
+| 44 | 462 |  | [104, 56] [96, 72] | 448, 455, 456 |
+| 47 | 490 |  | [368, 72] [24, 40] | 487 |
+| 47 | 493 |  | [376, 80] [24, 24] | 492 |
+| 47 | 506 |  | [344, 80] [32, 32] | 487, 492 |
+| 47 | 509 |  | [296, 72] [32, 24] | 508 |
+| 47 | 511 |  | [344, 80] [32, 16] | 492, 507 |
+| 55 | 618 |  | [48, 88] [24, 24] | 617 |
+| 55 | 621 |  | [96, 64] [24, 24] | 620 |
+| 55 | 624 |  | [16, 96] [24, 24] | 623 |
+| 55 | 625 |  | [8, 104] [32, 32] | 623 |
+| 55 | 635 |  | [256, 88] [32, 40] | 634 |
+| 55 | 636 |  | [248, 64] [40, 32] | 634 |
+| 55 | 637 |  | [248, 72] [16, 32] | 634 |
+| 69 | 715 |  | [0, 16] [304, 152] | 713, 714 |
+| 87 | 811 | treasure chest | [184, 72] [40, 24] | 810 |
+| 88 | 816 | lever | [96, 80] [24, 32] | 813 |
+| 93 | 878 | floor indicator | [136, 40] [40, 16] | 877 |
+| 93 | 879 |  | [40, 72] [240, 40] | 877 |
+| 93 | 886 |  | [80, 80] [40, 40] | 877 |
+| 93 | 888 |  | [112, 80] [120, 40] | 877 |
+| 93 | 889 | plaque | [200, 64] [16, 8] | 877 |
+| 93 | 890 | call button | [96, 64] [24, 24] | 877 |
+| 93 | 891 | smashed-up treasure chest | [64, 104] [88, 24] | 877 |
+| 93 | 892 | ticket | [96, 104] [16, 16] | 877 |
 

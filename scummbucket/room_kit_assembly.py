@@ -71,7 +71,7 @@ def suggestions(document, inventory, game, room_id, phase=None, *, external_acto
 
 
 def assemble(asset, record, inventory, document, *, arrangement=DEFAULT_ARRANGEMENT, user_states=None,
-             phase=None, sequences=True, actors=True, camera=True, external_actors=False, costumes=()):
+             phase=None, sequences=True, actors=True, camera=True, external_actors=False, costumes=(), draw_order="scripts"):
     """(kit configuration or None, entity names the kit starts hidden).
 
     The single implementation behind Explore's assembled room and Create's "add room objects"."""
@@ -102,7 +102,7 @@ def assemble(asset, record, inventory, document, *, arrangement=DEFAULT_ARRANGEM
     metadata = record["metadata"]
     width, height = metadata.get("size") or (metadata.get("width"), metadata.get("height"))
     view = room_camera(context, width, height) if camera else None
-    return kit_configuration(asset, record, inventory, states, keyframes, placed, view), hidden
+    return kit_configuration(asset, record, inventory, states, keyframes, placed, view, draw_order), hidden
 
 
 def hidden_until_first_change(keyframes, gone):

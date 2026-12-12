@@ -19,7 +19,7 @@ the original.
 from collections import defaultdict
 
 from .room_kit_assembly import assemble, phase_view, room_sequences, suggestions
-from .workbench_room_kit import shared_boxes, state_tag
+from .workbench_room_kit import _overlap, script_draw_order, shared_boxes, state_tag
 
 SCHEMA = "scummbucket-room-kit-audit/1"
 
@@ -62,9 +62,9 @@ def audit_room(game, edition, room_id, inventory, document, transparency_rows=()
         return None
     record = {"metadata": {"id": room_id, "source_sha256": "audit", "size": [0, 0]}, "kind": "room"}
     configuration, hidden = assemble(_Asset(game, edition, room_id), record, inventory, document,
-                                     actors=False, camera=False)
+                                     actors=False, camera=False, draw_order="number")
     findings = {"room": room_id, "name": room.get("name"), "rest": [], "transparency": [], "conditional": [],
-                "multi_script": [], "overlapping_sequences": [], "stacked": []}
+                "multi_script": [], "overlapping_sequences": [], "stacked": [], "draw_order": [], "draw_unknown": []}
     for row in transparency_rows:
         if row.get("room") == room_id and row.get("flags"):
             findings["transparency"].append({"object": row["object"], "state": row["state"],
@@ -78,6 +78,27 @@ def audit_room(game, edition, room_id, inventory, document, transparency_rows=()
     by_number = {item["object"]: item for item in room["objects"]}
     visible = {number: _component_timeline(component, duration) for number, component in components.items()}
 
+    # (e) draw order: a shown static piece that the object-number order draws over a script-drawn piece.
+    sizes = {item["object"]: item["size"] for item in room["objects"]}
+    shown = [c for c in configuration["components"] if f"room-object-{c['object']}" not in hidden]
+    reordered, moved = script_draw_order(shown, sizes)
+    for static in sorted({m[0] for m in moved}):
+        item = by_number.get(static, {})
+        findings["draw_order"].append({
+            "object": static, "name": item.get("name"), "box": [item.get("position"), item.get("size")],
+            "now_below": sorted({m[1] for m in moved if m[0] == static}),
+            "evidence": "ARCHIVE DECODED boxes; SCRIPT-STATIC ALIGNED sequences; order rule AUTHORED"})
+    moved_pairs = set(moved)
+    for static in shown:
+        if "keyframes" in static:
+            continue
+        over = sorted(c["object"] for c in shown if "keyframes" in c and c["object"] > 0
+                      and _overlap(static, c, sizes) and (static["object"], c["object"]) not in moved_pairs
+                      and shown.index(c) < shown.index(static))
+        if over:
+            item = by_number.get(static["object"], {})
+            findings["draw_unknown"].append({"object": static["object"], "name": item.get("name"),
+                                             "box": [item.get("position"), item.get("size")], "over": over})
     # (a) and (d): spots with several pieces.
     for box in shared_boxes(inventory, room_id):
         numbers = [item["object"] for item in box if item["object"] in components]
@@ -161,7 +182,7 @@ def audit_room(game, edition, room_id, inventory, document, transparency_rows=()
                 findings["overlapping_sequences"].append({"objects": [a, b], "scripts": [script_a, script_b],
                                                           "time_ms": together})
     if not any(findings[key] for key in ("rest", "transparency", "conditional", "multi_script",
-                                         "overlapping_sequences", "stacked")):
+                                         "overlapping_sequences", "stacked", "draw_order", "draw_unknown")):
         return None
     return findings
 
@@ -220,6 +241,22 @@ def markdown(audit):
         for hit in room["stacked"]:
             lines.append(f"| {room['room']} | {', '.join(map(str, hit['objects']))} | "
                          f"{', '.join(map(str, hit['visible']))} | {hit['time_ms']} ms |")
+    lines += ["", "### (e) Draw order: static pieces the number order draws over script-drawn pieces", "",
+              "Only static pieces whose box lies *inside* a script-drawn piece's box move (the mug in the patron's box). Default now draws the static piece *below* these script-drawn pieces. Setting `draw_order=\"number\"` "
+              "restores the old order. Rooms not listed are unchanged.", "",
+              "| Room | Static piece | Name | Box | Now below |", "| --- | --- | --- | --- | --- |"]
+    for room in rows:
+        for hit in room["draw_order"]:
+            lines.append(f"| {room['room']} | {hit['object']} | {hit['name'] or ''} | {hit['box'][0]} {hit['box'][1]} | "
+                         f"{', '.join(map(str, hit['now_below']))} |")
+    lines += ["", "### (e) Overlap that is not contained: order UNKNOWN, left as it was", "",
+              "A static piece drawn over a script-drawn piece it only partly covers (or that is smaller than it the other way "
+              "round) may be deliberate foreground. Evidence does not settle it; the number order is kept.", "",
+              "| Room | Static piece | Name | Box | Drawn over |", "| --- | --- | --- | --- | --- |"]
+    for room in rows:
+        for hit in room["draw_unknown"]:
+            lines.append(f"| {room['room']} | {hit['object']} | {hit['name'] or ''} | {hit['box'][0]} {hit['box'][1]} | "
+                         f"{', '.join(map(str, hit['over']))} |")
     lines.append("")
     return "\n".join(lines)
 

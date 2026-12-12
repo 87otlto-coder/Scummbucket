@@ -208,3 +208,18 @@ class PlainOptionTests(unittest.TestCase):
         self.assertEqual([role for _, role in out], ["scene_costume_6_0", "other"])
         self.assertEqual(out[0][0], "Piano (use) · facing away from you")
         self.assertEqual(out[1][0], "y")
+
+
+class AnimationChoiceTests(unittest.TestCase):
+    def test_one_choice_per_animation_and_facing_picks_the_view(self):
+        from scummbucket import layer_assets
+        options = [("Walk · facing right · repeats", "scene_costume_2_90"),
+                   ("Walk · facing left · repeats", "scene_costume_2_270"),
+                   ("Talk · facing left · repeats", "scene_costume_4_270"),
+                   ("Hidden", "hidden")]
+        choices = layer_assets.animation_choices(options)
+        self.assertEqual([label for label, _ in choices], ["Walk · repeats", "Talk · repeats", "Hidden"])
+        walk = choices[0][1]
+        self.assertEqual(layer_assets.role_for_choice(walk, 270), "scene_costume_2_270")
+        self.assertEqual(layer_assets.role_for_choice(choices[1][1], 90), "scene_costume_4_270")  # no such view
+        self.assertEqual(layer_assets.role_for_choice(choices[2][1], 90), "hidden")

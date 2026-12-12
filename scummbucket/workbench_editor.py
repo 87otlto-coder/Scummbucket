@@ -59,6 +59,7 @@ class SceneEditor(ttk.Frame):
         self.placeholder.put("#39373d", to=(3,3,21,21))
         self.thumbnail_pending = set()
         self.collapsed = set()
+        self.role_choices = []
         self.asset_details = {}
         self.thumbnail_generation = 0
         self.thumbnail_timer = None
@@ -265,7 +266,7 @@ class SceneEditor(ttk.Frame):
         for label, value in zip(("Time (ms)", "X", "Y"), self.point_fields):
             ttk.Label(buttons, text=label).pack(side="left", padx=(4, 2))
             ttk.Entry(buttons, textvariable=value, width=7).pack(side="left")
-        self.point_role = ttk.Combobox(buttons, state="readonly", width=44)
+        self.point_role = ttk.Combobox(buttons, state="readonly", width=40)
         self.point_role.pack(side="left", padx=4)
         for text, step, tip in (("◀", -1, "Previous animation (,)"), ("▶", 1, "Next animation (.)")):
             cycle = ttk.Button(buttons, text=text, width=3, style="Quiet.TButton",
@@ -789,7 +790,8 @@ class SceneEditor(ttk.Frame):
             f"{layer.asset.game} / {layer.asset.edition} · {layer.asset.key} · {binding.digest[:8]}")
         self.active_options = self.layer_options(layer.asset, binding)
         labels = {role: label for label, role in self.active_options}
-        self.point_role.configure(values=tuple(label for label, _ in self.active_options))
+        self.role_choices = layer_assets.animation_choices(self.active_options)
+        self.point_role.configure(values=tuple(label for label, _ in self.role_choices))
         for point in layer.points:
             self.points.insert("", "end", iid=str(point.time),
                                values=(point.time, *point.position, labels[point.role]))
@@ -867,7 +869,8 @@ class SceneEditor(ttk.Frame):
     def load_waypoint(self, point):
         for var, value in zip(self.point_fields, (point.time, *point.position)):
             var.set(str(value))
-        self.point_role.current(next(i for i, (_, role) in enumerate(self.active_options) if role == point.role))
+        self.point_role.current(next(i for i, (_, roles) in enumerate(self.role_choices)
+                                     if point.role in roles.values()))
         self.draw_tracks()
 
     def draw_tracks(self):
@@ -1003,6 +1006,14 @@ class SceneEditor(ttk.Frame):
             names[source], names[target] = names[target], names[source]
             self.update_model(replace(self.model, layers={name: self.model.layers[name] for name in names}), key)
 
+    def chosen_role(self):
+        """The role picked in the animation box, at the facing shown in the facing box."""
+        index = self.point_role.current()
+        if index < 0:
+            return None
+        facing = self.facing_field.get().removesuffix("°")
+        return layer_assets.role_for_choice(self.role_choices[index][1], int(facing) if facing.isdigit() else None)
+
     def put_waypoint(self, key, point):
         layer = self.model.layers[key]
         values = {item.time: item for item in layer.points}
@@ -1013,11 +1024,11 @@ class SceneEditor(ttk.Frame):
         key = self.selected()
         if key:
             time_ms, x, y = (int(var.get()) for var in self.point_fields)
-            index = self.point_role.current()
-            if index < 0:
+            role = self.chosen_role()
+            if role is None:
                 raise ValueError("Choose an animation or object state")
             prior = next((p for p in self.model.layers[key].points if p.time == time_ms), None)
-            self.put_waypoint(key, Waypoint(time_ms, (x, y), self.active_options[index][1],
+            self.put_waypoint(key, Waypoint(time_ms, (x, y), role,
                                            jump=bool(prior and prior.jump), facing_override=bool(prior and prior.facing_override)))
             self.points.selection_set(str(time_ms))
             self.points.see(str(time_ms))
@@ -1055,8 +1066,7 @@ class SceneEditor(ttk.Frame):
         return_time = last.time + travel_time
         if return_time > self.model.duration:
             raise ValueError(f"Increase the scene duration to at least {return_time} ms for the return")
-        index = self.point_role.current()
-        role = self.active_options[index][1] if index >= 0 else previous.role
+        role = self.chosen_role() or previous.role
         points = [*layer.points[:-1], replace(last, role=role),
                   Waypoint(return_time, initial.position, last.role if last.role != role else initial.role)]
         self.replace_layer(key, replace(layer, points=points))

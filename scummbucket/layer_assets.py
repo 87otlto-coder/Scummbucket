@@ -1,6 +1,8 @@
 """Asset-library helpers for the Create panel: what an asset animates, and how to step a layer's
 animation, size and flip. Pure functions; the editor only wires them to widgets."""
 
+import re
+
 from .workbench_assets import DIRECTION, animation_labels
 from .workbench_composition import HIDDEN_ROLE
 
@@ -133,3 +135,29 @@ def plain_options(record, annotation, options, motion=None):
             parts.append(FOLLOW_UP[kind])
         result.append((" · ".join(parts), role))
     return result
+
+
+_FACING_PART = re.compile(r" · facing [^·]+?(?= · |$)")
+
+
+def animation_choices(options):
+    """Group ``[(label, role)]`` into one choice per animation: ``[(label, {facing or None: role})]``.
+
+    The facing has its own control, so the choice list drops it from the label. Roles that are not a
+    costume view (object states, hidden) stay as single choices."""
+    groups = {}
+    for label, role in options:
+        match = DIRECTION.fullmatch(role)
+        if not match:
+            groups[(role,)] = (label, {None: role})
+            continue
+        plain = _FACING_PART.sub("", label)
+        groups.setdefault((plain,), (plain, {}))[1][int(match[2])] = role
+    return list(groups.values())
+
+
+def role_for_choice(roles, facing=None):
+    """The role of one animation choice at ``facing`` (degrees), or its first facing if it lacks that one."""
+    if facing in roles:
+        return roles[facing]
+    return roles[sorted(roles, key=lambda angle: -1 if angle is None else angle)[0]]

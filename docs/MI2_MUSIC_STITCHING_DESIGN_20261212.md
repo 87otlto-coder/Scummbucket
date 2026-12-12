@@ -35,10 +35,11 @@ ScummBucket may claim when it renders "with cues" or stitches a room sequence. S
   renderer actually played for that bridge; it is one possible outcome, not the only one.
 - **12 → 7 (Inn back to Woodtick)**: not in the rendered tour, so no bridge exists for it.
 - **Mixing**: the game plays the outgoing tail and the incoming theme through one synthesizer. Each
-  bridge WAV is that mix (from the jump until 0.25 s after the outgoing sound stops), so the handoff
-  is used as rendered. After the bridge ends the standalone destination theme takes over at the same
-  offset from marker 1, with a 40 ms crossfade (**AUTHORED** splice). The two renders are separate
-  synthesizer runs, so voice allocation may differ slightly at that splice.
+  bridge WAV holds the outgoing sound only (the renderer suppressed the incoming player at its
+  marker; see [MI2_DOS_WOODTICK_RENDER](MI2_DOS_WOODTICK_RENDER.md)). Stitching adds that stem and the
+  standalone destination theme, started at the observed marker-1 offset. The preset proves the
+  outgoing stem is exact up to the handoff; the overlap after it is a **sum of stems**, close to but
+  not proven identical to the game's output.
 - **Seconds from ticks after a jump**: once a hook fires, straight-pass times no longer apply; cues
   past the first observed jump come from render traces only.
 - **Roland MT-32 stitching**: the bridges were rendered with AdLib only.
@@ -61,8 +62,7 @@ ScummBucket may claim when it renders "with cues" or stitches a room sequence. S
    rendered themes and bridges (rendering the preset first if the user points to the Woodtick
    backend). For each step it plays the room's theme for at least the chosen dwell, cuts at the
    bridge's own source tick (where the game would release that same transition), plays the bridge
-   (whose second half is the destination started by marker 1, as rendered), and continues with the
-   destination theme from where the bridge ends. Pairs without a
+   stem, and starts the destination theme at the bridge's observed marker-1 offset. Pairs without a
    rendered bridge are refused, or joined with the SUGGESTED marker cut if the user ticks that.
 4. **Create audio**: rendered sounds placed on the timeline with their cues shown; the mix is a plain
    sum (AUTHORED placement and gain), exported as WAV with cues and muxed into MP4.

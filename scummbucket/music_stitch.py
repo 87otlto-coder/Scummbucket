@@ -8,11 +8,11 @@ A stitched sequence for a chosen path reuses those renders:
 * each room's theme plays from its entry for at least the chosen dwell (AUTHORED);
 * the outgoing theme is cut where its track 0 reaches the bridge's own source tick (the point at
   which the game released that very transition; RUNTIME OBSERVED in the preset);
-* the bridge plays from there. It is the game's own mix of the transition track and the start of the
-  destination (marker 1 starts it; RUNTIME OBSERVED), so the handoff itself is not a sum of stems;
-* the destination theme takes over where the bridge render ends, at the same position counted from
-  marker 1, with a 40 ms crossfade over the bridge's faded tail (AUTHORED splice; the two renders
-  come from separate synthesizer runs, so voices may differ slightly);
+* the bridge stem plays from there. It is the outgoing sound alone (the renderer suppressed the
+  incoming player at its marker), until the outgoing sound stops;
+* the destination theme starts at the bridge's observed marker-1 offset (RUNTIME OBSERVED). The overlap
+  is a sum of the two separately rendered stems: the game plays both through one synthesizer, so the
+  overlap is close to, not proven identical to, the game's output;
 * a theme longer than one pass repeats from its decoded loop point (ARCHIVE DECODED loop; the splice
   is AUTHORED, made 20 ms before the wrap because the theme WAVs fade there).
 
@@ -34,7 +34,6 @@ from .music_cues import make_cue, make_sheet, tick_seconds
 RATE = 48000
 CHANNELS = 2
 THEME_FADE = RATE // 50          # woodtick_export fades the last 20 ms of each theme before the wrap
-BRIDGE_FADE = RATE // 25         # ... and the last 40 ms of each bridge
 SUGGESTED_FADE = RATE // 20      # 50 ms, AUTHORED
 END_FADE = RATE                  # 1 s fade at the end of the sequence, AUTHORED
 JOB_SCHEMA = "scummbucket-stitch-job/1"
@@ -186,15 +185,6 @@ def mix_into(target, source, offset):
     target[start:need] = array("i", map(add, target[start:need], source))
 
 
-def fade_in(samples, mute, frames):
-    """Silence the first ``mute`` frames, then ramp up over ``frames``."""
-    total = len(samples) // CHANNELS
-    for n in range(min(mute + frames, total)):
-        gain = 0.0 if n < mute else (n - mute) / frames
-        for c in range(CHANNELS):
-            samples[n * CHANNELS + c] = int(samples[n * CHANNELS + c] * gain)
-
-
 def fade_out(samples, frames):
     total = len(samples) // CHANNELS
     for n in range(min(frames, total)):
@@ -219,7 +209,6 @@ def assemble(rooms, changes, themes, bridges, *, dwell_seconds, last_seconds, ti
     cues = []
     entry = 0
     dwell = round(dwell_seconds * RATE)
-    handover = 0  # frames of this room's theme already supplied by the previous bridge render
     for index, room in enumerate(rooms):
         theme = themes[room["sound"]]
         cues.append(make_cue(f"Room {room['room']} entry (sound {room['sound']})", "room_entry", entry, RATE,
@@ -228,7 +217,6 @@ def assemble(rooms, changes, themes, bridges, *, dwell_seconds, last_seconds, ti
         if index == len(rooms) - 1:
             length = round(last_seconds * RATE)
             samples, wraps = theme.frames(length)
-            fade_in(samples, handover, BRIDGE_FADE if handover else 0)
             fade_out(samples, min(END_FADE, length))
             mix_into(mix, samples, entry)
             cues += [make_cue("Loop repeat (decoded loop point, AUTHORED splice)", "loop_start", entry + w, RATE,
@@ -240,11 +228,10 @@ def assemble(rooms, changes, themes, bridges, *, dwell_seconds, last_seconds, ti
         if change["rule"] == "rendered-bridge":
             bridge = change["bridge"]
             position = ticks_to_frames(room["sound"], bridge["transition_source_tick"])
-            jump = theme.occurrences(position, max(dwell, handover + BRIDGE_FADE))
+            jump = theme.occurrences(position, dwell)
             if jump is None:
                 raise ValueError(f"Sound {room['sound']} never returns to tick {bridge['transition_source_tick']}")
             samples, wraps = theme.frames(jump)
-            fade_in(samples, handover, BRIDGE_FADE if handover else 0)
             mix_into(mix, samples, entry)
             stem = bridges[(room["room"], nxt["room"])]
             mix_into(mix, stem, entry + jump)
@@ -258,10 +245,6 @@ def assemble(rooms, changes, themes, bridges, *, dwell_seconds, last_seconds, ti
                                  track=bridge["transition_track"], source_tick=bridge["transition_source_tick"]))
             cues.append(make_cue(f"Outgoing sound {room['sound']} stops", "outgoing_stop", stop, RATE,
                                  "RUNTIME OBSERVED (Woodtick preset render)", "observed"))
-            bridge_end = entry + jump + len(stem) // CHANNELS
-            handover = max(0, bridge_end - BRIDGE_FADE - arrival)
-            cues.append(make_cue(f"Room {nxt['room']} theme takes over from the bridge (40 ms crossfade, AUTHORED)",
-                                 "clip", arrival + handover, RATE, "AUTHORED splice", "authored"))
             entry = arrival
         else:
             markers = standalone_markers(room["sound"])
@@ -269,13 +252,11 @@ def assemble(rooms, changes, themes, bridges, *, dwell_seconds, last_seconds, ti
             if cut is None:
                 raise ValueError(f"Sound {room['sound']} has no decoded marker 0 after the dwell to join at")
             samples, wraps = theme.frames(cut + SUGGESTED_FADE)
-            fade_in(samples, handover, BRIDGE_FADE if handover else 0)
             fade_out(samples, SUGGESTED_FADE)
             mix_into(mix, samples, entry)
             cues.append(make_cue(f"Suggested join {room['room']}→{nxt['room']} at a marker 0 (50 ms fade)",
                                  "transition", entry + cut, RATE, "SUGGESTED (no rendered transition)", "suggested"))
             entry = entry + cut
-            handover = 0
         if progress:
             progress(index + 1, len(rooms))
     pcm, clipped = clamp(mix)
@@ -399,8 +380,8 @@ def run_job(job_folder, steps_text, *, preset_folder, game_source, dwell_seconds
         name = f"{base}-{attempt}"
     wav = folder / f"{name}.wav"
     write_pcm(wav, pcm)
-    notes = ["Dwell times and the end fade are AUTHORED. Each handoff is the bridge render itself (the game's "
-             "own mix); the destination theme takes over after it with a 40 ms AUTHORED crossfade.",
+    notes = ["Dwell times and the end fade are AUTHORED. The overlap after each handoff is the sum of two "
+             "separately rendered stems (the game plays both through one synthesizer).",
              "The cut is placed where the game would release this very transition (the bridge's own source "
              "tick); the game itself would use the first marker after you walk through the door."]
     if clipped:

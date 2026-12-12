@@ -239,11 +239,12 @@ class StitchTests(unittest.TestCase):
             wav = Path(result["wav"])
             self.assertEqual(frame_value(wav, 100000), 1000)   # theme 101, repeating
             self.assertEqual(frame_value(wav, 150000), 3000)   # bridge render only
-            self.assertEqual(frame_value(wav, 170000), 3000)   # destination comes from the bridge render
-            self.assertEqual(frame_value(wav, 195000), 2000)   # theme 103 has taken over
+            self.assertEqual(frame_value(wav, 170000), 5000)   # bridge stem + theme 103 from marker 1 (sum)
+            self.assertEqual(frame_value(wav, 195000), 2000)   # bridge ended (48000 frames), theme 103 alone
             sheet = mc.read_sidecar(wav)
             kinds = {c["kind"] for c in sheet["cues"]}
             self.assertTrue({"room_entry", "transition", "outgoing_stop", "loop_start", "clip"} <= kinds)
+            self.assertIn("sum of two", " ".join(sheet["notes"]))
             entry = next(c for c in sheet["cues"] if c["kind"] == "room_entry" and c["detail"]["room"] == 9)
             self.assertEqual((entry["frame"], entry["status"]), (168000, "observed"))
             self.assertEqual(len(mc.read_wav_cues(result["with_cues"])["cues"]), len(sheet["cues"]))

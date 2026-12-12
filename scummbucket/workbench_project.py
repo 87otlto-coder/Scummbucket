@@ -7,6 +7,7 @@ from tempfile import NamedTemporaryFile
 
 from .asset_library import AssetId
 from .asset_media import digest_file
+from .layer_scale import validate_scale_keys
 from .layer_groups import Group, validate as validate_groups
 from .workbench_composition import Layer, Waypoint
 from .workbench_loops import LoopRegion
@@ -147,6 +148,11 @@ def restore_recipe(data, base):
             raise ValueError("Invalid layer scale in project")
         if type(row.get("flip", False)) is not bool or not (row.get("group") is None or isinstance(row["group"], str)):
             raise ValueError("Invalid layer flip or group in project")
+        keys = row.get("scale_keys", [])
+        if not isinstance(keys, list):
+            raise ValueError("Invalid scale keys in project")
+        validate_scale_keys(keys)
+        row["scale_keys"] = [[time, percent] for time, percent in keys]
         layers[key] = Layer(asset=asset, points=points, **row)
     groups = {}
     for group_id, raw in (data.get("groups") or {}).items():

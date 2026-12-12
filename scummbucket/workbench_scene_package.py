@@ -23,6 +23,9 @@ def scene_metadata(scene):
 
 
 def encode_scene(scene):
+    if getattr(scene, "scale_motion", None):
+        raise ValueError("A compiled scene ZIP cannot hold a size that changes over time yet. Remove the scale "
+                         "keys (Size → Clear keys) before exporting the ZIP (PNG and GIF export keep them).")
     members = {}
     palettes = {}
     specs = {}

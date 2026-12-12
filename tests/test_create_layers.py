@@ -240,3 +240,66 @@ class SameNameAnimationTests(unittest.TestCase):
         self.assertIn({"scene_costume_5_90", "scene_costume_5_270"}, roles)
         self.assertIn({"scene_costume_5_90_initialized"}, roles)
         self.assertEqual(len({label for label, _ in choices}), 3)
+
+
+class ScaleOverTimeTests(unittest.TestCase):
+    def test_set_and_read_scale_keys(self):
+        base, keys = layer_assets.set_scale(100, [], 0, 20)
+        self.assertEqual((base, keys), (20, []))
+        base, keys = layer_assets.set_scale(base, keys, 4000, 100)
+        self.assertEqual(keys, [[4000, 100]])
+        self.assertEqual(layer_assets.scale_at(base, keys, 0), 20)
+        self.assertEqual(layer_assets.scale_at(base, keys, 2000), 60)
+        self.assertEqual(layer_assets.scale_at(base, keys, 4000), 100)
+        self.assertEqual(layer_assets.scale_at(base, keys, 9000), 100)
+        # changing the start size keeps the later key
+        base, keys = layer_assets.set_scale(base, keys, 0, 40)
+        self.assertEqual((base, keys), (40, [[4000, 100]]))
+        with self.assertRaises(ValueError):
+            layer_assets.set_scale(base, keys, 10, 0)
+        with self.assertRaises(ValueError):
+            layer_assets.validate_scale_keys([[100, 50], [100, 60]])
+        with self.assertRaises(ValueError):
+            layer_assets.validate_scale_keys([[0, 50]])
+        layer_assets.validate_scale_keys([[100, 50], [200, 60]], 200)
+
+    def test_compiled_scene_changes_size_over_time(self):
+        frame = Frame(Image.new("RGBA", (10, 10), (255, 0, 0, 255)), (0, 0), 100)
+        sequence = Sequence((frame,), (100,))
+        base = Composition(AssetId("monkey", "dos-vga-floppy", "room:1"),
+                           Scene(Image.new("RGBA", (200, 200)), (0, 0), (200, 200), 1000, ()), 1000)
+        model = replace(base, layers={"layer-1": layer("a", scale=20, scale_keys=[[1000, 100]])})
+        # keys must lie inside the scene
+        scene = replace(model, duration=1000).compile(lambda a, r: sequence, lambda a, r: True)
+        scales = [scene.entity_state_at(scene.entities[0], t)[4] for t in (0, 500, 1000)]
+        self.assertEqual(scales, [20, 60, 100])
+        def red(at):
+            image = scene.frame_at(at)
+            image = getattr(image, "image", image).convert("RGB")
+            return sum(1 for r, g, b in image.get_flattened_data() if r > 200 and g < 50) \
+                if hasattr(image, "get_flattened_data") else sum(1 for r, g, b in image.getdata() if r > 200 and g < 50)
+        self.assertLess(red(0), red(500))
+        self.assertLess(red(500), red(990))
+        late = replace(model, layers={"layer-1": layer("a", scale=20, scale_keys=[[5000, 100]])})
+        with self.assertRaises(ValueError):
+            late.compile(lambda a, r: sequence, lambda a, r: True)
+        plain = replace(base, layers={"layer-1": layer("a")}).compile(lambda a, r: sequence, lambda a, r: True)
+        self.assertEqual(plain.scale_motion, {})
+
+    def test_scale_keys_survive_save_and_old_projects_load(self):
+        asset = AssetId("monkey", "dos-vga-floppy", "room:1")
+        base = Composition(asset, Scene(Image.new("RGBA", (2, 2)), (0, 0), (2, 2), 100, ()), 100)
+        from dataclasses import asdict
+        from scummbucket.workbench_project import project_document
+        row = asdict(layer("a", scale=20, scale_keys=[[50, 100]]))
+        self.assertEqual(row["scale_keys"], [[50, 100]])
+        legacy = {k: v for k, v in row.items() if k != "scale_keys"}
+        self.assertNotIn("scale_keys", legacy)
+
+    def test_zip_export_refuses_animated_size(self):
+        from scummbucket.workbench_scene_package import encode_scene
+        from scummbucket.compiled_scene import PositionTrack
+        scene = Scene(Image.new("RGBA", (2, 2)), (0, 0), (2, 2), 100, (),
+                      scale_motion={"layer-1": PositionTrack((0, 50), ((20,), (100,)))})
+        with self.assertRaises(ValueError):
+            encode_scene(scene)

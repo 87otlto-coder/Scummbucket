@@ -207,9 +207,11 @@ class SceneEditor(ttk.Frame):
         for text, action, tip in (("−", lambda: self.resize_layer(-1), "Smaller (next preset size)"),
                                   ("+", lambda: self.resize_layer(1), "Larger (next preset size)"),
                                   ("100%", lambda: self.resize_layer(to=100), "Back to the asset's own size"),
-                                  ("⇆ Flip", self.flip_layer, "Mirror left/right (X)")):
+                                  ("⇆ Flip", self.flip_layer, "Mirror left/right (X)"),
+                                  ("Clear keys", self.clear_scale_keys,
+                                   "Remove size keys: the layer keeps its starting size")):
             button = ttk.Button(sizing, text=text, command=action, style="Quiet.TButton",
-                                width=6 if len(text) > 2 else 3)
+                                width=9 if len(text) > 6 else 6 if len(text) > 2 else 3)
             button.pack(side="left", padx=1)
             attach(button, tip)
         for label, key in (("Visible", "visible"), ("Flipped left/right", "flip"), ("Use room depth mask", "occlude"),
@@ -672,7 +674,8 @@ class SceneEditor(ttk.Frame):
             return
         if str(self.fields["scale"].cget("state")) == "disabled":
             return
-        current = self.model.layers[key].scale
+        layer = self.model.layers[key]
+        current = layer_assets.scale_at(layer.scale, layer.scale_keys, self.position)
         value = (to if to is not None else layer_assets.wheel_scale(current, wheel) if wheel is not None
                  else layer_assets.step_scale(current, direction))
         self.values["scale"].set(str(value))
@@ -781,7 +784,8 @@ class SceneEditor(ttk.Frame):
             return
         layer = self.model.layers[key]
         for name, var in self.values.items():
-            var.set(getattr(layer, name))
+            var.set(layer_assets.scale_at(layer.scale, layer.scale_keys, self.position) if name == "scale"
+                    else getattr(layer, name))
             supported = (name != "occlude" or self.model.mask is not None) and (
                 name not in {"phase_ms", "auto_face"} or layer.asset.key.startswith("costume:"))
             self.fields[name].configure(state="normal" if supported else "disabled")
@@ -939,12 +943,32 @@ class SceneEditor(ttk.Frame):
             self.values[name].set(getattr(layer, name))
             self.app.status.set(str(exc))
             return "break"
+        if name == "scale":
+            return self.commit_scale(key, layer, value)
         if name == "occlude" and value and self.model.mask is None:
             self.values[name].set(False)
             self.app.status.set("This room has no compatible depth mask.")
         elif value != getattr(layer, name):
             self.replace_layer(key, replace(layer, **{name: value}))
         return "break"
+
+    def commit_scale(self, key, layer, value):
+        """Size at the playhead: at 0 ms it is the layer's starting size, later it becomes a scale key."""
+        if value == layer_assets.scale_at(layer.scale, layer.scale_keys, self.position):
+            return "break"
+        base, keys = layer_assets.set_scale(layer.scale, layer.scale_keys, self.position, value)
+        self.replace_layer(key, replace(layer, scale=base, scale_keys=keys))
+        if self.position:
+            self.app.status.set(f"Size {value}% keyed at {self.position / 1000:.2f} s. The size changes smoothly "
+                                f"between keys (Size → Clear keys to go back to one size).")
+        return "break"
+
+    def clear_scale_keys(self):
+        key = self.selected()
+        if key and self.model.layers[key].scale_keys:
+            layer = self.model.layers[key]
+            self.replace_layer(key, replace(layer, scale_keys=[]))
+            self.app.status.set("Scale keys cleared. The layer keeps its starting size.")
 
     @staticmethod
     def layer_value(name, value):
@@ -970,7 +994,10 @@ class SceneEditor(ttk.Frame):
         if str(self.fields[name].cget("state")) == "disabled":
             self.app.status.set(f"{name.replace('_',' ').capitalize()} is unavailable for this layer.")
             return
-        value = getattr(self.model.layers[key], name) + delta
+        layer = self.model.layers[key]
+        current = (layer_assets.scale_at(layer.scale, layer.scale_keys, self.position) if name == "scale"
+                   else getattr(layer, name))
+        value = current + delta
         try:
             self.values[name].set(self.layer_value(name, value))
         except ValueError as exc:
@@ -1428,6 +1455,13 @@ class SceneEditor(ttk.Frame):
             self.render()
             if not self.playing:
                 self.refresh_facing()
+                self.refresh_size_field()
+
+    def refresh_size_field(self):
+        key = self.selected() if self.model else None
+        if key and "scale" in self.values:
+            layer = self.model.layers[key]
+            self.values["scale"].set(layer_assets.scale_at(layer.scale, layer.scale_keys, self.position))
 
     def render(self):
         if not self.scene:

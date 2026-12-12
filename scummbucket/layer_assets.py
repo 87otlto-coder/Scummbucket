@@ -4,6 +4,7 @@ animation, size and flip. Pure functions; the editor only wires them to widgets.
 import re
 
 from .workbench_assets import DIRECTION, animation_labels
+from .layer_scale import scale_at, scale_points, set_scale, validate_scale_keys  # noqa: F401
 from .workbench_composition import HIDDEN_ROLE
 
 SHORT_NAMES = {"Initialization": "Init", "Walking": "Walk", "Standing / Idle": "Idle",

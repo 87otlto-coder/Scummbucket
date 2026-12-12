@@ -382,6 +382,7 @@ class Scene:
     source: dict = field(default_factory=dict)
     authored_order: frozenset = frozenset()
     room_depth_mask: object = None
+    scale_motion: dict = field(default_factory=dict)
 
     def camera_at(self, time_ms):
         return self.camera_track.at(time_ms) if self.camera_track else self.camera
@@ -399,6 +400,8 @@ class Scene:
         state = states[bisect_right(times, time_ms) - 1]
         if name in self.motion:
             state = (*state[:2], self.motion[name].at(time_ms), *state[3:])
+        if name in self.scale_motion:
+            state = (*state[:4], self.scale_motion[name].at(time_ms)[0], *state[5:])
         return state
 
     def drawables_at(self, time_ms):

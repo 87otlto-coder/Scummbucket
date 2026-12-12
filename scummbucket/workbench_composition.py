@@ -9,6 +9,7 @@ from PIL import Image
 from .compiled_scene import CostumeSequence, Frame, PositionTrack, Scene, Sequence
 from .workbench_assets import DIRECTION
 from .workbench_costume_state import CostumeTimeline
+from .layer_scale import scale_points, validate_scale_keys
 from .layer_groups import is_visible
 from .mirror import mirrored
 
@@ -41,6 +42,7 @@ class Layer:
     source: str | None = None
     group: str | None = None
     flip: bool = False
+    scale_keys: list = field(default_factory=list)
 
 
 @dataclass
@@ -77,6 +79,7 @@ class Composition:
         entities = []
         provenance = {}
         motion = {}
+        scale_motion = {}
         for name, times, states in self.base.entities:
             if name in self.hidden_room_components:
                 continue
@@ -101,6 +104,7 @@ class Composition:
                 raise ValueError(f"{layer.name} needs unique increasing waypoints inside the scene, starting at 0")
             if layer.scale < 1 or layer.phase_ms < 0:
                 raise ValueError("Layer scale must be positive and phase must be non-negative")
+            validate_scale_keys(layer.scale_keys, self.duration)
             if layer.occlude and self.mask is None:
                 raise ValueError("The current room has no packaged depth mask")
             states = []
@@ -135,11 +139,14 @@ class Composition:
                                self.mask if layer.occlude else None, order))
                 previous_role = role
             entities.append((key, tuple(state[0] for state in states), tuple(states)))
+            if layer.scale_keys:
+                steps = scale_points(layer.scale, layer.scale_keys)
+                scale_motion[key] = PositionTrack(tuple(t for t, _ in steps), tuple((s,) for _, s in steps))
             provenance[key] = tuple(selections)
             motion[key] = PositionTrack(times, tuple(point.position for point in points),
                                         frozenset(point.time for point in points if point.jump))
         return replace(self.base, duration_ms=self.duration, size=(viewport, self.base.size[1]),
-                       entities=tuple(entities), motion=motion, palette_excerpt=self.palette_excerpt,
+                       entities=tuple(entities), motion=motion, scale_motion=scale_motion, palette_excerpt=self.palette_excerpt,
                        track_provenance=provenance,
                        authored_order=frozenset(self.layers) | {key for key, _, _ in entities if key.startswith("room/") and key[5:] in self.base.authored_order},
                        room_horizon_ms=(self.base.room_horizon_ms or self.base.duration_ms)

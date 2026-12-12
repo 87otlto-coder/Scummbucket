@@ -87,8 +87,17 @@ rule 1 to use the class evidence.
 local 200 (started by the entry script, unconditionally) loops `drawObject(325 + getRandomNr(2))`
 then `breakHere`: a random one of the three fire pieces every frame (SCRIPT-STATIC ALIGNED). The
 counted-loop recogniser marks this loop UNKNOWN ("object is one of 325..327 (getRandomNr(2))"), so no
-sequence reaches the kit and the fire keeps its first piece. Cause: missing keyframes, not wrong
-roles. Planned fix (part 2): a seeded random flipbook, one frame per piece, labelled AUTHORED order.
+sequence reached the kit and the fire kept its first piece. Cause: missing keyframes, not wrong
+roles.
+
+Fixed: the evidence now records `random_draws` for a repeating loop that draws a random one of
+several objects (pieces, random source, pass length from the loop's own timing), and the kit turns
+each into a flipbook with one piece per pass. The order is one fixed draw (AUTHORED, seeded by script
+and offset, so it is the same every time); the 100 ms pass is SCRIPT-STATIC ALIGNED with the
+RUNTIME OBSERVED frame length. A piece repeating in consecutive passes gives the 200-300 ms holds the
+owner saw. Other random flipbooks found the same way: MI1 Room 35 local 209 (10 pieces, 1 s),
+Room 51 local 201 (3 pieces, 1 s), Room 78 local 200 (17 pieces, 100 ms). MI2 Room 44 local 201
+draws one of a variable's possible values, not a random number, so it is not treated as random.
 
 ## 4. Chandelier (335-340) and other Room 28 scenery
 
@@ -96,8 +105,9 @@ roles. Planned fix (part 2): a seeded random flipbook, one frame per piece, labe
   (SCRIPT-STATIC ALIGNED). It runs only when `Var[195] < 3` (before the story moves on) and
   `VAR_MACHINE_SPEED > 0`; the right-hand chandelier is part of the room background and never moves.
 * local 207 (368/369, a pirate who flips once a second for 100 cycles) runs only when
-  `VAR_MACHINE_SPEED == 2`: shown today as if always on. Part 2 makes machine-speed branches a
-  labelled option.
+  `VAR_MACHINE_SPEED == 2`. Global 1 (the boot script) sets `VAR_MACHINE_SPEED = 2` unconditionally
+  (only a debug key changes it), so in a normal game it does run and the kit is right to show it
+  (SCRIPT-STATIC ALIGNED). No option is needed.
 * When `Var[195] >= 3`, local 204 sets 335-369 to state 0 and removes actor 3: the pirates leave.
 
 ## 5. Room-object hiding (commit 7b4e90e)
@@ -105,7 +115,15 @@ roles. Planned fix (part 2): a seeded random flipbook, one frame per piece, labe
 Kept. `tests/test_room_object_layers.py` covers it: objects skipped for lacking a packaged image
 keep the room's own copy (the test fails on the code before 7b4e90e and passes now).
 
-## 6. Rooms most likely affected (first pass, new evidence and kit, default phase)
+## 6. Same-spot pieces at the start of the preview (fixed)
+
+The kit showed an animated piece from time 0 even when the arrangement had chosen a sibling for
+that spot, so two opaque pieces were stacked until the piece's first keyframe (in Room 28 every
+pirate group's second and third pieces). Now a piece the arrangement hides stays hidden until its
+sequence first changes it (`room_kit_assembly.hidden_until_first_change`, test in
+`tests/test_room_kit_held_pose.py`).
+
+## 7. Rooms most likely affected (first pass, new evidence and kit, default phase)
 
 * Same script-choice or branch problem: MI1 12 (box 145-147 mixes locals 202 and 203; box 150-152
   mixes global 91 and local 201).
@@ -116,3 +134,32 @@ keep the room's own copy (the test fails on the code before 7b4e90e and passes n
   878-882, local 201 moves between any two of five positions).
 * Remaining rooms of the owner's heuristic list (MI1 11, 23, 50, 76, 79, 81, 82, 89; MI2 14, 28, 44,
   69, 79, 104, 105, 106) are covered by the full audit in part 2.
+
+## 8. Full audit (part 2)
+
+`python -m scummbucket room-kit-audit <game> --evidence object-states.json --transparency audit.json
+--output report.md` runs the same assembly as Explore and Create on every room and lists (a)
+resting pieces of passes that do not repeat, (b) transparency outliers, (c) objects shown all the
+time that only a later or conditional script turns on, objects animated by more than one script,
+and sequences from different scripts visible together on overlapping areas, (d) pieces of one spot
+visible together. Reports: [MI1](ROOM_KIT_AUDIT_MI1_20261212.md), [MI2](ROOM_KIT_AUDIT_MI2_20261212.md);
+transparency: [MI1](TRANSPARENCY_AUDIT_MI1_20261212.md), [MI2](TRANSPARENCY_AUDIT_MI2_20261212.md).
+
+What it shows, and what is decided:
+
+* **(a)** Room 28's groups and fire now return to their start piece. Passes that end on another piece
+  (MI1 11, 12, 86, 89) or on nothing (MI1 11 133-137, 76, 78, 89; MI2 9, 107) are what the scripts'
+  last drawObject/setState leaves: kept, *suggested*, each needs one look at the original.
+  MI2 105 (1137, 1139, 1142) rests with three pieces visible: listed for a look.
+* **(c) conditional objects** are mostly a judgement call: the default "Typical view" shows every
+  object's first image unless a script or cover rule hides it, while "As the game starts" shows only
+  what the index and entry scripts show. Both already exist as a labelled, user-switchable
+  arrangement (Room layers), so the default is unchanged; the list says which objects differ.
+  MI1 Room 39 and 58 stand out: whole sets of pieces turned on by alternative locals (200 or 201)
+  are all shown because the default phase lets both branches pass.
+* **(c) multi-script and overlaps** and **(d) stacked pieces**: MI1 12, 37, 39, 58, 89; MI2 9, 88,
+  105, 107. Not changed blindly: which piece the engine draws on top for opaque same-size objects
+  depends on object order, not modelled. Each needs a reference screenshot.
+
+Limitations: runtime class changes are not modelled; the turn order of random callers and random
+flipbook order are AUTHORED; nothing here is RUNTIME OBSERVED except the frame length (Room 7).

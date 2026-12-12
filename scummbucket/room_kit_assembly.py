@@ -22,7 +22,24 @@ def entered_states(document, room_id):
 
 
 def room_sequences(document, room_id):
-    return [run for run in (document or {}).get("sequences", ()) if run.get("room") == room_id]
+    """Evidence sequences of a room, plus one "random-loop" run per random flipbook (a loop that draws
+    a random one of several objects each pass) so phase filtering treats both alike."""
+    runs = [run for run in (document or {}).get("sequences", ()) if run.get("room") == room_id]
+    seen = set()
+    for record in (document or {}).get("counted_loops", {}).get("scripts", ()):
+        for visit in record.get("visits", ()):
+            if visit.get("room") != room_id:
+                continue
+            for draw in visit.get("random_draws", ()):
+                key = record["script"], draw["offset"]
+                if key in seen:
+                    continue
+                seen.add(key)
+                runs.append({"origin": "random-loop", "room": room_id, "script": record["script"],
+                             "objects": draw["objects"], "offset": draw["offset"], "source": draw["source"],
+                             "period_ms": draw["period_ms"], "timing_evidence": draw.get("timing_evidence", []),
+                             "call_path": visit.get("call_path", [])})
+    return runs
 
 
 def phase_view(document, game, room_id, phase=None, *, external_actors=False):
@@ -69,6 +86,8 @@ def assemble(asset, record, inventory, document, *, arrangement=DEFAULT_ARRANGEM
     else:
         chosen, gone = {}, set()
     keyframes = suggested if sequences else None
+    if keyframes:
+        keyframes = hidden_until_first_change(keyframes, gone)
     context, _, phase_states, _ = phase_view(document, game, room_id, phase, external_actors=external_actors)
     override = room_override(game, room_id)
     gone = set(gone) | set(override.get("hide_objects", ()))
@@ -84,3 +103,18 @@ def assemble(asset, record, inventory, document, *, arrangement=DEFAULT_ARRANGEM
     width, height = metadata.get("size") or (metadata.get("width"), metadata.get("height"))
     view = room_camera(context, width, height) if camera else None
     return kit_configuration(asset, record, inventory, states, keyframes, placed, view), hidden
+
+
+def hidden_until_first_change(keyframes, gone):
+    """An animated object the arrangement hides (a same-spot sibling is shown, or it is a cover) stays
+    hidden until its sequence first changes it, instead of showing its image from the start on top of
+    the sibling (MI1 Room 37 484/485, MI2 Room 107)."""
+    out = {}
+    for obj, entry in keyframes.items():
+        frames = entry["keyframes"]
+        if obj in gone and frames and frames[0][0] > 0:
+            entry = dict(entry, keyframes=[(0, 0), *frames],
+                         description=entry["description"] + " · hidden until its first change (same spot as a "
+                                                           "piece already shown)")
+        out[obj] = entry
+    return out

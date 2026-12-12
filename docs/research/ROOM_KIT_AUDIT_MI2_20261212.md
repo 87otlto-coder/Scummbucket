@@ -1,0 +1,315 @@
+# Room kit audit, MI2 DOS VGA (12 December 2026)
+
+Generated with `python -m scummbucket room-kit-audit` on the owner's original files after this branch's fixes. Ids only, no game data. Every hit is *suggested* until compared with the original; see [ROOM_COMPILATION_AUDIT_20261212](ROOM_COMPILATION_AUDIT_20261212.md).
+
+
+### (a) Passes that do not repeat: resting piece
+
+| Room | Spot (objects) | Rests on | Pass starts on | Returns to start |
+| --- | --- | --- | --- | --- |
+| 9 | 77, 84 | nothing (all hidden) | 77 | **no** |
+| 105 | 1137, 1139, 1142 | 1137, 1139, 1142 | 1139 | **no** |
+| 107 | 1147, 1150 | nothing (all hidden) | 1147 | **no** |
+| 107 | 1148, 1152 | nothing (all hidden) | 1148 | **no** |
+
+### (b) Transparency outliers per room (counts in the transparency audit)
+
+- Room 9: objects 74, 77, 84 (mixed_strip_transparency, mostly_see_through, transparent_index_heavy)
+- Room 14: objects 132, 133, 134, 135 (mostly_see_through, transparent_index_heavy)
+- Room 17: objects 180, 181 (mostly_see_through, transparent_index_heavy)
+- Room 18: objects 184 (mixed_strip_transparency)
+- Room 20: objects 209 (mostly_see_through, transparent_index_heavy)
+- Room 21: objects 214 (mostly_see_through, transparent_index_heavy)
+- Room 22: objects 240 (mixed_strip_transparency)
+- Room 28: objects 269, 271 (mixed_strip_transparency, mostly_see_through, transparent_index_heavy)
+- Room 29: objects 281, 282, 284, 285 (mostly_see_through, transparent_index_heavy)
+- Room 32: objects 320, 327, 328, 330, 333, 334, 335, 336, 337, 338, 339, 340 … (mixed_strip_transparency, transparent_index_heavy)
+- Room 33: objects 355 (mostly_see_through, transparent_index_heavy)
+- Room 34: objects 358 (mostly_see_through, transparent_index_heavy)
+- Room 38: objects 380, 381, 382, 383, 384 (mostly_see_through, transparent_index_heavy)
+- Room 39: objects 397, 416, 417, 418, 419, 420, 421 (mostly_see_through, transparent_index_heavy)
+- Room 43: objects 440, 446 (mostly_see_through, transparent_index_heavy)
+- Room 44: objects 447, 448, 449, 450, 451, 452, 453, 454, 455, 456, 457, 458 … (mixed_strip_transparency, mostly_see_through, transparent_index_heavy)
+- Room 47: objects 485, 486, 487, 490, 491, 492, 493, 500, 501, 502, 503, 504 … (mostly_see_through, transparent_index_heavy)
+- Room 48: objects 514, 546 (mostly_see_through, transparent_index_heavy)
+- Room 55: objects 615, 616, 619, 620, 621, 622, 625, 626, 629, 632, 635, 638 … (mostly_see_through, transparent_index_heavy)
+- Room 60: objects 668, 669, 670, 671, 672, 673, 674, 675, 677, 678, 680, 682 … (mixed_strip_transparency, transparent_index_heavy)
+- Room 66: objects 706, 708 (mostly_see_through, transparent_index_heavy)
+- Room 69: objects 709, 710, 711, 712, 713, 714, 715 (mostly_see_through, transparent_index_heavy)
+- Room 72: objects 731, 732, 733, 734, 735, 736, 737, 738, 739, 740 (mostly_see_through, transparent_index_heavy)
+- Room 79: objects 768, 769, 770, 771, 773, 775 (mixed_strip_transparency, transparent_index_heavy)
+- Room 85: objects 785 (mostly_see_through, transparent_index_heavy)
+- Room 86: objects 808 (mostly_see_through, transparent_index_heavy)
+- Room 87: objects 811 (mostly_see_through, transparent_index_heavy)
+- Room 88: objects 813, 816, 817 (mixed_strip_transparency, mostly_see_through, transparent_index_heavy)
+- Room 90: objects 834 (mixed_strip_transparency)
+- Room 91: objects 858 (mostly_see_through, transparent_index_heavy)
+- Room 93: objects 872, 873, 875, 876, 877, 878, 879, 880, 881, 882, 883, 884 … (mostly_see_through, transparent_index_heavy)
+- Room 95: objects 1037, 1038, 1039, 1040 (transparent_index_heavy)
+- Room 97: objects 1048, 1058, 1063, 1064 (mostly_see_through, transparent_index_heavy)
+- Room 98: objects 1075, 1076 (mostly_see_through, transparent_index_heavy)
+- Room 99: objects 1077, 1078, 1080, 1081, 1082, 1083, 1084 (mostly_see_through, transparent_index_heavy)
+- Room 100: objects 1085, 1086, 1087, 1088, 1089, 1090, 1091, 1092, 1093, 1094, 1095, 1096 … (mixed_strip_transparency, mostly_see_through, transparent_index_heavy)
+- Room 101: objects 1099, 1100, 1101, 1102, 1103 (mixed_strip_transparency, mostly_see_through, transparent_index_heavy)
+- Room 102: objects 1104, 1105, 1106, 1107, 1108, 1109, 1110, 1111, 1112, 1113, 1114, 1115 (mostly_see_through, transparent_index_heavy)
+- Room 103: objects 1116, 1117, 1118, 1119, 1120, 1121, 1122, 1123, 1124, 1126, 1127, 1128 … (mixed_strip_transparency, mostly_see_through, transparent_index_heavy)
+- Room 104: objects 1134, 1135, 1136 (mostly_see_through, transparent_index_heavy)
+- Room 105: objects 1137, 1138, 1139, 1140, 1141, 1142 (mostly_see_through, transparent_index_heavy)
+- Room 106: objects 1143, 1144, 1145 (mostly_see_through, transparent_index_heavy)
+- Room 107: objects 1146, 1147, 1148, 1149, 1150, 1151, 1152, 1153 (mostly_see_through, transparent_index_heavy)
+
+### (c) Shown all the time, but a later or conditional script turns them on
+
+| Room | Object | Name | Turned on by | Conditional |
+| --- | --- | --- | --- | --- |
+| 4 | 23 | Fink | room 4 local 200 | no |
+| 4 | 24 | Bart | room 4 local 200 | no |
+| 4 | 26 | stick | room 4 entry; room 4 object 26 verbs | yes |
+| 7 | 57 |  | room 14 local 211; room 7 entry | yes |
+| 8 | 66 | monocle | room 8 local 201; room 8 local 205; room 8 local 208 | yes |
+| 8 | 69 |  | room 8 local 201 | yes |
+| 8 | 70 | hastily scratched message | room 8 local 201 | yes |
+| 9 | 74 | spit dripping down wall | global 70 | yes |
+| 9 | 88 | advertisement | room 9 entry | yes |
+| 12 | 100 | door | global 53; room 13 local 200; room 13 local 213 | yes |
+| 13 | 108 | door | global 53; room 13 entry; room 13 local 200; room 13 local 213 | yes |
+| 13 | 111 | laundry claim ticket | room 13 entry; room 13 local 213 | yes |
+| 13 | 120 | shakey bucket on door jamb | room 13 local 207 | yes |
+| 13 | 121 | clean, white, folded shirt | room 13 entry | yes |
+| 14 | 124 | bucket | room 14 entry | yes |
+| 14 | 133 | stick | room 14 local 215 | yes |
+| 14 | 134 | string | room 14 object 133 verbs | yes |
+| 17 | 180 |  | global 53; room 17 local 202 | yes |
+| 17 | 181 |  | room 17 local 202 | no |
+| 19 | 199 |  | global 99; room 19 local 203 | yes |
+| 20 | 205 |  | room 20 local 209 | no |
+| 20 | 207 |  | room 20 local 209 | no |
+| 20 | 208 |  | room 20 local 209 | no |
+| 20 | 209 |  | room 20 local 207 | no |
+| 22 | 240 |  | room 22 entry | yes |
+| 24 | 246 |  | room 24 local 200 | no |
+| 27 | 256 | door | global 48 | no |
+| 29 | 275 | door | global 48 | no |
+| 29 | 276 | cell door | global 48; room 29 entry; room 29 object 276 verbs; room 29 object 281 verbs | yes |
+| 29 | 278 | bone | room 29 local 203 | no |
+| 29 | 284 | stick | room 29 local 202 | yes |
+| 29 | 285 | bone | room 29 local 203 | no |
+| 29 | 287 | gorilla envelope | room 29 entry | yes |
+| 29 | 289 | vanilla envelope | global 1; global 78 | yes |
+| 32 | 326 |  | room 32 local 205 | yes |
+| 32 | 328 |  | room 32 local 201 | yes |
+| 32 | 329 |  | room 32 local 201 | yes |
+| 32 | 330 |  | room 32 local 201 | yes |
+| 33 | 351 | wheel | room 33 entry; room 33 local 200; room 33 local 203; room 33 local 204 | yes |
+| 38 | 380 |  | global 159 | yes |
+| 38 | 381 |  | global 159 | yes |
+| 38 | 383 |  | global 159 | no |
+| 38 | 384 |  | global 159 | no |
+| 39 | 389 | mirror frame | room 39 object 389 verbs | yes |
+| 39 | 391 | mug o' grog | room 39 entry; room 39 local 206 | yes |
+| 39 | 409 | mug o' grog | room 39 entry; room 39 local 206 | yes |
+| 39 | 410 |  | global 159 | yes |
+| 39 | 411 |  | global 159 | yes |
+| 39 | 412 |  | global 159 | yes |
+| 39 | 413 |  | global 159 | yes |
+| 39 | 414 |  | global 159 | yes |
+| 39 | 415 |  | global 159 | yes |
+| 39 | 416 |  | global 159 | yes |
+| 39 | 417 |  | global 159 | yes |
+| 39 | 418 |  | global 159 | yes |
+| 39 | 419 |  | global 159 | yes |
+| 39 | 420 |  | global 159 | yes |
+| 39 | 421 |  | global 159 | yes |
+| 41 | 428 | gate | room 41 entry; room 41 object 428 verbs | yes |
+| 43 | 437 | door | global 48; room 42 object 432 verbs | no |
+| 44 | 447 |  | global 48; room 44 local 201 | yes |
+| 44 | 449 |  | global 48 | yes |
+| 44 | 450 |  | global 48 | yes |
+| 44 | 451 |  | global 48 | yes |
+| 44 | 452 |  | global 48; room 44 entry; room 44 local 201 | yes |
+| 44 | 453 |  | global 48; room 44 entry; room 44 local 201 | yes |
+| 44 | 454 |  | room 44 local 201 | yes |
+| 44 | 457 |  | global 48 | yes |
+| 44 | 458 |  | global 48 | yes |
+| 44 | 459 |  | global 48; room 44 local 201 | yes |
+| 44 | 460 |  | global 48; room 44 local 201 | yes |
+| 46 | 483 | cannon | room 46 entry; room 46 local 214 | yes |
+| 47 | 490 |  | room 47 local 200 | no |
+| 47 | 493 |  | room 47 local 203 | no |
+| 47 | 500 |  | room 47 local 200 | no |
+| 47 | 502 |  | room 47 local 200 | no |
+| 47 | 503 |  | room 47 local 200; room 47 local 205; room 47 local 217 | yes |
+| 47 | 504 |  | room 47 local 200 | no |
+| 47 | 505 |  | room 47 local 200; room 47 local 205; room 47 local 217 | yes |
+| 47 | 506 |  | room 47 local 200 | no |
+| 47 | 509 |  | room 47 local 200; room 47 local 212; room 47 local 217 | no |
+| 47 | 510 |  | room 47 local 200; room 47 local 212; room 47 local 217 | no |
+| 47 | 511 |  | room 47 local 200; room 47 local 212; room 47 local 217 | no |
+| 48 | 514 | mirror | room 48 local 202 | yes |
+| 48 | 515 | sign | room 48 local 201; room 48 local 202 | yes |
+| 55 | 615 | party guests | room 55 local 209 | no |
+| 55 | 616 |  | room 55 local 200 | no |
+| 55 | 618 |  | room 55 local 200; room 55 local 202; room 55 local 212; room 55 local 213 | yes |
+| 55 | 619 |  | room 55 local 200 | no |
+| 55 | 621 |  | room 55 local 200; room 55 local 201; room 55 local 212; room 55 local 213 | yes |
+| 55 | 622 |  | room 55 local 200 | no |
+| 55 | 624 |  | room 55 local 200; room 55 local 203; room 55 local 212; room 55 local 213 | yes |
+| 55 | 625 |  | room 55 local 200 | no |
+| 55 | 626 |  | room 55 local 200 | no |
+| 55 | 627 |  | room 55 local 200; room 55 local 204; room 55 local 212; room 55 local 213 | yes |
+| 55 | 628 |  | room 55 local 200; room 55 local 204; room 55 local 212; room 55 local 213 | yes |
+| 55 | 629 |  | room 55 local 200 | no |
+| 55 | 630 |  | room 55 local 200; room 55 local 205; room 55 local 212; room 55 local 213 | yes |
+| 55 | 631 |  | room 55 local 200; room 55 local 205; room 55 local 212; room 55 local 213 | yes |
+| 55 | 632 |  | room 55 local 200 | no |
+| 55 | 633 |  | room 55 local 200; room 55 local 206; room 55 local 212; room 55 local 213 | yes |
+| 55 | 635 |  | room 55 local 200 | no |
+| 55 | 636 |  | room 55 local 200; room 55 local 207; room 55 local 212; room 55 local 213 | yes |
+| 55 | 637 |  | room 55 local 200; room 55 local 207; room 55 local 212; room 55 local 213 | yes |
+| 55 | 638 |  | room 55 local 207; room 55 local 212; room 55 local 213; room 55 local 217 | yes |
+| 55 | 647 |  | room 55 local 200 | no |
+| 56 | 649 | window | global 139 | no |
+| 60 | 669 | hole | global 1; room 60 local 209 | yes |
+| 60 | 690 | broken oar | room 60 local 210 | no |
+| 61 | 694 | door | room 61 local 200 | no |
+| 62 | 701 |  | room 62 local 201 | yes |
+| 65 | 703 |  | global 58 | yes |
+| 66 | 704 | monkey head | room 66 local 202 | yes |
+| 66 | 708 | monkey head | room 66 local 206 | yes |
+| 69 | 709 |  | room 69 local 200 | yes |
+| 69 | 710 |  | room 69 local 200 | yes |
+| 69 | 711 |  | room 69 local 200 | yes |
+| 69 | 712 |  | room 69 local 200 | yes |
+| 69 | 715 |  | room 69 local 200 | yes |
+| 75 | 757 |  | room 75 local 200 | no |
+| 75 | 758 |  | room 75 local 200 | no |
+| 75 | 759 |  | room 75 local 200 | no |
+| 79 | 772 | pan | room 79 entry; room 79 local 211 | yes |
+| 79 | 773 | shield | room 79 local 211 | yes |
+| 79 | 776 |  | room 79 local 217 | no |
+| 81 | 780 |  | room 81 local 206 | no |
+| 85 | 789 | barrel | room 85 local 212 | no |
+| 86 | 806 |  | global 165; global 83 | no |
+| 88 | 816 | lever | room 88 local 202 | yes |
+| 88 | 818 |  | room 88 entry; room 88 local 200 | yes |
+| 88 | 820 | door | room 88 entry | yes |
+| 89 | 822 | door | room 88 object 813 verbs; room 88 object 820 verbs | yes |
+| 91 | 858 | coin | room 91 local 202 | no |
+| 93 | 872 | door | room 93 local 200 | yes |
+| 93 | 873 | door | room 93 local 200 | yes |
+| 93 | 874 | door | room 93 local 200 | yes |
+| 93 | 875 | hole | room 93 local 200 | yes |
+| 93 | 876 | light switch | room 93 local 200 | yes |
+| 93 | 878 | floor indicator | room 93 local 200 | yes |
+| 93 | 879 |  | room 93 local 200 | yes |
+| 93 | 880 |  | room 93 local 200 | yes |
+| 93 | 881 |  | room 93 local 200 | yes |
+| 93 | 882 |  | room 93 local 200 | yes |
+| 93 | 883 |  | room 93 local 200 | yes |
+| 93 | 884 |  | room 93 local 200 | yes |
+| 93 | 885 |  | room 93 local 200 | yes |
+| 93 | 886 |  | room 93 local 200 | yes |
+| 93 | 887 |  | room 93 local 200 | yes |
+| 93 | 888 |  | room 93 local 200 | yes |
+| 93 | 889 | plaque | room 93 local 200 | yes |
+| 93 | 890 | call button | room 93 local 200 | yes |
+| 93 | 891 | smashed-up treasure chest | room 93 local 200 | yes |
+| 93 | 892 | ticket | room 93 local 200 | yes |
+| 93 | 893 | arrow | room 93 local 200 | yes |
+| 93 | 894 | arrow | room 93 local 200 | yes |
+| 97 | 1045 | box | room 97 entry; room 97 local 211; room 97 object 1045 verbs; room 97 object 1046 verbs | yes |
+| 97 | 1048 | call box | room 97 entry; room 97 local 202 | yes |
+| 97 | 1049 | bag | room 97 entry; room 97 local 208 | yes |
+| 97 | 1058 | box | room 97 entry; room 97 local 208 | yes |
+| 97 | 1064 |  | room 97 entry | yes |
+| 97 | 1067 |  | room 97 entry | yes |
+| 98 | 1075 |  | room 98 entry | yes |
+| 98 | 1076 |  | room 98 entry | yes |
+| 99 | 1077 |  | room 97 entry | yes |
+| 99 | 1078 |  | room 97 entry | yes |
+| 99 | 1079 |  | room 97 entry; room 98 entry | yes |
+| 99 | 1080 |  | room 96 entry; room 97 entry; room 98 entry | yes |
+| 99 | 1081 |  | room 96 entry; room 97 entry; room 98 entry | yes |
+| 99 | 1082 |  | room 97 entry; room 98 entry | yes |
+| 99 | 1083 |  | room 97 entry; room 98 entry | yes |
+| 100 | 1087 |  | room 96 entry; room 97 entry | yes |
+| 100 | 1090 |  | room 96 entry; room 97 entry | yes |
+| 100 | 1091 |  | room 97 entry | yes |
+| 100 | 1092 |  | room 97 entry; room 98 entry | yes |
+| 100 | 1093 |  | room 98 entry | yes |
+| 100 | 1096 |  | room 97 local 202 | no |
+| 100 | 1098 |  | room 97 local 202; room 97 local 213 | no |
+| 101 | 1099 |  | room 97 entry | yes |
+| 101 | 1100 |  | room 96 entry | yes |
+| 101 | 1101 |  | room 96 entry | yes |
+| 101 | 1102 |  | room 97 entry | yes |
+| 101 | 1103 |  | room 97 entry | yes |
+| 102 | 1104 |  | room 96 entry; room 97 entry; room 98 entry | yes |
+| 102 | 1105 |  | room 97 entry | yes |
+| 102 | 1106 |  | room 97 entry | yes |
+| 102 | 1107 |  | room 98 entry | yes |
+| 102 | 1108 |  | room 97 entry; room 98 entry | yes |
+| 102 | 1109 |  | room 97 entry; room 98 entry | yes |
+| 102 | 1111 |  | room 97 entry; room 98 entry | yes |
+| 102 | 1112 |  | room 97 entry | yes |
+| 102 | 1113 |  | room 98 entry | yes |
+| 102 | 1114 |  | room 97 entry | yes |
+| 102 | 1115 |  | room 97 entry | yes |
+| 103 | 1116 |  | global 52 | no |
+| 103 | 1117 |  | global 52 | no |
+| 103 | 1118 |  | global 52 | no |
+| 103 | 1119 |  | global 52 | no |
+| 103 | 1120 |  | global 52 | no |
+| 103 | 1121 |  | global 52 | no |
+| 103 | 1122 |  | global 52 | no |
+| 103 | 1123 |  | global 52 | no |
+| 103 | 1124 |  | global 52 | no |
+| 103 | 1125 |  | global 52 | no |
+| 103 | 1126 |  | global 52 | no |
+| 103 | 1127 |  | global 52 | no |
+| 103 | 1128 |  | global 52 | no |
+| 103 | 1129 |  | global 52 | no |
+| 103 | 1130 |  | global 52 | no |
+| 103 | 1131 |  | global 52 | no |
+| 103 | 1132 |  | global 52 | no |
+| 103 | 1133 |  | global 52 | no |
+| 105 | 1137 |  | room 19 local 205; room 19 local 206 | no |
+| 108 | 1156 |  | global 130; global 131 | yes |
+| 108 | 1157 |  | global 130; global 131 | yes |
+
+### (c) Objects animated by more than one script
+
+| Room | Object | Scripts | Kit uses |
+| --- | --- | --- | --- |
+| 28 | 266 | room 28 local 201; room 28 local 203 | room 28 local 201 |
+| 43 | 445 | room 43 local 202; room 43 local 203; room 43 local 204 | room 43 local 204 |
+| 51 | 589 | room 51 local 202; room 51 local 203 | room 51 local 202 |
+| 55 | 617 | room 55 local 202; room 55 local 221 | room 55 local 202 |
+
+### (c) Sequences from different scripts visible together on overlapping areas
+
+| Room | Objects | Scripts | First together at |
+| --- | --- | --- | --- |
+| 28 | 266, 273 | room 28 local 201; room 28 local 203 | 0 ms |
+| 43 | 445, 446 | room 43 local 204; room 43 local 202 | 0 ms |
+| 44 | 448, 465 | global 48; room 44 local 201 | 0 ms |
+| 44 | 448, 466 | global 48; room 44 local 201 | 1200 ms |
+| 44 | 455, 465 | global 48; room 44 local 201 | 0 ms |
+| 44 | 455, 466 | global 48; room 44 local 201 | 1200 ms |
+| 44 | 456, 465 | global 48; room 44 local 201 | 0 ms |
+| 44 | 456, 466 | global 48; room 44 local 201 | 1200 ms |
+| 47 | 491, 492 | room 47 local 214; room 47 local 204 | 0 ms |
+| 47 | 491, 507 | room 47 local 214; room 47 local 213 | 0 ms |
+| 47 | 492, 507 | room 47 local 204; room 47 local 213 | 0 ms |
+| 47 | 501, 508 | room 47 local 214; room 47 local 215 | 0 ms |
+
+### (d) Pieces of one spot visible at the same time
+
+| Room | Spot (objects) | Visible together | At |
+| --- | --- | --- | --- |
+| 9 | 77, 84 | 77, 84 | 0 ms |
+| 88 | 813, 818 | 813, 818 | 0 ms |
+| 105 | 1137, 1139, 1142 | 1137, 1139 | 0 ms |
+| 107 | 1147, 1150 | 1147, 1150 | 0 ms |
+| 107 | 1148, 1152 | 1148, 1152 | 0 ms |
+

@@ -59,9 +59,15 @@ def kit_configuration(asset, record, inventory, states=None, keyframes=None, act
             suggestion = keyframes[item["object"]]
             component["keyframes"] = [[time, state] for time, state in suggestion["keyframes"]]
             component["repeat_ms"] = suggestion.get("repeat_ms")
+            duration = animated_duration(keyframes)
+            # Only changes inside the preview: one exactly at its end is never compiled, and the
+            # compiled package must name every image its timeline lists (MI2 Room 105 object 1138).
             component["timeline"] = [[time, state_tag(state) if state else None] for time, state in
-                                     repeated(suggestion["keyframes"], suggestion.get("repeat_ms"),
-                                              animated_duration(keyframes))]
+                                     repeated(suggestion["keyframes"], suggestion.get("repeat_ms"), duration)
+                                     if time < duration]
+            if component["timeline"] and component["timeline"][0][0] == 0 and component["timeline"][0][1]:
+                # The sequence replaces the placement image at once; name the image actually compiled.
+                component["image"] = component["timeline"][0][1]
             component["label"] += f" · {SEQUENCE_LABEL}"
         components.append(component)
     if not components:
@@ -309,7 +315,9 @@ def suggested_keyframes(runs, inventory, room_id, restarted=None, *, document=No
     images = {item["object"]: item["image_states"] for item in room.get("objects", ())
               if item["has_image"] and item["role"] in CATEGORIES}
     classes = {item["object"]: item.get("initial_class") for item in room.get("objects", ())}
-    runs = choose_passes([run for run in runs or () if _usable(run, images)], classes)
+    randoms = [run for run in runs or () if run.get("origin") == "random-loop"]
+    runs = choose_passes([run for run in runs or () if run.get("origin") != "random-loop" and _usable(run, images)],
+                         classes)
     turns = {}
     for run in runs:
         if run.get("origin") == "counted-loop" and not run.get("repeats"):
@@ -383,7 +391,44 @@ def suggested_keyframes(runs, inventory, room_id, restarted=None, *, document=No
         chosen[obj] = {"keyframes": frames, "repeat_ms": repeat_ms, "script": run["script"],
                        "description": description, "timing_evidence": run.get("timing_evidence", []),
                        "origin": run.get("origin", "straight-line"), "assumptions": run.get("assumptions", [])}
+    for run in randoms:
+        for obj, entry in random_flipbook(run, images).items():
+            chosen.setdefault(obj, entry)
     return chosen
+
+
+RANDOM_PREVIEW_MS = 12000
+RANDOM_LABEL = ("the game picks a random piece each pass (getRandomNr); the order shown is one fixed "
+                "draw (AUTHORED), the pass length is from the script")
+
+
+def random_flipbook(run, images):
+    """object id -> keyframe entry for a loop that draws a random one of `objects` every pass
+    (MI1 Room 28 local 200: the fire, 325-327, one frame each). Pieces without an image (or object
+    0) draw nothing, so every piece is hidden for that pass."""
+    from random import Random
+
+    period = max(1, int(run["period_ms"]))
+    members = [obj for obj in run["objects"] if obj in images]
+    if len(members) < 2:
+        return {}
+    passes = max(2, -(-RANDOM_PREVIEW_MS // period))
+    generator = Random(f"{run['script']}:{run['offset']}")
+    picks = [generator.choice(run["objects"]) for _ in range(passes)]
+    description = (f"{run['script']} · random one of {len(run['objects'])} pieces ({run['source']}) every "
+                   f"{period} ms · {RANDOM_LABEL}")
+    out = {}
+    for obj in members:
+        frames, last = [], None
+        for index, pick in enumerate(picks):
+            state = 1 if pick == obj else 0
+            if state != last:
+                frames.append((index * period, state))
+                last = state
+        out[obj] = {"keyframes": frames, "repeat_ms": passes * period, "description": description,
+                    "script": run["script"], "timing_evidence": run.get("timing_evidence", []),
+                    "origin": "random-loop", "assumptions": []}
+    return out
 
 
 def animated_duration(keyframes):

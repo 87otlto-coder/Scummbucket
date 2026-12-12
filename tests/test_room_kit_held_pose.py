@@ -119,3 +119,17 @@ class HeldPoseTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SameSpotStartTests(unittest.TestCase):
+    def test_hidden_sibling_waits_for_its_first_change(self):
+        from scummbucket.room_kit_assembly import hidden_until_first_change
+
+        keyframes = {362: {"keyframes": [(800, 1), (900, 0)], "description": "pass"},
+                     363: {"keyframes": [(800, 0), (900, 1)], "description": "pass"},
+                     325: {"keyframes": [(0, 1), (100, 0)], "description": "fire"}}
+        out = hidden_until_first_change(keyframes, gone={363, 325})
+        self.assertEqual(out[363]["keyframes"][0], (0, 0))      # hidden behind the shown sibling
+        self.assertEqual(out[362]["keyframes"], [(800, 1), (900, 0)])  # the arrangement shows it
+        self.assertEqual(out[325]["keyframes"], [(0, 1), (100, 0)])  # its sequence starts at once
+        self.assertIn("hidden until its first change", out[363]["description"])

@@ -467,6 +467,7 @@ class Walk:
         self.assumptions = list(assumptions)
         self.elapsed = {"frames": 0, "jiffies": 0, "variable_delays": 0, "waits": []}
         self.draws = []
+        self.random_draws = []  # drawObject of a random one of several objects (MI1 Room 28 fire)
         self.unresolved = []
         self.unverified = []
         self.calls = []
@@ -481,6 +482,7 @@ class Walk:
         other = Walk(pc, self.values, self.fresh, self.assumptions + [assumption])
         other.elapsed = {key: (list(value) if key == "waits" else value) for key, value in self.elapsed.items()}
         other.draws, other.unresolved, other.calls = list(self.draws), list(self.unresolved), list(self.calls)
+        other.random_draws = list(self.random_draws)
         other.unverified = list(self.unverified)
         other.back_edges, other.exits = Counter(self.back_edges), Counter(self.exits)
         other.seen, other.executed = dict(self.seen), self.executed
@@ -811,6 +813,10 @@ def _object(walk, row, event, context):
         if isinstance(value, Choice):
             walk.unresolved.append({"offset": event["offset"], "operation": event["operation"],
                                     "reason": f"{name} is one of {describe_values(value.values)} ({value.source})"})
+            if name == "object" and event["operation"] == "drawObject" and value.source.startswith("getRandomNr") and all(
+                    value == 255 for value in position.values()):  # 255, 255: draw where it is stored
+                walk.random_draws.append({"offset": event["offset"], "objects": sorted(value.values),
+                                          "source": value.source, "at": walk.at()})
             return
     variable = any(operands[key].get("mode") == "variable" for key in ("object", "state") if key in operands)
     walk.draws.append({"offset": event["offset"], "operation": event["operation"], "object": obj, "state": state,
@@ -1043,7 +1049,8 @@ def analyse(rows, rects, version):
                 "walks": len(walks), "loops": loops,
                 "stops": dict(Counter(walk.stop["reason"] for walk in walks if walk.stop)),
                 "unverified": _unique(item for walk in walks for item in walk.unverified),
-                "flipbooks": [_flipbook(walk) for walk in walks if walk.draws and any(walk.back_edges.values())][:4]}
+                "flipbooks": [_flipbook(walk) for walk in walks if walk.draws and any(walk.back_edges.values())][:4],
+                "random_draws": _random_draws(walks)}
             record["visits"].append(memo[key])
             for walk in walks:
                 sequences.extend(walk_sequences(walk, loops, rects, room, row["label"], call_path, binding, sources))
@@ -1117,6 +1124,26 @@ def analyse(rows, rects, version):
         run["times_ms"], run["block_ms"] = times[:-1], times[-1]
     summary = _summary(records, sequences)
     return sequences, [records[label] for label in sorted(records)], summary
+
+
+def _random_draws(walks):
+    """Random-object draws inside a loop that repeats: a flipbook whose next piece the game picks at
+    random each pass (MI1 Room 28 local 200: drawObject(325 + getRandomNr(2)); breakHere). The pass
+    length comes from the loop's own timing; the order is the game's random choice (not modelled)."""
+    from .object_states import step_times
+
+    found = {}
+    for walk in walks:
+        if not walk.cycle:
+            continue
+        target, back = walk.cycle["loop"]
+        for draw in walk.random_draws:
+            if not target <= draw["offset"] <= back or draw["offset"] in found:
+                continue
+            times, evidence = step_times([{"at": walk.cycle["from_at"]}, {"at": walk.cycle["to_at"]}])
+            found[draw["offset"]] = {"offset": draw["offset"], "objects": draw["objects"], "source": draw["source"],
+                                     "loop": [target, back], "period_ms": times[-1], "timing_evidence": evidence}
+    return [found[offset] for offset in sorted(found)]
 
 
 def _unique(items):

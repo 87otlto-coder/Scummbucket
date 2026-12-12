@@ -285,6 +285,41 @@ class BranchRecordTests(unittest.TestCase):
         self.assertEqual([item["jump"] for item in steps["room 28 local 208"]["under"]], ["taken"])
 
 
+class RandomFlipbookTests(unittest.TestCase):
+    def test_random_draw_each_pass_is_recorded_and_reaches_the_kit(self):
+        """MI1 Room 28 local 200's shape: Local[0] = getRandomNr(2) + 325; drawObject; breakHere; loop."""
+        fire = script_row("local", [
+            (bytes([0xAC]) + local(0) + bytes([0x06, 0x16]) + word(0) + bytes([2, 0x01]) + word(325)
+             + bytes([0x02, 0xFF]), "Exprmode Local[0] = (<VAR_RESULT = getRandomNr(2)> + 325);", "top"),
+            (bytes([0x85]) + local(0) + bytes([0xFF]), "drawObject(Local[0]);"),
+            (bytes([0x80]), "breakHere();"),
+            (jump_to("top", bytes([0x18])), label_text("goto {};", "top")),
+            (bytes([0xA0]), "stopObjectCode();"),
+        ], script_id=200)
+        entry = script_row("entry", [start_script(200, [], "startScript(200,[]);"),
+                                     (bytes([0xA0]), "stopObjectCode();")])
+        _, scripts, _ = analyse([entry, fire], rects((325, 326, 327)), 5)
+        record = next(row for row in scripts if row["script"] == "room 28 local 200")
+        draws = record["visits"][0]["random_draws"]
+        self.assertEqual([(draw["objects"], draw["period_ms"], draw["source"]) for draw in draws],
+                         [([325, 326, 327], 100, "getRandomNr(2)")])
+        from scummbucket.room_kit_assembly import room_sequences
+        document = {"sequences": [], "counted_loops": {"scripts": scripts}}
+        runs = room_sequences(document, 28)
+        inventory = {"rooms": {"28": {"objects": [
+            {"object": obj, "has_image": True, "image_states": 1, "role": "scenery"} for obj in (325, 326, 327)]}}}
+        found = suggested_keyframes(runs, inventory, 28)
+        self.assertEqual(sorted(found), [325, 326, 327])
+        self.assertIn("random one of 3 pieces", found[325]["description"])
+        self.assertIn("AUTHORED", found[325]["description"])
+        # Exactly one piece shows in every pass.
+        repeat = found[325]["repeat_ms"]
+        for time in range(0, repeat, 100):
+            shown = [obj for obj in (325, 326, 327)
+                     if [state for at, state in found[obj]["keyframes"] if at <= time][-1]]
+            self.assertEqual(len(shown), 1, time)
+
+
 class LibraryTests(unittest.TestCase):
     def test_loop_runs_reach_the_existing_readers(self):
         entry = script_row("entry", [start_script(208, [341], "startScript(208,[341]);"),

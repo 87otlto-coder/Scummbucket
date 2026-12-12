@@ -7,6 +7,7 @@ see the same kit.
 """
 
 from .object_states import entered_arrangement
+from .room_kit_ownership import ownerless_objects
 from .workbench_phases import apply_phase, default_phase, phase_options, restarted_scripts
 from .workbench_room_kit import (DEFAULT_ARRANGEMENT, kit_configuration, room_actors, suggested_keyframes,
                                  typical_arrangement)
@@ -71,7 +72,7 @@ def suggestions(document, inventory, game, room_id, phase=None, *, external_acto
 
 
 def assemble(asset, record, inventory, document, *, arrangement=DEFAULT_ARRANGEMENT, user_states=None,
-             phase=None, sequences=True, actors=True, camera=True, external_actors=False, costumes=(), draw_order="scripts"):
+             phase=None, sequences=True, actors=True, camera=True, external_actors=False, costumes=(), draw_order="number", owned_objects="hide"):
     """(kit configuration or None, entity names the kit starts hidden).
 
     The single implementation behind Explore's assembled room and Create's "add room objects"."""
@@ -95,6 +96,10 @@ def assemble(asset, record, inventory, document, *, arrangement=DEFAULT_ARRANGEM
     hidden = {f"room-object-{obj}" for obj in gone if obj not in user_states and obj not in (keyframes or {})
               and not phase_states.get(obj)}
     hidden |= {f"room-object-{obj}" for obj, state in phase_states.items() if state == 0 and obj not in user_states}
+    if owned_objects == "hide" and arrangement != "first":
+        # Objects the scripts hand away or pick up are not in the picture (MI1 Room 28 mugs).
+        hidden |= {f"room-object-{obj}" for obj in ownerless_objects(document, inventory, game, room_id, phase)
+                   if obj not in user_states and obj not in (keyframes or {}) and not phase_states.get(obj)}
     states = {**chosen, **{obj: state for obj, state in phase_states.items() if state}, **user_states}
     placed = kit_actors(document, inventory, game, room_id, set(costumes), phase,
                         external_actors=external_actors) if actors else []

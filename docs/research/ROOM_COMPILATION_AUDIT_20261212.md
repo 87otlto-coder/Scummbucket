@@ -164,17 +164,29 @@ What it shows, and what is decided:
 Limitations: runtime class changes are not modelled; the turn order of random callers and random
 flipbook order are AUTHORED; nothing here is RUNTIME OBSERVED except the frame length (Room 7).
 
-## 9. Draw order of room pieces (owner-tested in Create, MI1 Room 28)
+## 9. Objects the scripts hand away or pick up (MI1 Room 28 mugs; supersedes the draw-order rule)
 
-**Finding (owner, Create):** the patron with a piece missing from his chest was covered by a mug layer. Mugs 373-377 are 16x16 solid pieces (no see-through pixels, see the transparency audit) whose boxes lie inside the patrons' boxes (mug 375 at [264,96] inside patron 344 at [248,80], 32x56). The kit listed layers by object number, so the mug drew over the patron's frames. Moving the mug below fixed it (owner confirmed in Create).
+**Finding (owner, Create):** deleting the mug layers (objects 373-377) fixed the patron's chest. The mugs are 16x16 solid pieces whose boxes lie inside the patrons' boxes.
 
-**What the archive and scripts show (ARCHIVE DECODED, SCRIPT-STATIC ALIGNED):**
-- The mugs are static in the room: the entry script only sets state 1 on those the player does not own (loop 373-377); nothing redraws them.
-- The patron frames (341-367) are drawn by scripts 208/209 through `drawObject` every few frames, after room entry. Script-drawn frames therefore come later than the room's own copy of a piece.
-- The archive order of the room's objects (OBCD order in DISK01.LEC) is not object-number order (mugs 373-377 sit before 332, 335..., the patrons come much later), so neither the number order nor the archive order is a statement about the game's own layering.
+**Evidence (ARCHIVE DECODED + SCRIPT-STATIC ALIGNED):**
+- The index gives every object owner 15 (in the room) and state 0, in MI1 (all 939 objects; MI2 not checked). So ownership is entirely script-driven.
+- Room 28's entry script loops over 373-377 and sets state 1 (and class 24/18/140) only where `getObjectOwner(Local[0]) == 15`.
+- Global 119 (started by the boot script, global 1) calls `setOwnerOf(object, 0)` on 402, 410, 630, 586, 331 and the mugs 373-377 (offsets 320-336) after the intro: the mugs are nobody's, so the entry loop never turns them on.
+- Global 1's `pickupObject(373)` (offset 2952) is in the boot script's table of start-at-room cases (`Local[0] == 456` loads room 28, sets Var[195] = 3, picks the mug up): a warp setup, not the normal start. It is not used as evidence.
+- The mugs have no entries in sequences, entry_states or room_phases for room 28.
 
-**Rule now used (AUTHORED, supported by the above and by the owner's test; not RUNTIME OBSERVED in the original game):** a static piece whose box lies *inside* the box of a script-drawn piece is drawn below it. Pieces that only overlap, or are larger than the sequence piece, keep the object-number order: they may be deliberate foreground, and the evidence does not settle them (**UNKNOWN**, listed in section (e) of the kit audits). Implemented once, in `workbench_room_kit.script_draw_order`, used by Explore's Assembled view and Create's "add room objects". Switch: Workbench panel checkbox "Draw script-drawn pieces above static pieces inside their box" (off = number order); API `draw_order="scripts"|"number"`.
+**Rule (`room_kit_ownership`, shared by Explore's Assembled view and Create's "add room objects", SCRIPT-STATIC ALIGNED):** an object starts hidden (not drawn at room entry) when
+1. a constant `setOwnerOf(object, owner != 15)` is in a global script that the boot script starts or chains (the game-start setup), or
+2. the room's own entry script runs a constant `pickupObject(object)` / `setOwnerOf(object, owner != 15)` whose guards all hold in the chosen room phase (owner tests count as holding; a condition on a variable the phase does not fix does not, so an uncertain operation hides nothing).
 
-**Rooms the rule changes** (see `ROOM_KIT_AUDIT_MI1/MI2_20261212.md`, section (e)): MI1 rooms 11 (952), 28 (mugs 373, 374, 375 under the patrons), MI2 rooms 14, 44, 88, 100. MI2 follows the same logic but has no owner test; treat it as suggested. **Unchanged but UNKNOWN:** MI1 rooms 11, 31, 37, 50, 78, 86 (partial overlaps), plus the MI2 overlaps in the audit.
+Not used (listed as UNKNOWN in the audits): `pickupObject` in global 1 itself (warp table), globals that run later in the story (MI1 104, 130, 93, 56, 164...), verb scripts (the player picking things up), other rooms' locals, variable operands.
 
-**Not fixed by draw order (Room 28 screenshot):** the black silhouette shapes in the pirates and patrons (e.g. 356-358 with ~25 % pure-black pixels, 359-361 with black boots and hat) are in the decoded images themselves. Whether the original shows them black cannot be decided from the archive: **UNKNOWN**, needs a reference screenshot of the original room.
+Hidden objects stay in the layer list, so a layer can be shown again, and the Room kit panel has a checkbox "Show objects the scripts give away or pick up" (suggested/AUTHORED, default off). Arrangement "Everything" still shows them. An object the user chose a state for, or that a sequence animates, is never hidden by the rule.
+
+**Rooms the rule changes:** MI1 28 (mugs 373-377), 30 (sword 402, shovel 410), 41 (hunk of meat 331), 42 (fabulous idol 586), 53 (vase 630); all had images and showed as permanent scenery before. MI1 room 20 (277, 292) and MI2: none with an image. MI2 has no start-setup global with ownership writes outside the boot script's own warp table, so MI2 rooms are unchanged and their ownership operations are listed as UNKNOWN in section (f) of the MI2 audit.
+
+**Room 28 patron chest:** unchanged by the fix except that the mug rectangles are gone (render compared before/after; patron pieces and order identical, tested with room 28 shapes).
+
+**Draw-order rule (section 8 addendum, now opt-in):** the earlier "script-drawn above static pieces inside their box" rule is not needed for Room 28 once the mugs are not drawn. It stays in the code as an AUTHORED option, **off by default** (checkbox in the panel, `draw_order="scripts"`); section (e) of the kit audits lists where it would change anything. No other case is known that needs it.
+
+**Not fixed (Room 28 screenshot):** the black silhouette shapes on several pirates (356-358 about 25 % pure-black pixels, 359-361 black boots and hat) are in the decoded images; whether the original shows them black is **UNKNOWN** without a reference screenshot.

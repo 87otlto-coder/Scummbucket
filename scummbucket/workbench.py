@@ -117,6 +117,7 @@ class Workbench:
         self.object_arrangement = {}
         self.object_sequences = {}
         self.object_draw_order = {}
+        self.object_owned = {}
         self.kit_actors = {}
         self.kit_hidden = set()
         self.kit_camera = {}
@@ -598,7 +599,8 @@ class Workbench:
             asset_id, self.records[asset_id], inventory, document,
             arrangement=self.object_arrangement.get(asset_id, DEFAULT_ARRANGEMENT),
             user_states=self.object_states.get(asset_id, {}), phase=self.room_phase.get(asset_id),
-            draw_order=self.object_draw_order.get(asset_id, "scripts"),
+            draw_order=self.object_draw_order.get(asset_id, "number"),
+            owned_objects=self.object_owned.get(asset_id, "hide"),
             sequences=self.object_sequences.get(asset_id, True), actors=self.kit_actors.get(asset_id, True),
             camera=self.kit_camera.get(asset_id, True), external_actors=self.external_actors.get(asset_id, False),
             costumes=self.library_costumes(asset_id.game))
@@ -1640,6 +1642,16 @@ class Workbench:
                     self.choose_media()
                     self.root.after_idle(self.room_layers)
 
+                owned = tk.BooleanVar(value=self.object_owned.get(asset, "hide") == "show")
+
+                def toggle_owned(owned=owned):
+                    self.object_owned[asset] = "show" if owned.get() else "hide"
+                    rebuild_kit()
+
+                ttk.Checkbutton(panel, variable=owned, command=toggle_owned,
+                                text="Show objects the scripts give away or pick up (suggested/AUTHORED; "
+                                     "hidden by default: SCRIPT-STATIC ALIGNED)").pack(anchor="w")
+
                 inventory = self.current_room_objects()
                 game_room = self.records[asset]["metadata"].get("id")
                 document = self.object_evidence.document(inventory["game"], inventory["edition"])
@@ -1742,7 +1754,7 @@ class Workbench:
                     for obj, suggestion in sorted(suggestions.items()):
                         ttk.Label(panel, foreground=MUTED, text=f"  object {obj}: {suggestion['description']}"
                                   ).pack(anchor="w")
-                    order = tk.BooleanVar(value=self.object_draw_order.get(asset, "scripts") == "scripts")
+                    order = tk.BooleanVar(value=self.object_draw_order.get(asset, "number") == "scripts")
 
                     def toggle_order(order=order):
                         self.object_draw_order[asset] = "scripts" if order.get() else "number"
@@ -1750,7 +1762,7 @@ class Workbench:
 
                     ttk.Checkbutton(panel, variable=order, command=toggle_order,
                                     text="Draw script-drawn pieces above static pieces inside their box "
-                                         "(AUTHORED; off = object-number order)").pack(anchor="w")
+                                         "(AUTHORED, off by default = object-number order)").pack(anchor="w")
                     ttk.Label(panel, foreground=MUTED, wraplength=300, justify="left",
                               text="Order and delays are descumm-aligned; breakHere is converted at 6 jiffies "
                                    "(RUNTIME OBSERVED in Room 7); waits are given 1 s (AUTHORED).").pack(anchor="w")

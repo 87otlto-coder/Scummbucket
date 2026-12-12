@@ -373,3 +373,75 @@ A static piece drawn over a script-drawn piece it only partly covers (or that is
 | 93 | 891 | smashed-up treasure chest | [64, 104] [88, 24] | 877 |
 | 93 | 892 | ticket | [96, 104] [16, 16] | 877 |
 
+### (f) Objects the scripts hand away or pick up (hidden at the start)
+
+Rule in `room_kit_ownership`. Before the rule these showed as permanent scenery whenever they had an image ("had image"); they now start hidden and a Workbench checkbox shows them.
+
+| Room | Object | Name | Set by | Operation | Owner | Had image |
+| --- | --- | --- | --- | --- | --- | --- |
+
+### (f) Ownership operations NOT applied (UNKNOWN: later in the story, boot warp table or player verbs)
+
+| Room | Object | Name | Scripts |
+| --- | --- | --- | --- |
+| 7 | 45 | shovel | global:global 1 pickupObject; verb:room 7 object 46 verbs pickupObject |
+| 8 | 66 | monocle | global:global 1 pickupObject; local:room 8 local 204 setOwnerOf; verb:room 22 object 239 verbs setOwnerOf |
+| 9 | 74 | spit dripping down wall | global:global 1 pickupObject |
+| 9 | 77 | green drink | global:global 1 pickupObject |
+| 9 | 84 | empty drinking mug | global:global 1 pickupObject; local:room 9 local 202 setOwnerOf; local:room 9 local 219 setOwnerOf; verb:room 9 object 84 verbs pickupObject |
+| 11 | 99 | knife | global:global 1 pickupObject; verb:room 11 object 99 verbs pickupObject |
+| 13 | 111 | laundry claim ticket | global:global 1 pickupObject; global:global 1 setOwnerOf; local:room 14 local 203 setOwnerOf |
+| 13 | 112 | toupee | global:global 1 pickupObject; global:global 1 setOwnerOf; local:room 21 local 205 setOwnerOf; verb:room 13 object 113 verbs setOwnerOf |
+| 14 | 124 | bucket | global:global 1 pickupObject; global:global 1 setOwnerOf; local:room 13 local 207 setOwnerOf; local:room 13 local 209 setOwnerOf |
+| 14 | 132 | Cheese Squigglies | global:global 1 setOwnerOf; local:room 14 local 216 setOwnerOf; local:room 14 local 217 setOwnerOf; verb:room 12 object 106 verbs setOwnerOf |
+| 14 | 133 | stick | global:global 1 pickupObject; local:room 14 local 215 setOwnerOf |
+| 14 | 134 | string | global:global 1 pickupObject; verb:room 14 object 133 verbs setOwnerOf |
+| 14 | 135 | trapped, cowering rat | global:global 1 pickupObject; global:global 1 setOwnerOf; verb:room 11 object 96 verbs setOwnerOf |
+| 15 | 140 | hammer | global:global 1 pickupObject; local:room 15 local 205 setOwnerOf |
+| 24 | 245 | parrot chow | global:global 1 pickupObject; local:room 48 local 201 setOwnerOf |
+| 28 | 269 | fishing pole | global:global 1 pickupObject; local:room 28 local 204 pickupObject |
+| 29 | 279 | stick | global:global 1 pickupObject; local:room 29 local 202 setOwnerOf; local:room 29 local 210 pickupObject |
+| 29 | 281 | small key | global:global 1 pickupObject |
+| 29 | 282 | bottle o' near-grog | global:global 1 pickupObject; global:global 79 pickupObject |
+| 29 | 285 | bone | local:room 29 local 201 setOwnerOf |
+| 30 | 295 | model lighthouse lens | global:global 1 pickupObject; local:room 8 local 204 setOwnerOf; verb:room 30 object 295 verbs pickupObject |
+| 39 | 391 | mug o' grog | exit:room 39 exit setOwnerOf; local:room 39 local 206 setOwnerOf; local:room 39 local 213 setOwnerOf; local:room 39 local 214 setOwnerOf |
+| 40 | 424 | map piece | global:global 1 pickupObject; global:global 61 pickupObject; local:room 40 local 201 pickupObject; local:room 8 local 205 setOwnerOf |
+| 47 | 485 | flag | local:room 47 local 206 setOwnerOf |
+| 47 | 486 | flag | local:room 47 local 206 setOwnerOf |
+| 47 | 487 | flag | local:room 47 local 206 setOwnerOf |
+| 48 | 514 | mirror | global:global 1 pickupObject; local:room 39 local 210 pickupObject; verb:room 39 object 389 verbs setOwnerOf |
+| 48 | 515 | sign | global:global 1 pickupObject |
+| 48 | 519 | map piece | global:global 1 pickupObject; global:global 61 pickupObject; local:room 48 local 207 pickupObject; local:room 48 local 211 pickupObject |
+| 48 | 540 | well-polished old saw | global:global 1 pickupObject |
+| 49 | 554 | dress | global:global 1 pickupObject; local:room 51 local 201 setOwnerOf |
+| 50 | 579 | crypt key | global:global 1 pickupObject |
+| 55 | 613 | map | global:global 1 pickupObject; global:global 47 setOwnerOf |
+| 60 | 690 | broken oar | global:global 1 pickupObject; local:room 15 local 201 setOwnerOf |
+| 61 | 696 | telescope | global:global 1 pickupObject |
+| 66 | 704 | monkey head | global:global 1 pickupObject; local:room 48 local 207 setOwnerOf; local:room 66 local 202 pickupObject; local:room 66 local 202 setOwnerOf |
+| 85 | 785 | crowbar | global:global 84 setOwnerOf |
+| 85 | 791 | martini glass | global:global 1 pickupObject; verb:room 85 object 791 verbs pickupObject |
+| 85 | 795 | bottle | global:global 1 pickupObject; verb:room 85 object 795 verbs pickupObject |
+| 92 | 866 | skull | verb:room 92 object 866 verbs pickupObject |
+| 97 | 1058 | box | global:global 1 pickupObject |
+| 104 | 1134 |  | global:global 99 setOwnerOf |
+| 104 | 1135 |  | global:global 99 setOwnerOf |
+| 104 | 1136 |  | global:global 99 setOwnerOf |
+| 105 | 1138 |  | local:room 19 local 203 setOwnerOf |
+| 105 | 1139 |  | local:room 19 local 203 setOwnerOf |
+| 105 | 1140 |  | local:room 19 local 203 setOwnerOf |
+| 105 | 1141 |  | local:room 19 local 203 setOwnerOf |
+| 105 | 1142 |  | local:room 19 local 203 setOwnerOf |
+| 106 | 1143 |  | global:global 99 setOwnerOf |
+| 106 | 1144 |  | global:global 99 setOwnerOf |
+| 106 | 1145 |  | global:global 99 setOwnerOf |
+| 107 | 1146 |  | local:room 19 local 204 setOwnerOf |
+| 107 | 1147 |  | local:room 19 local 204 setOwnerOf |
+| 107 | 1148 |  | local:room 19 local 204 setOwnerOf |
+| 107 | 1149 |  | local:room 19 local 204 setOwnerOf |
+| 107 | 1150 |  | local:room 19 local 204 setOwnerOf |
+| 107 | 1151 |  | local:room 19 local 204 setOwnerOf |
+| 107 | 1152 |  | local:room 19 local 204 setOwnerOf |
+| 107 | 1153 |  | local:room 19 local 204 setOwnerOf |
+

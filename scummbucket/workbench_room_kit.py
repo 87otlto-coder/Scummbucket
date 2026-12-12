@@ -65,7 +65,7 @@ def script_draw_order(components, sizes):
 
 
 def kit_configuration(asset, record, inventory, states=None, keyframes=None, actors=None, camera=None,
-                      draw_order="scripts"):
+                      draw_order="number"):
     """Configuration for a room asset, or None when the room has no image objects.
 
     `states` maps object id -> chosen image state (1-based); missing objects use state 1.

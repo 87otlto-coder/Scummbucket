@@ -18,6 +18,7 @@ the original.
 
 from collections import defaultdict
 
+from .room_kit_ownership import ownerless_objects
 from .room_kit_assembly import assemble, phase_view, room_sequences, suggestions
 from .workbench_room_kit import _overlap, script_draw_order, shared_boxes, state_tag
 
@@ -63,14 +64,34 @@ def audit_room(game, edition, room_id, inventory, document, transparency_rows=()
     record = {"metadata": {"id": room_id, "source_sha256": "audit", "size": [0, 0]}, "kind": "room"}
     configuration, hidden = assemble(_Asset(game, edition, room_id), record, inventory, document,
                                      actors=False, camera=False, draw_order="number")
+    by_number_all = {item["object"]: item for item in room["objects"]}
     findings = {"room": room_id, "name": room.get("name"), "rest": [], "transparency": [], "conditional": [],
-                "multi_script": [], "overlapping_sequences": [], "stacked": [], "draw_order": [], "draw_unknown": []}
+                "multi_script": [], "overlapping_sequences": [], "stacked": [], "draw_order": [], "draw_unknown": [], "owned": [], "owned_unknown": []}
     for row in transparency_rows:
         if row.get("room") == room_id and row.get("flags"):
             findings["transparency"].append({"object": row["object"], "state": row["state"],
                                              "see_through": row["see_through_share"], "flags": row["flags"]})
     if configuration is None:
         return findings if any(findings[key] for key in ("transparency",)) else None
+    # (f) objects the scripts hand away or pick up.
+    applied = ownerless_objects(document, inventory, game, room_id)
+    numbers_with_image = {c["object"] for c in configuration["components"]}
+    other = defaultdict(set)
+    for script in (document or {}).get("scripts", ()):
+        for event in script.get("events", ()):
+            operand = (event.get("operands") or {}).get("object") or {}
+            if event.get("operation") in ("setOwnerOf", "pickupObject") and operand.get("mode") == "constant" \
+                    and operand.get("value") in numbers_with_image and operand["value"] not in applied:
+                other[operand["value"]].add(f"{script.get('kind')}:{script.get('label')} {event['operation']}")
+    for number in sorted(applied):
+        item = by_number_all.get(number, {})
+        findings["owned"].append({"object": number, "name": item.get("name"), "by": applied[number]["script"],
+                                  "operation": applied[number]["operation"], "owner": applied[number]["owner"],
+                                  "had_image": number in numbers_with_image,
+                                  "evidence": applied[number]["evidence"]})
+    for number, names in sorted(other.items()):
+        findings["owned_unknown"].append({"object": number, "name": by_number_all.get(number, {}).get("name"),
+                                          "scripts": sorted(names)[:4]})
     duration = configuration.get("duration_ms", 12000)
     _, suggested = suggestions(document, inventory, game, room_id)
     components = {component["object"]: component for component in configuration["components"]
@@ -182,7 +203,7 @@ def audit_room(game, edition, room_id, inventory, document, transparency_rows=()
                 findings["overlapping_sequences"].append({"objects": [a, b], "scripts": [script_a, script_b],
                                                           "time_ms": together})
     if not any(findings[key] for key in ("rest", "transparency", "conditional", "multi_script",
-                                         "overlapping_sequences", "stacked", "draw_order", "draw_unknown")):
+                                         "overlapping_sequences", "stacked", "draw_order", "draw_unknown", "owned", "owned_unknown")):
         return None
     return findings
 
@@ -257,6 +278,19 @@ def markdown(audit):
         for hit in room["draw_unknown"]:
             lines.append(f"| {room['room']} | {hit['object']} | {hit['name'] or ''} | {hit['box'][0]} {hit['box'][1]} | "
                          f"{', '.join(map(str, hit['over']))} |")
+    lines += ["", "### (f) Objects the scripts hand away or pick up (hidden at the start)", "",
+              "Rule in `room_kit_ownership`. Before the rule these showed as permanent scenery whenever they had an "
+              "image (\"had image\"); they now start hidden and a Workbench checkbox shows them.", "",
+              "| Room | Object | Name | Set by | Operation | Owner | Had image |", "| --- | --- | --- | --- | --- | --- | --- |"]
+    for room in rows:
+        for hit in room["owned"]:
+            lines.append(f"| {room['room']} | {hit['object']} | {hit['name'] or ''} | {hit['by']} | {hit['operation']} | "
+                         f"{hit['owner'] if hit['owner'] is not None else ''} | {'yes' if hit['had_image'] else 'no'} |")
+    lines += ["", "### (f) Ownership operations NOT applied (UNKNOWN: later in the story, boot warp table or player verbs)",
+              "", "| Room | Object | Name | Scripts |", "| --- | --- | --- | --- |"]
+    for room in rows:
+        for hit in room["owned_unknown"]:
+            lines.append(f"| {room['room']} | {hit['object']} | {hit['name'] or ''} | {'; '.join(hit['scripts'])} |")
     lines.append("")
     return "\n".join(lines)
 

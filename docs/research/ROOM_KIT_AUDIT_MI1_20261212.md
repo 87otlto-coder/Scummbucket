@@ -250,9 +250,6 @@ Only static pieces whose box lies *inside* a script-drawn piece's box move (the 
 | Room | Static piece | Name | Box | Now below |
 | --- | --- | --- | --- | --- |
 | 11 | 952 |  | [232, 32] [24, 16] | 132 |
-| 28 | 373 | mug | [104, 96] [16, 16] | 341, 342, 343 |
-| 28 | 374 | mug | [176, 112] [16, 16] | 347, 348, 349 |
-| 28 | 375 | mug | [264, 96] [16, 16] | 344, 345, 346 |
 
 ### (e) Overlap that is not contained: order UNKNOWN, left as it was
 
@@ -266,4 +263,56 @@ A static piece drawn over a script-drawn piece it only partly covers (or that is
 | 50 | 612 |  | [104, 56] [80, 96] | 607, 608, 609, 610, 611 |
 | 78 | 974 |  | [192, 88] [72, 32] | 827, 828, 835, 836 |
 | 86 | 883 |  | [112, 64] [104, 80] | 873, 874, 875, 876, 877, 878, 879, 880, 881, 882 |
+
+### (f) Objects the scripts hand away or pick up (hidden at the start)
+
+Rule in `room_kit_ownership`. Before the rule these showed as permanent scenery whenever they had an image ("had image"); they now start hidden and a Workbench checkbox shows them.
+
+| Room | Object | Name | Set by | Operation | Owner | Had image |
+| --- | --- | --- | --- | --- | --- | --- |
+| 28 | 373 | mug | global 119 | setOwnerOf | 0 | yes |
+| 28 | 374 | mug | global 119 | setOwnerOf | 0 | yes |
+| 28 | 375 | mug | global 119 | setOwnerOf | 0 | yes |
+| 28 | 376 | mug | global 119 | setOwnerOf | 0 | yes |
+| 28 | 377 | mug | global 119 | setOwnerOf | 0 | yes |
+| 30 | 402 | sword | global 119 | setOwnerOf | 0 | yes |
+| 30 | 410 | shovel | global 119 | setOwnerOf | 0 | yes |
+| 41 | 331 | hunk of meat | global 119 | setOwnerOf | 0 | yes |
+| 42 | 586 | fabulous idol | global 119 | setOwnerOf | 0 | yes |
+| 53 | 630 | vase | global 119 | setOwnerOf | 0 | yes |
+
+### (f) Ownership operations NOT applied (UNKNOWN: later in the story, boot warp table or player verbs)
+
+| Room | Object | Name | Scripts |
+| --- | --- | --- | --- |
+| 7 | 80 | dusty book | global:global 1 pickupObject; verb:room 14 object 179 verbs setOwnerOf; verb:room 7 object 89 verbs pickupObject |
+| 7 | 81 | feather pen | global:global 104 setOwnerOf; verb:room 14 object 179 verbs setOwnerOf |
+| 7 | 87 | chest | verb:room 7 object 87 verbs setOwnerOf |
+| 7 | 88 | ink | global:global 1 pickupObject |
+| 7 | 91 | piece of paper | global:global 1 pickupObject; global:global 104 setOwnerOf; verb:room 14 object 179 verbs setOwnerOf; verb:room 7 object 83 verbs pickupObject |
+| 7 | 92 | bookmark | global:global 104 setOwnerOf; verb:room 14 object 179 verbs setOwnerOf; verb:room 7 object 80 verbs pickupObject |
+| 7 | 904 | cinnamon sticks | global:global 1 pickupObject; global:global 104 setOwnerOf; verb:room 7 object 83 verbs pickupObject |
+| 8 | 95 | giant piece of rope | global:global 1 pickupObject; global:global 104 setOwnerOf; verb:room 19 object 260 verbs setOwnerOf |
+| 8 | 108 | fine wine | global:global 1 pickupObject; global:global 104 setOwnerOf; verb:room 8 object 96 verbs pickupObject |
+| 14 | 175 | small key | global:global 1 pickupObject; global:global 104 setOwnerOf; verb:room 14 object 182 verbs pickupObject; verb:room 14 object 182 verbs setOwnerOf |
+| 14 | 182 | cereal | global:global 1 pickupObject; global:global 104 setOwnerOf |
+| 14 | 183 | pot | global:global 1 pickupObject; global:global 104 setOwnerOf |
+| 14 | 951 | flaming mass | global:global 1 pickupObject; global:global 104 setOwnerOf; verb:room 14 object 179 verbs pickupObject; verb:room 14 object 179 verbs setOwnerOf |
+| 15 | 163 | rock on top of note | global:global 164 pickupObject |
+| 18 | 253 | oars | global:global 1 pickupObject; local:room 20 local 200 setOwnerOf; verb:room 18 object 253 verbs pickupObject |
+| 20 | 273 | banana | global:global 1 pickupObject; verb:room 20 object 273 verbs pickupObject; verb:room 20 object 278 verbs pickupObject |
+| 27 | 317 | skull | verb:room 27 object 317 verbs pickupObject |
+| 27 | 321 | banana picker | global:global 93 setOwnerOf; local:room 27 local 200 setOwnerOf |
+| 29 | 391 | chicken | global:global 1 pickupObject; verb:room 14 object 176 verbs setOwnerOf |
+| 40 | 582 | rope | global:global 1 pickupObject; verb:room 40 object 582 verbs pickupObject |
+| 41 | 333 | pot | global:global 1 pickupObject; local:room 51 local 203 setOwnerOf; verb:room 41 object 333 verbs pickupObject |
+| 41 | 378 | fish | global:global 1 pickupObject; local:room 41 local 213 setOwnerOf; local:room 41 local 214 setOwnerOf; local:room 57 local 204 setOwnerOf |
+| 59 | 800 | magnetic compass | global:global 1 pickupObject; global:global 56 pickupObject |
+| 59 | 907 | root beer | verb:room 59 object 907 verbs pickupObject |
+| 69 | 738 | wimpy little idol | global:global 1 pickupObject; local:room 25 local 205 setOwnerOf |
+| 72 | 759 | key | local:room 72 local 202 pickupObject |
+| 75 | 780 | ghost feather | local:room 75 local 204 pickupObject |
+| 75 | 783 | voodoo root | global:global 1 pickupObject; global:global 130 setOwnerOf; verb:room 75 object 781 verbs pickupObject |
+| 80 | 842 | rope | global:global 1 pickupObject; verb:room 80 object 842 verbs pickupObject |
+| 80 | 843 | spyglass | global:global 1 pickupObject; verb:room 80 object 843 verbs pickupObject |
 

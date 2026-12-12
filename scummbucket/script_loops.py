@@ -837,6 +837,15 @@ def _call(walk, event, context):
             record["unresolved"] = f"script number: {value!r}"
     record["script"] = script
     record["args"] = [_operand_value(walk, context, arg) for arg in event.get("args", ())]
+    # Which caller variables are passed, and the unevaluated branches the call sits under, so a
+    # reader can decide a branch later (MI1 Room 28 local 210: classOfIs picks 209 or 208).
+    record["argument_names"] = [arg.get("variable") if isinstance(arg, dict) and arg.get("mode") == "variable"
+                                else None for arg in event.get("args", ())]
+    latest = {}
+    for item in walk.assumptions:  # a loop can pass the same test again: the latest pass is the one in force
+        if not item.get("wait_loop") and "condition" in item:
+            latest[item["offset"]] = {"offset": item["offset"], "condition": item["condition"], "jump": item["jump"]}
+    record["under"] = [latest[offset] for offset in sorted(latest)]
     record["freeze_resistant"] = bool(event["opcode"] & 0x20) if event["operation"] == "startScript" else None
     record["recursive"] = bool(event["opcode"] & 0x40) if event["operation"] == "startScript" else None
     record["globals"] = {name: walk.values[name] for name in walk.fresh if name in walk.values}
@@ -1054,7 +1063,9 @@ def analyse(rows, rects, version):
                 options, problem = call_bindings(call["args"])
                 path = call_path + [{"script": child["label"], "called_from": row["label"], "offset": call["offset"],
                                      "operation": call["operation"], "recursive": call["recursive"],
-                                     "call_in_loop": any(target <= call["offset"] <= back for target, back in spans)}]
+                                     "call_in_loop": any(target <= call["offset"] <= back for target, back in spans),
+                                     "argument_names": call.get("argument_names", []),
+                                     "under": call.get("under", [])}]
                 if options is None:
                     path[-1]["binding_problem"] = problem
                     options = [({f"Local[{index}]": Unknown(f"argument {index}: {problem}")

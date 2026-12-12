@@ -261,6 +261,30 @@ class FlipbookTests(unittest.TestCase):
         self.assertTrue(any(item.get("wait_loop") for item in assumptions))
 
 
+class BranchRecordTests(unittest.TestCase):
+    def test_call_path_records_the_class_test_a_script_was_started_under(self):
+        """MI1 Room 28 local 210's shape: classOfIs(Local[0],[134]) picks local 209, else 208."""
+        caller = script_row("local", [
+            (bytes([0x1A]) + local(0) + word(341), "Local[0] = 341;"),
+            (jump_to("other", bytes([0x9D]) + local(0) + bytes([0x01]) + word(134) + bytes([0xFF])),
+             label_text("unless (classOfIs(Local[0],[134])) goto {};", "other")),
+            start_script(209, [("local", 0)], "startScript(209,[Local[0]]);"),
+            (jump_to("end", bytes([0x18])), label_text("goto {};", "end")),
+            start_script(208, [("local", 0)], "startScript(208,[Local[0]]);", ) + ("other",),
+            (bytes([0xA0]), "stopObjectCode();", "end"),
+        ], script_id=210)
+        entry = script_row("entry", [start_script(210, [], "startScript(210,[]);"),
+                                     (bytes([0xA0]), "stopObjectCode();")])
+        flip_209 = script_row("local", FLIPBOOK_208, script_id=209)
+        runs, _, _ = analyse([entry, caller, flip_209, script_row("local", FLIPBOOK_208, script_id=208)],
+                             rects(), 5)
+        steps = {run["script"]: run["call_path"][-1] for run in runs}
+        self.assertEqual(steps["room 28 local 209"]["argument_names"], ["Local[0]"])
+        self.assertEqual([(item["condition"], item["jump"]) for item in steps["room 28 local 209"]["under"]],
+                         [("unless (classOfIs(Local[0],[134])) goto 0017;", "not_taken")])
+        self.assertEqual([item["jump"] for item in steps["room 28 local 208"]["under"]], ["taken"])
+
+
 class LibraryTests(unittest.TestCase):
     def test_loop_runs_reach_the_existing_readers(self):
         entry = script_row("entry", [start_script(208, [341], "startScript(208,[341]);"),

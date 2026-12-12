@@ -265,7 +265,7 @@ class SceneEditor(ttk.Frame):
         for label, value in zip(("Time (ms)", "X", "Y"), self.point_fields):
             ttk.Label(buttons, text=label).pack(side="left", padx=(4, 2))
             ttk.Entry(buttons, textvariable=value, width=7).pack(side="left")
-        self.point_role = ttk.Combobox(buttons, state="readonly", width=27)
+        self.point_role = ttk.Combobox(buttons, state="readonly", width=44)
         self.point_role.pack(side="left", padx=4)
         for text, step, tip in (("◀", -1, "Previous animation (,)"), ("▶", 1, "Next animation (.)")):
             cycle = ttk.Button(buttons, text=text, width=3, style="Quiet.TButton",
@@ -438,7 +438,17 @@ class SceneEditor(ttk.Frame):
 
     def layer_options(self, asset, source=None):
         binding = source or self.sources[self.library_digest]
-        return layer_options(binding.record(asset), self.app.preferences.annotation(asset))
+        record, annotation = binding.record(asset), self.app.preferences.annotation(asset)
+        options = layer_options(record, annotation)
+        if record["kind"] != "costume":
+            return options
+        cache = self.__dict__.setdefault("_binding_motion", {})
+        if binding.path not in cache:
+            try:
+                cache[binding.path] = load_costume_motion(binding.path)
+            except (OSError, ValueError, KeyError):
+                cache[binding.path] = {}
+        return layer_assets.plain_options(record, annotation, options, cache[binding.path].get(asset.key, {}))
 
     def binding_for(self, layer):
         key = layer.source or self.library_digest

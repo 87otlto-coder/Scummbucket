@@ -184,3 +184,27 @@ class AssetHelperTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PlainOptionTests(unittest.TestCase):
+    def test_costume_choices_say_what_they_are_and_how_they_behave(self):
+        from scummbucket import layer_assets
+        record = {"kind": "costume", "metadata": {}, "semantics": {"classification": "character"}, "media": []}
+        options = [("x", "scene_costume_4_180"), ("x", "scene_costume_2_90"), ("x", "scene_costume_3_270_initialized"),
+                   ("x", "scene_costume_9_0")]
+        motion = {"scene_costume_4_180": "loop", "scene_costume_2_90": "loop", "scene_costume_3_270_initialized": "still"}
+        labels = dict((role, label) for label, role in layer_assets.plain_options(record, None, options, motion))
+        self.assertTrue(labels["scene_costume_4_180"].startswith("Talk (guess) · facing toward you · repeats"))
+        self.assertIn("keeps talking until", labels["scene_costume_4_180"])
+        self.assertEqual(labels["scene_costume_2_90"], "Walk (guess) · facing right · repeats")
+        self.assertEqual(labels["scene_costume_3_270_initialized"], "Stand (guess) · facing left · from its start pose · still pose")
+        self.assertEqual(labels["scene_costume_9_0"], "Animation 9 · facing away from you")
+
+    def test_roles_are_unchanged_and_confirmed_names_lose_the_guess_mark(self):
+        from scummbucket import layer_assets
+        record = {"kind": "costume", "metadata": {}, "semantics": {}, "media": []}
+        annotation = {"animations": {"6": {"type": "Interaction", "name": "Piano", "status": "verified"}}}
+        out = layer_assets.plain_options(record, annotation, [("x", "scene_costume_6_0"), ("y", "other")], {})
+        self.assertEqual([role for _, role in out], ["scene_costume_6_0", "other"])
+        self.assertEqual(out[0][0], "Piano (use) · facing away from you")
+        self.assertEqual(out[1][0], "y")

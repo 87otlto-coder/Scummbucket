@@ -93,3 +93,43 @@ def wheel_scale(current, up):
     if target == current:
         target += 1 if up else -1
     return max(MIN_SCALE, min(MAX_SCALE, target))
+
+
+FACING_NAMES = {0: "away from you", 90: "right", 180: "toward you", 270: "left"}
+PLAIN_NAMES = {"Initialization": "Reset pose", "Walking": "Walk", "Standing / Idle": "Stand",
+               "Talking / Talk start": "Talk", "Talk stop": "Stop talking", "Interaction": "Use"}
+BEHAVIOUR = {"loop": "repeats", "play-once": "plays once, then holds", "still": "still pose"}
+# What the game does after the animation, so a waypoint is not left talking forever by accident.
+FOLLOW_UP = {"Talking / Talk start": "keeps talking until a later waypoint switches to Stand or Stop talking"}
+
+
+def plain_options(record, annotation, options, motion=None):
+    """Create-panel wording for a costume's animation choices: ``[(label, role)]`` with the same roles.
+
+    Each label says what the animation is, which way it faces, and how it behaves, for example
+    ``Talk · facing toward you · repeats · keeps talking until a later waypoint switches to Stand``.
+    Guessed names carry a trailing ``(guess)``; animations with no known name stay ``Animation N``."""
+    labels = animation_labels(record, annotation)
+    motion = motion or {}
+    result = []
+    for label, role in options:
+        match = DIRECTION.fullmatch(role)
+        if not match:
+            result.append((label, role))
+            continue
+        number, facing = match.groups()
+        info = labels.get(number, {})
+        kind = info.get("type") or ""
+        name = info.get("name") or PLAIN_NAMES.get(kind) or f"Animation {number}"
+        if info.get("name") and kind in PLAIN_NAMES and info["name"] != PLAIN_NAMES[kind]:
+            name = f"{info['name']} ({PLAIN_NAMES[kind].lower()})"
+        guess = bool(kind) and info.get("status") not in ("verified", "user-confirmed", None)
+        parts = [name + (" (guess)" if guess else ""), f"facing {FACING_NAMES.get(int(facing), facing + '°')}"]
+        if role.endswith("_initialized"):
+            parts.append("from its start pose")
+        if role in motion:
+            parts.append(BEHAVIOUR.get(motion[role], motion[role]))
+        if kind in FOLLOW_UP and motion.get(role) != "still":
+            parts.append(FOLLOW_UP[kind])
+        result.append((" · ".join(parts), role))
+    return result

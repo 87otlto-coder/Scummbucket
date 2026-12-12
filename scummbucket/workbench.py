@@ -45,6 +45,7 @@ from .workbench_phases import apply_phase, default_phase, phase_options, restart
 from .workbench_room_overrides import apply_actor_overrides, filter_runs, room_camera, room_override
 from . import room_kit_assembly
 from . import workbench_export
+from .workbench_text_source import KIND as FONT_PACKAGE_KIND, resolve_font_package
 from .workbench_room_kit import (ARRANGEMENTS, DEFAULT_ARRANGEMENT, KIT_ROLE, click_areas, hidden_by_default,
                                  room_actors,
                                  kit_configuration, shared_boxes, typical_arrangement,
@@ -2185,6 +2186,11 @@ class Workbench:
             bindings = {primary.digest: primary}
             if document["schema"] == MULTI_SCHEMA:
                 for key, ref in document["sources"].items():
+                    if ref.get("kind") == FONT_PACKAGE_KIND:
+                        bindings[key] = resolve_font_package(ref, path)
+                        if bindings[key].digest != key:
+                            raise ValueError("Project font package key differs from its fingerprint")
+                        continue
                     binding = resolve_project_source(ref, (ref["game"], ref["edition"]), available)
                     if binding.digest != key:
                         raise ValueError("Project source key differs from catalogue fingerprint")

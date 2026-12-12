@@ -5,7 +5,7 @@ from pathlib import Path
 import time
 from uuid import uuid4
 import tkinter as tk
-from tkinter import simpledialog, ttk
+from tkinter import filedialog, simpledialog, ttk
 
 from PIL import Image, ImageTk
 
@@ -26,6 +26,9 @@ from .workbench_playback import hidden_room_tracks, room_component_rows
 from .workbench_room_kit import repeated, state_tag
 from .workbench_tooltips import HELP, attach
 from .workbench_sources import SourceLibrary, layer_options
+from .workbench_text_source import ROLE as TEXT_ROLE, FontPackageSource
+from .text_layer import default_settings as default_text_settings, text_codes
+from .workbench_text import text_dialog
 
 
 class SceneEditor(ttk.Frame):
@@ -114,6 +117,10 @@ class SceneEditor(ttk.Frame):
         self.layers.bind("<<TreeviewClose>>", lambda _: self.remember_collapsed())
         layer_buttons = ttk.Frame(sidebar)
         layer_buttons.pack(fill="x", pady=4)
+        text_buttons = ttk.Frame(sidebar)
+        text_buttons.pack(fill="x")
+        for text, action in (("Add text…", self.add_text_layer), ("Edit text…", self.edit_text_layer)):
+            ttk.Button(text_buttons, text=text, command=action, style="Quiet.TButton").pack(side="left", padx=(0, 4))
         for text, action in (("Group", self.group_selected), ("Ungroup", self.ungroup_selected),
                              ("Remove", self.remove_layer), ("Up", lambda: self.move_layer(-1)),
                              ("Down", lambda: self.move_layer(1))):
@@ -441,6 +448,8 @@ class SceneEditor(ttk.Frame):
 
     def layer_options(self, asset, source=None):
         binding = source or self.sources[self.library_digest]
+        if isinstance(binding, FontPackageSource):
+            return [("Text", TEXT_ROLE)]
         record, annotation = binding.record(asset), self.app.preferences.annotation(asset)
         options = layer_options(record, annotation)
         if record["kind"] != "costume":
@@ -458,6 +467,43 @@ class SceneEditor(ttk.Frame):
         if key not in self.sources:
             raise ValueError(f"Register the source library for {layer.asset.game}/{layer.asset.edition}/{layer.asset.key}")
         return self.sources[key]
+
+    def text_for(self, layer):
+        binding = self.binding_for(layer)
+        if not isinstance(binding, FontPackageSource):
+            raise ValueError(f"{layer.name} is a text layer but its source is not a font package")
+        return binding.text_selection(layer)
+
+    def add_text_layer(self, path=None):
+        """Add a text layer in a game font from a font package (Font Studio › Save font package…)."""
+        if self.model is None:
+            raise ValueError("Open a room or a blank scene in Create before adding text")
+        path = path or filedialog.askopenfilename(parent=self, title="Choose a font package",
+                                                  filetypes=[("ScummBucket font package", "*.sbfont.json"),
+                                                             ("JSON", "*.json")])
+        if not path:
+            return
+        source = self.remember_source(FontPackageSource.open(path))
+        sample = "Text"
+        try:
+            text_codes(source.package, sample)
+        except ValueError:
+            sample = ""
+        x, y = self.scene.camera_at(self.position)
+        width, height = self.scene.size
+        self.serial += 1
+        key = f"layer-{self.serial}"
+        layer = Layer(f"Text ({source.package.get('name', 'font')})", source.asset,
+                      [Waypoint(0, (x + width // 2, y + height // 3), TEXT_ROLE)], source=source.digest,
+                      text=dict(default_text_settings(sample), anchor="top"))
+        self.update_model(replace(self.model, layers=dict(self.model.layers, **{key: layer})), key)
+        text_dialog(self, key)
+
+    def edit_text_layer(self):
+        key = self.selected()
+        if not key or self.model.layers[key].text is None:
+            raise ValueError("Select a text layer first")
+        text_dialog(self, key)
 
     def sequence_for(self, asset, role):
         return self.sources[self.library_digest].selection(asset, role)[0]
@@ -723,7 +769,8 @@ class SceneEditor(ttk.Frame):
         self.draw_tracks()
 
     def update_model(self, model, select=None, *, loop=None, repeat=None, record=True):
-        compiled = model.compile(self.sequence_for, self.has_role, bind_layer=self.binding_for)
+        compiled = model.compile(self.sequence_for, self.has_role, bind_layer=self.binding_for,
+                                 text_for=self.text_for)
         previous = self.document_state()
         self.stop()
         key = select or self.selected() or self.selected_group()

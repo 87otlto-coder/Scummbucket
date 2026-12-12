@@ -43,6 +43,8 @@ class Layer:
     group: str | None = None
     flip: bool = False
     scale_keys: list = field(default_factory=list)
+    # A text layer (game font from a font package): settings dict, see ``text_layer``. None otherwise.
+    text: dict | None = None
 
 
 @dataclass
@@ -59,7 +61,7 @@ class Composition:
     hidden_room_components: frozenset[str] = frozenset()
     groups: dict = field(default_factory=dict)
 
-    def compile(self, sequence_for, has_role, *, bind_layer=None):
+    def compile(self, sequence_for, has_role, *, bind_layer=None, text_for=None):
         width, height = self.base.background.size
         viewport = self.viewport_width or self.base.size[0]
         if not 1 <= viewport <= width:
@@ -124,7 +126,12 @@ class Composition:
                 if role == previous_role:
                     continue
                 phase = layer.phase_ms
-                if binding:
+                if layer.text is not None:
+                    if text_for is None:
+                        raise ValueError(f"{layer.name} is a text layer and needs its font package")
+                    sequence, origin = text_for(layer)
+                    selections.append(origin)
+                elif binding:
                     sequence, origin = binding.selection(layer.asset, role)
                     if isinstance(sequence, CostumeSequence):
                         sequence, origin, phase = timeline.select(sequence, origin, point.time, phase)
@@ -134,7 +141,7 @@ class Composition:
                 if layer.flip:
                     sequence = mirrored(sequence)
                 states.append((point.time, sequence, point.position, layer.depth, layer.scale, phase,
-                               not isinstance(sequence, CostumeSequence),
+                               not isinstance(sequence, CostumeSequence) and layer.text is None,
                                is_visible(layer, self.groups) and role != HIDDEN_ROLE,
                                self.mask if layer.occlude else None, order))
                 previous_role = role

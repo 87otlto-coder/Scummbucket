@@ -153,6 +153,9 @@ def restore_recipe(data, base):
             raise ValueError("Invalid scale keys in project")
         validate_scale_keys(keys)
         row["scale_keys"] = [[time, percent] for time, percent in keys]
+        if row.get("text") is not None:
+            from .text_layer import validate_settings
+            validate_settings(row["text"])
         layers[key] = Layer(asset=asset, points=points, **row)
     groups = {}
     for group_id, raw in (data.get("groups") or {}).items():

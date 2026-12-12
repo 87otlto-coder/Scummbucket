@@ -22,15 +22,22 @@ def scene_metadata(scene):
     return {"source": scene.source, "tracks": scene.track_provenance}
 
 
+SCENE_FORMAT_VERSION = 5
+
+
 def encode_scene(scene):
-    if getattr(scene, "scale_motion", None):
-        raise ValueError("A compiled scene ZIP cannot hold a size that changes over time yet. Remove the scale "
-                         "keys (Size → Clear keys) before exporting the ZIP (PNG and GIF export keep them).")
+    """``(scene.json dict, {member path: bytes})`` for a compiled scene ZIP (format version 5).
+
+    Version 5 adds flipped costumes (``"mirror": "horizontal"`` on a costume sequence; frame sequences
+    are stored already mirrored), size tracks (``scale_motion``) and a time window (``window_ms``)."""
     members = {}
     palettes = {}
     specs = {}
-    spec = {"version": 4, "duration_ms": scene.duration_ms, "size": scene.size,
-            "camera": scene.camera_at(0), "source": scene.source, "palettes": palettes,
+    offset = getattr(scene, "time_offset_ms", 0)
+    full = getattr(scene, "source_duration_ms", None) or scene.duration_ms
+    spec = {"version": SCENE_FORMAT_VERSION, "duration_ms": full, "size": scene.size,
+            "camera": (scene.camera_track.at(0) if scene.camera_track else scene.camera),
+            "source": scene.source, "palettes": palettes,
             "sequences": specs, "entities": [], "occlusion_masks": {},
             "motion": {key: track_data(track) for key, track in scene.motion.items()},
             "room_horizon_ms": scene.room_horizon_ms, "palette_horizon_ms": scene.palette_horizon_ms,
@@ -39,6 +46,11 @@ def encode_scene(scene):
             "show_masks": scene.show_masks, "authored_order": sorted(scene.authored_order)}
     if scene.camera_track:
         spec["camera_track"] = track_data(scene.camera_track)
+    if offset or full != scene.duration_ms:
+        spec["window_ms"] = [offset, offset + scene.duration_ms]
+    if getattr(scene, "scale_motion", None):
+        spec["scale_motion"] = {key: {"times": list(track.times), "percent": [p[0] for p in track.positions]}
+                                for key, track in scene.scale_motion.items()}
 
     def bytes_ref(payload):
         digest = sha256(payload).hexdigest()
@@ -97,8 +109,7 @@ def encode_scene(scene):
                 sequence_id = sequence_ids[key] = f"sequence-{len(specs)+1}"
                 asset = {"provenance": provenance}
                 if isinstance(sequence, MirroredCostumeSequence):
-                    raise ValueError("A compiled scene ZIP cannot hold a flipped costume yet. Turn Flip off for "
-                                     "costume layers before exporting the ZIP (PNG and GIF export keep the flip).")
+                    asset["mirror"] = "horizontal"
                 if isinstance(sequence, CostumeSequence):
                     asset.update(costume=bytes_ref(sequence.costume.data), facing=sequence.facing,
                                  tick_ms=sequence.tick_ms, native_scale=sequence.scale,
@@ -131,7 +142,9 @@ def encode_scene(scene):
     return spec, members
 
 
-def export_compiled_scene(scene, output):
+def export_compiled_scene(scene, output, provenance=None):
+    """Write the scene ZIP without replacing an existing file. ``provenance`` (a dict) is stored as
+    ``scene-provenance.json`` inside the ZIP; players ignore it."""
     output = Path(output)
     spec, members = encode_scene(scene)
     manifest = json.dumps(spec, indent=2, sort_keys=True).encode("utf-8")
@@ -139,6 +152,8 @@ def export_compiled_scene(scene, output):
     with TemporaryFile(dir=output.parent) as stream:
         with ZipFile(stream, "w", compression=ZIP_DEFLATED) as archive:
             archive.writestr("scene.json", manifest)
+            if provenance is not None:
+                archive.writestr("scene-provenance.json", json.dumps(provenance, indent=2, sort_keys=True))
             for path in sorted(members):
                 archive.writestr(path, members[path])
         stream.seek(0)

@@ -29,7 +29,6 @@ from .workbench_room_config import (ACTOR_TRACK, ASSEMBLED_TRACKS, available_con
                                     room_configuration_scene)
 from .workbench_sources import SourceLibrary, resolve_project_source, verified_scene_sources
 from .workbench_studio import audio_studio, checked_font, font_dialog, matching_archive, room_evidence
-from .workbench_scene_package import export_compiled_scene, scene_metadata
 from .scene_gif import export_scene_gif
 from .workbench_project import MULTI_SCHEMA, project_document, read_project, reference, resolve_project_package, restore_recipe, restore_view, write_project
 from .workbench_tooltips import tooltips
@@ -45,6 +44,7 @@ from .workbench_tree import SORTS, VIEWS as TREE_VIEWS, layout as tree_layout, s
 from .workbench_phases import apply_phase, default_phase, phase_options, restarted_scripts
 from .workbench_room_overrides import apply_actor_overrides, filter_runs, room_camera, room_override
 from . import room_kit_assembly
+from . import workbench_export
 from .workbench_room_kit import (ARRANGEMENTS, DEFAULT_ARRANGEMENT, KIT_ROLE, click_areas, hidden_by_default,
                                  room_actors,
                                  kit_configuration, shared_boxes, typical_arrangement,
@@ -254,20 +254,7 @@ class Workbench:
         self.bind_shortcuts()
         output = ttk.Frame(tabs, padding=25)
         tabs.add(output, text="Export")
-        ttk.Label(output, text="Export the active scene document", font=("Segoe UI Semibold", 15)).pack(anchor="w")
-        row = ttk.Frame(output)
-        row.pack(anchor="w", pady=10)
-        ttk.Label(row, text="Frames per second").pack(side="left", padx=(0, 6))
-        self.scene_fps = tk.StringVar(value="12")
-        ttk.Entry(row, textvariable=self.scene_fps, width=8).pack(side="left")
-        ttk.Button(output, text="PNG sequence…", command=lambda: self.export_scene("png")).pack(anchor="w", pady=3)
-        gif_row = ttk.Frame(output)
-        gif_row.pack(anchor="w", pady=3)
-        ttk.Button(gif_row, text="Animated GIF…", command=lambda: self.export_scene("gif")).pack(side="left")
-        self.gif_loop = tk.BooleanVar(value=False)
-        ttk.Checkbutton(gif_row, text="Loop forever", variable=self.gif_loop).pack(side="left", padx=(10, 0))
-        ttk.Button(output, text="Compiled scene ZIP…",
-                   command=lambda: self.export_scene("zip")).pack(anchor="w", pady=3)
+        workbench_export.build_export_tab(self, output)
         tabs.bind("<<NotebookTabChanged>>", self.change_workspace)
 
         filters = ttk.Frame(explore)
@@ -2550,37 +2537,8 @@ class Workbench:
         return [(self.paths[key], library, self.editions[key]) for key, library in self.libraries.items()]
 
     def export_scene(self, mode):
-        scene = self.editor.scene
-        if scene is None:
-            raise ValueError("Open a scene in Create before exporting")
-        fps = Fraction(self.scene_fps.get()) if mode != "zip" else None
-        if fps is not None and not 0 < fps <= 240:
-            raise ValueError("Frame rate must be greater than zero and at most 240")
-        target = filedialog.asksaveasfilename(
-            parent=self.root, title="Name the new PNG sequence folder" if mode == "png" else "Export active scene",
-            defaultextension="" if mode == "png" else "." + mode)
-        if not target:
-            return
-        output = Path(target)
-        loop = mode == "gif" and self.gif_loop.get()
-
-        def publish():
-            if mode == "zip":
-                return export_compiled_scene(scene, output)
-            if mode == "gif":
-                return export_scene_gif(scene, output, fps, loop=loop)
-            from math import ceil
-            count = ceil(scene.duration_ms * fps / 1000)
-            if count > 12000 or count * scene.size[0] * scene.size[1] > 600_000_000:
-                raise ValueError("PNG export exceeds the frame or pixel budget")
-            count = scene.export_png(output, fps)
-            write_project(output / "scene-provenance.json",
-                          {**scene_metadata(scene), "fps": str(fps), "frames": count})
-            return count
-
-        self.status.set(f"Exporting {output}…")
-        self.submit(f"Export scene to {output}", publish,
-                    lambda result: self.status.set(f"Exported scene to {output}"))
+        """Export the Create scene (PNG, GIF, sprite sheet, MP4 or ZIP) with the Export tab's options."""
+        workbench_export.export_scene(self, mode)
 
     def export_media(self):
         asset_id = self.asset_id

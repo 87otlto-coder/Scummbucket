@@ -70,6 +70,19 @@ classification and so on) is tracked separately in
 | Import progress and game-files-first import | `workbench_import` (`Step`, receipt `/7`) | — | Implemented | Exposed | — |
 | Owner costume reviews (MI1 and MI2) | `scummbucket/curated_semantics.json` | ACCEPTED (OWNER) with SCRIPT-STATIC ALIGNED support; unconfirmed ones `suggested` | Implemented | Exposed (Inspector, classification) | 30 owner reviews so far (25 MI1, 5 MI2) |
 
+## Create export, fonts and audio cues (12 December 2026)
+
+| Capability | Evidence | Level | Engine | Workbench | Deferred / notes |
+| --- | --- | --- | --- | --- | --- |
+| Export time window (start/end, loop region) for PNG, GIF, sprite sheet, MP4 and ZIP | `export_transform.window`, `Scene.time_offset_ms`; tests `test_scene_export` | Exact time shift (no resampling); unit-tested frame equality | Implemented | Exposed (Export tab: Start/end, In/Out = playhead, Use loop region) | — |
+| Integer nearest-neighbour upscale (1, 2, 3, 4, 8x) and crop rectangle, counted in the frame/pixel budget | `export_transform.transform`, `check_budget` | Pixel-exact by construction; unit-tested | Implemented | Exposed (Upscale, Crop, Crop to visible content) | No other scaling filter (P7 is separate) |
+| Sprite sheet: one PNG plus JSON (frame rects, durations, columns, rows, padding, frame step) | `scene_export.export_sprite_sheet` | AUTHORED layout; frames from the compiled scene | Implemented | Exposed (Sprite sheet…: layout grid/row/column, columns, padding, every Nth frame) | Largest side 16,384 px |
+| Solo export of one layer or group (with or without child groups); others hidden, depth masks still apply | `export_transform.solo`, `solo_keys` | Unit-tested masking | Implemented | Exposed (Layers dropdown, Include its children) | Room components (room/…) are not offered separately; hide them in Room layers instead |
+| MP4 through an external ffmpeg (H.264, yuv420p, even size padded with black, optional silent track) | `scene_export.export_mp4`, preference `ffmpeg_path` | Tested on Linux with ffmpeg 6.1.1 (ffprobe checks codec, pixel format, size, audio) | Implemented | Exposed (MP4 video…, Choose ffmpeg…) | ffmpeg is not shipped; missing ffmpeg gives a message with the download page. Windows run not yet done by the owner |
+| Transparent background export (`show_background` off) | `export_transform.transparent` | — | Implemented | Exposed (checkbox; disabled in effect for MP4 with a message) | GIF transparency is one-bit |
+| Compiled scene ZIP format 5: flipped costumes (`mirror: horizontal`), size tracks (`scale_motion`), time window (`window_ms`), `scene-provenance.json` member | `compiled_scene.load_scene_spec`, `workbench_scene_package.encode_scene`; round-trip tests incl. a cursor-track costume | Unit-tested frame equality after round trip; versions 1–4 still load | Implemented | Exposed (Compiled scene ZIP…) | Flipped costumes are mirrored when played (costume data is stored once), frame sequences are stored already mirrored |
+| `scene-provenance.json` for every export type | `scene_export.provenance` | — | Implemented | Exposed | Single files get `<name>.scene-provenance.json` next to them |
+
 ## Earlier findings (before 7 December 2026)
 
 Summarised from the research notes, which remain the detailed record. Levels are as the notes state

@@ -167,3 +167,17 @@ black matte behind transparent pixels. GIF color quantization can change
 pixel values. PNG frames remain the lossless reference. Repetition is opt-in
 with --loop and does not imply the scene endpoints match. For longer or wider
 scenes, reduce the GIF sample rate to stay within the 24-million-pixel budget.
+
+## Format version 5 (12 December 2026)
+
+Version 5 is written by the Create Export tab's "Compiled scene ZIP…". Versions 1 to 4 still load.
+It adds, all optional:
+
+- `"mirror": "horizontal"` on a costume-cursor sequence: the pose is rendered and then flipped around
+  the entity's x position (the Create Flip). Frame sequences are stored already mirrored.
+- `"scale_motion": {entity: {"times": [ms...], "percent": [n...]}}`: the entity's size in percent,
+  in straight lines between times (the Create scale keys). Times start at 0 and stay inside
+  `duration_ms`.
+- `"window_ms": [start, end]`: the scene plays only that part of the source; `duration_ms` stays the
+  full source length and every lookup is shifted by `start` (exact, nothing resampled).
+- A `scene-provenance.json` member beside `scene.json`, which players ignore.

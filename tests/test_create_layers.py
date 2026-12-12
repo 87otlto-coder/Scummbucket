@@ -296,10 +296,12 @@ class ScaleOverTimeTests(unittest.TestCase):
         legacy = {k: v for k, v in row.items() if k != "scale_keys"}
         self.assertNotIn("scale_keys", legacy)
 
-    def test_zip_export_refuses_animated_size(self):
+    def test_zip_export_carries_animated_size(self):
+        # Format version 5 (12 December 2026) stores scale tracks; earlier ZIPs refused them.
         from scummbucket.workbench_scene_package import encode_scene
         from scummbucket.compiled_scene import PositionTrack
         scene = Scene(Image.new("RGBA", (2, 2)), (0, 0), (2, 2), 100, (),
                       scale_motion={"layer-1": PositionTrack((0, 50), ((20,), (100,)))})
-        with self.assertRaises(ValueError):
-            encode_scene(scene)
+        spec, _ = encode_scene(scene)
+        self.assertEqual(spec["version"], 5)
+        self.assertEqual(spec["scale_motion"], {"layer-1": {"times": [0, 50], "percent": [20, 100]}})

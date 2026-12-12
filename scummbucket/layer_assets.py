@@ -126,7 +126,9 @@ def plain_options(record, annotation, options, motion=None):
         if info.get("name") and kind in PLAIN_NAMES and info["name"] != PLAIN_NAMES[kind]:
             name = f"{info['name']} ({PLAIN_NAMES[kind].lower()})"
         guess = bool(kind) and info.get("status") not in ("verified", "user-confirmed", None)
-        parts = [name + (" (guess)" if guess else ""), f"facing {FACING_NAMES.get(int(facing), facing + '°')}"]
+        numbered = name if name == f"Animation {number}" else f"{name} #{number}"
+        parts = [numbered + (" (guess)" if guess else ""),
+                 f"facing {FACING_NAMES.get(int(facing), facing + '°')}"]
         if role.endswith("_initialized"):
             parts.append("from its start pose")
         if role in motion:
@@ -152,7 +154,10 @@ def animation_choices(options):
             groups[(role,)] = (label, {None: role})
             continue
         plain = _FACING_PART.sub("", label)
-        groups.setdefault((plain,), (plain, {}))[1][int(match[2])] = role
+        # One choice per animation (and per start-pose variant), never per label text: several
+        # animations of one costume can share a name.
+        key = (match[1], role.endswith("_initialized"))
+        groups.setdefault(key, (plain, {}))[1][int(match[2])] = role
     return list(groups.values())
 
 

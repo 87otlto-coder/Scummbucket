@@ -194,10 +194,10 @@ class PlainOptionTests(unittest.TestCase):
                    ("x", "scene_costume_9_0")]
         motion = {"scene_costume_4_180": "loop", "scene_costume_2_90": "loop", "scene_costume_3_270_initialized": "still"}
         labels = dict((role, label) for label, role in layer_assets.plain_options(record, None, options, motion))
-        self.assertTrue(labels["scene_costume_4_180"].startswith("Talk (guess) · facing toward you · repeats"))
+        self.assertTrue(labels["scene_costume_4_180"].startswith("Talk #4 (guess) · facing toward you · repeats"))
         self.assertIn("keeps talking until", labels["scene_costume_4_180"])
-        self.assertEqual(labels["scene_costume_2_90"], "Walk (guess) · facing right · repeats")
-        self.assertEqual(labels["scene_costume_3_270_initialized"], "Stand (guess) · facing left · from its start pose · still pose")
+        self.assertEqual(labels["scene_costume_2_90"], "Walk #2 (guess) · facing right · repeats")
+        self.assertEqual(labels["scene_costume_3_270_initialized"], "Stand #3 (guess) · facing left · from its start pose · still pose")
         self.assertEqual(labels["scene_costume_9_0"], "Animation 9 · facing away from you")
 
     def test_roles_are_unchanged_and_confirmed_names_lose_the_guess_mark(self):
@@ -206,7 +206,7 @@ class PlainOptionTests(unittest.TestCase):
         annotation = {"animations": {"6": {"type": "Interaction", "name": "Piano", "status": "verified"}}}
         out = layer_assets.plain_options(record, annotation, [("x", "scene_costume_6_0"), ("y", "other")], {})
         self.assertEqual([role for _, role in out], ["scene_costume_6_0", "other"])
-        self.assertEqual(out[0][0], "Piano (use) · facing away from you")
+        self.assertEqual(out[0][0], "Piano (use) #6 · facing away from you")
         self.assertEqual(out[1][0], "y")
 
 
@@ -223,3 +223,20 @@ class AnimationChoiceTests(unittest.TestCase):
         self.assertEqual(layer_assets.role_for_choice(walk, 270), "scene_costume_2_270")
         self.assertEqual(layer_assets.role_for_choice(choices[1][1], 90), "scene_costume_4_270")  # no such view
         self.assertEqual(layer_assets.role_for_choice(choices[2][1], 90), "hidden")
+
+
+class SameNameAnimationTests(unittest.TestCase):
+    def test_animations_with_one_name_stay_separate_choices(self):
+        from scummbucket import layer_assets
+        record = {"kind": "costume", "metadata": {}, "semantics": {}, "media": []}
+        annotation = {"animations": {"3": {"type": "Standing / Idle", "status": "suggested"},
+                                     "5": {"type": "Standing / Idle", "status": "suggested"}}}
+        options = [("x", "scene_costume_3_90"), ("x", "scene_costume_5_90"), ("x", "scene_costume_5_270"),
+                   ("x", "scene_costume_5_90_initialized")]
+        choices = layer_assets.animation_choices(layer_assets.plain_options(record, annotation, options, {}))
+        self.assertEqual(len(choices), 3)
+        roles = [set(group.values()) for _, group in choices]
+        self.assertIn({"scene_costume_3_90"}, roles)
+        self.assertIn({"scene_costume_5_90", "scene_costume_5_270"}, roles)
+        self.assertIn({"scene_costume_5_90_initialized"}, roles)
+        self.assertEqual(len({label for label, _ in choices}), 3)

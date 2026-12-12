@@ -494,12 +494,12 @@ class SceneEditor(ttk.Frame):
         added = skipped = 0
         for component in configuration["components"]:
             track = f"room-object-{component['object']}"
-            hidden_tracks.add(track)
             asset = AssetId(room.game, room.edition, f"object:{configuration['physical_room']}:{component['object']}")
             role = HIDDEN_ROLE if track in hidden_names else component["image"].casefold()
             if not binding.has_role(asset, role):
-                skipped += 1
+                skipped += 1  # no layer replaces it, so the room's own copy must stay visible (no hole)
                 continue
+            hidden_tracks.add(track)
             position = tuple(component["position"])
             points = [Waypoint(0, position, role)]
             if component.get("keyframes"):

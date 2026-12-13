@@ -12,17 +12,47 @@ WHOLE_SCENE = "Whole scene"
 UPSCALE_LABELS = [f"{n}x" for n in et.UPSCALES]
 
 
+HINT = "#9a978f"
+
+
+def scrollable(output):
+    """A vertically scrolling body for the tab, so no row can fall below the window."""
+    canvas = tk.Canvas(output, highlightthickness=0, bd=0, bg=ttk.Style(output).lookup("TFrame", "background") or None)
+    scroll = ttk.Scrollbar(output, orient="vertical", command=canvas.yview)
+    body = ttk.Frame(canvas, padding=(25, 20))
+    window = canvas.create_window(0, 0, window=body, anchor="nw")
+    canvas.configure(yscrollcommand=scroll.set)
+    scroll.pack(side="right", fill="y")
+    canvas.pack(side="left", fill="both", expand=True)
+    body.bind("<Configure>", lambda _: canvas.configure(scrollregion=canvas.bbox("all")))
+    canvas.bind("<Configure>", lambda event: canvas.itemconfigure(window, width=event.width))
+    canvas.bind_all("<MouseWheel>", lambda event: canvas.yview_scroll(-event.delta // 120, "units")
+                    if str(event.widget).startswith(str(canvas)) else None, add="+")
+    return canvas, body
+
+
 def build_export_tab(workbench, output):
-    """Fill the Export tab. Variables live on ``workbench`` so ``export_scene`` can read them."""
+    """Fill the Export tab. Variables live on ``workbench`` so ``export_scene`` can read them.
+
+    Every row is short enough for a narrow window at 150 % scaling: options sit on their own lines
+    under their button, hints wrap to the window width, and the whole tab scrolls."""
     w = workbench
+    w.export_canvas, output = scrollable(output)
+    hints = []
     ttk.Label(output, text="Export the active scene document", font=("Segoe UI Semibold", 15)).pack(anchor="w")
 
-    def row(label=None):
-        frame = ttk.Frame(output)
-        frame.pack(anchor="w", pady=4, fill="x")
+    def row(label=None, parent=None, indent=False):
+        frame = ttk.Frame(parent or output)
+        frame.pack(anchor="w", pady=(4 if not indent else 1, 1), fill="x", padx=(28 if indent else 0, 0))
         if label:
-            ttk.Label(frame, text=label, width=20).pack(side="left")
+            ttk.Label(frame, text=label, width=18).pack(side="left")
         return frame
+
+    def hint(text=None, variable=None, indent=True):
+        label = ttk.Label(output, text=text or "", textvariable=variable, foreground=HINT, justify="left")
+        label.pack(anchor="w", padx=(28 if indent else 0, 0), pady=(0, 2))
+        hints.append(label)
+        return label
 
     line = row("Frames per second")
     w.scene_fps = tk.StringVar(value="12")
@@ -34,15 +64,13 @@ def build_export_tab(workbench, output):
     ttk.Entry(line, textvariable=w.export_start, width=10).pack(side="left")
     ttk.Label(line, text="to").pack(side="left", padx=4)
     ttk.Entry(line, textvariable=w.export_end, width=10).pack(side="left")
-    ttk.Button(line, text="In = playhead", style="Quiet.TButton",
-               command=lambda: set_from_playhead(w, w.export_start)).pack(side="left", padx=(8, 2))
-    ttk.Button(line, text="Out = playhead", style="Quiet.TButton",
-               command=lambda: set_from_playhead(w, w.export_end)).pack(side="left", padx=2)
-    ttk.Button(line, text="Use loop region", style="Quiet.TButton",
-               command=lambda: use_loop_region(w)).pack(side="left", padx=2)
-    ttk.Button(line, text="Whole scene", style="Quiet.TButton",
-               command=lambda: (w.export_start.set(""), w.export_end.set(""))).pack(side="left", padx=2)
-    ttk.Label(line, text="ms, 1.5s or m:ss; blank = scene start/end", foreground="#9a978f").pack(side="left", padx=8)
+    line = row(indent=True)
+    for text, command in (("In = playhead", lambda: set_from_playhead(w, w.export_start)),
+                          ("Out = playhead", lambda: set_from_playhead(w, w.export_end)),
+                          ("Use loop region", lambda: use_loop_region(w)),
+                          ("Whole scene", lambda: (w.export_start.set(""), w.export_end.set("")))):
+        ttk.Button(line, text=text, style="Quiet.TButton", command=command).pack(side="left", padx=(0, 4))
+    hint("ms, 1.5s or m:ss; blank = scene start or end")
 
     line = row("Upscale (nearest)")
     w.export_upscale = tk.StringVar(value="1x")
@@ -51,23 +79,23 @@ def build_export_tab(workbench, output):
 
     line = row("Crop x, y, w, h")
     w.export_crop = tk.StringVar(value="")
-    ttk.Entry(line, textvariable=w.export_crop, width=20).pack(side="left")
+    ttk.Entry(line, textvariable=w.export_crop, width=18).pack(side="left")
     ttk.Button(line, text="Crop to visible content", style="Quiet.TButton",
                command=lambda: crop_to_content(w)).pack(side="left", padx=8)
-    ttk.Label(line, text="scene pixels; blank = whole frame", foreground="#9a978f").pack(side="left")
+    hint("scene pixels; blank = whole frame")
 
     line = row("Layers")
     w.export_solo = tk.StringVar(value=WHOLE_SCENE)
-    w.export_solo_box = ttk.Combobox(line, textvariable=w.export_solo, width=36, state="readonly",
+    w.export_solo_box = ttk.Combobox(line, textvariable=w.export_solo, width=30, state="readonly",
                                      postcommand=lambda: refresh_solo_choices(w))
     w.export_solo_box.pack(side="left")
     w.export_children = tk.BooleanVar(value=True)
-    ttk.Checkbutton(line, text="Include its children", variable=w.export_children).pack(side="left", padx=8)
+    ttk.Checkbutton(row(indent=True), text="Include its children", variable=w.export_children).pack(side="left")
 
     line = row("Background")
     w.export_transparent = tk.BooleanVar(value=False)
-    ttk.Checkbutton(line, text="Transparent background (PNG, GIF, sprite sheet, ZIP; GIF transparency is one-bit)",
-                    variable=w.export_transparent).pack(side="left")
+    ttk.Checkbutton(line, text="Transparent background", variable=w.export_transparent).pack(side="left")
+    hint("PNG, GIF, sprite sheet and ZIP; GIF transparency is one-bit; MP4 keeps the background")
 
     ttk.Separator(output).pack(fill="x", pady=8)
     ttk.Button(output, text="PNG sequence…", command=lambda: w.export_scene("png")).pack(anchor="w", pady=3)
@@ -76,34 +104,62 @@ def build_export_tab(workbench, output):
     w.gif_loop = tk.BooleanVar(value=False)
     ttk.Checkbutton(line, text="Loop forever", variable=w.gif_loop).pack(side="left", padx=(10, 0))
 
-    line = row()
-    ttk.Button(line, text="Sprite sheet…", command=lambda: w.export_scene("sheet")).pack(side="left")
+    ttk.Button(row(), text="Sprite sheet…", command=lambda: w.export_scene("sheet")).pack(side="left")
     w.sheet_layout = tk.StringVar(value="grid")
-    ttk.Label(line, text="Layout").pack(side="left", padx=(10, 4))
+    w.sheet_columns, w.sheet_padding, w.sheet_step = tk.StringVar(value="8"), tk.StringVar(value="0"), tk.StringVar(value="1")
+    line = row(indent=True)
+    ttk.Label(line, text="Layout").pack(side="left", padx=(0, 4))
     ttk.Combobox(line, textvariable=w.sheet_layout, values=scene_export.SHEET_LAYOUTS, width=7,
                  state="readonly").pack(side="left")
-    w.sheet_columns, w.sheet_padding, w.sheet_step = tk.StringVar(value="8"), tk.StringVar(value="0"), tk.StringVar(value="1")
-    for label, variable in (("Columns", w.sheet_columns), ("Padding", w.sheet_padding), ("Every Nth frame", w.sheet_step)):
-        ttk.Label(line, text=label).pack(side="left", padx=(10, 4))
-        ttk.Entry(line, textvariable=variable, width=5).pack(side="left")
+    ttk.Label(line, text="Columns").pack(side="left", padx=(10, 4))
+    ttk.Entry(line, textvariable=w.sheet_columns, width=5).pack(side="left")
+    line = row(indent=True)
+    ttk.Label(line, text="Padding").pack(side="left", padx=(0, 4))
+    ttk.Entry(line, textvariable=w.sheet_padding, width=5).pack(side="left")
+    ttk.Label(line, text="Every Nth frame").pack(side="left", padx=(10, 4))
+    ttk.Entry(line, textvariable=w.sheet_step, width=5).pack(side="left")
 
-    line = row()
-    ttk.Button(line, text="MP4 video…", command=lambda: w.export_scene("mp4")).pack(side="left")
-    w.mp4_silent = tk.BooleanVar(value=False)
-    ttk.Checkbutton(line, text="Add a silent audio track (only when the scene has no audio)",
-                    variable=w.mp4_silent).pack(side="left", padx=(10, 0))
+    ttk.Button(row(), text="MP4 video…", command=lambda: w.export_scene("mp4")).pack(side="left")
     w.mp4_with_audio = tk.BooleanVar(value=True)
-    ttk.Checkbutton(line, text="Include the scene's audio tracks", variable=w.mp4_with_audio).pack(side="left", padx=(10, 0))
-    line = row()
+    w.mp4_silent = tk.BooleanVar(value=False)
+    w.mp4_audio_line = row(indent=True)
+    w.mp4_with_audio_box = ttk.Checkbutton(w.mp4_audio_line, text="Include the scene's audio tracks",
+                                           variable=w.mp4_with_audio)
+    w.mp4_silent_box = ttk.Checkbutton(w.mp4_audio_line, text="Add a silent audio track if the scene has none",
+                                       variable=w.mp4_silent)
+    w.mp4_audio_note = tk.StringVar()
+    hint(variable=w.mp4_audio_note)
+    refresh_mp4_audio(w)
+    line = row(indent=True)
     w.ffmpeg_status = tk.StringVar()
     ttk.Button(line, text="Choose ffmpeg…", style="Quiet.TButton", command=lambda: choose_ffmpeg(w)).pack(side="left")
-    ttk.Label(line, textvariable=w.ffmpeg_status, foreground="#9a978f").pack(side="left", padx=8)
+    hint(variable=w.ffmpeg_status)
     refresh_ffmpeg_status(w)
 
     ttk.Button(output, text="Compiled scene ZIP…", command=lambda: w.export_scene("zip")).pack(anchor="w", pady=3)
-    ttk.Label(output, text="Every export writes scene-provenance.json (inside the folder or ZIP, or next to "
-                           "the file). Crop, upscale and frame rate do not apply to the ZIP.",
-              foreground="#9a978f").pack(anchor="w", pady=(8, 0))
+    hint("Every export writes scene-provenance.json (inside the folder or ZIP, or next to the file). Crop, "
+         "upscale and frame rate do not apply to the ZIP.", indent=False)
+
+    def rewrap(event):
+        for label in hints:
+            label.configure(wraplength=max(200, event.width - 110))
+    w.export_canvas.bind("<Configure>", rewrap, add="+")
+    w.export_canvas.bind("<Map>", lambda _: refresh_mp4_audio(w), add="+")
+
+
+def scene_audio_tracks(w):
+    model = getattr(getattr(w, "editor", None), "model", None)
+    return len(getattr(model, "audio", ()) or ())
+
+
+def refresh_mp4_audio(w):
+    """Show the checkbox that applies: include the tracks when the scene has some, else a silent track."""
+    count = scene_audio_tracks(w)
+    w.mp4_with_audio_box.pack_forget()
+    w.mp4_silent_box.pack_forget()
+    (w.mp4_with_audio_box if count else w.mp4_silent_box).pack(side="left")
+    w.mp4_audio_note.set(f"This scene has {count} audio track{'s' if count != 1 else ''}." if count else
+                         "This scene has no audio tracks (add them in Create › Audio tracks).")
 
 
 def refresh_ffmpeg_status(w):
@@ -192,11 +248,13 @@ def export_scene(w, mode):
     scene = w.editor.scene
     ffmpeg = None
     audio_job = None
+    plan = None
     if mode == "mp4":
         ffmpeg = scene_export.find_ffmpeg(w.preferences)
         if ffmpeg is None:
             raise ValueError(scene_export.missing_ffmpeg_message())
-        if w.mp4_with_audio.get():
+        plan = scene_export.mp4_audio_plan(scene_audio_tracks(w), w.mp4_with_audio.get(), w.mp4_silent.get())
+        if plan == "mix":
             audio_job = getattr(w.editor, "audio_mix_job", lambda options: None)(options)
     titles = {"png": "Name the new PNG sequence folder", "gif": "Export animated GIF", "sheet": "Export sprite sheet",
               "mp4": "Export MP4 video", "zip": "Export compiled scene ZIP"}
@@ -212,7 +270,7 @@ def export_scene(w, mode):
         columns, padding, step = int(w.sheet_columns.get()), int(w.sheet_padding.get()), int(w.sheet_step.get())
     except ValueError as exc:
         raise ValueError("Columns, padding and frame step must be whole numbers") from exc
-    silent = w.mp4_silent.get()
+    silent = mode == "mp4" and plan == "silent"
 
     def publish():
         if mode == "png":

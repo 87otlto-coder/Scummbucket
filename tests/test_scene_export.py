@@ -176,6 +176,12 @@ class FileExportTests(unittest.TestCase):
         self.assertIsNone(scene_export.find_ffmpeg({"ffmpeg_path": str(self.root / "none.exe")})
                           if shutil.which("ffmpeg") is None else None)
 
+    def test_mp4_audio_plan_silent_only_without_tracks(self):
+        self.assertEqual(scene_export.mp4_audio_plan(2, True, True), "mix")
+        self.assertIsNone(scene_export.mp4_audio_plan(2, False, True))
+        self.assertEqual(scene_export.mp4_audio_plan(0, True, True), "silent")
+        self.assertIsNone(scene_export.mp4_audio_plan(0, True, False))
+
     def test_mp4_command(self):
         command = scene_export.mp4_command("ffmpeg", (20, 10), Fraction(25, 2), "out.mp4", silent_audio=True,
                                            duration_ms=1000)

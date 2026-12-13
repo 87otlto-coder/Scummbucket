@@ -148,6 +148,13 @@ def even_size(size):
     return size[0] + size[0] % 2, size[1] + size[1] % 2
 
 
+def mp4_audio_plan(track_count, include_tracks, silent_when_none):
+    """``"mix"``, ``"silent"`` or ``None``: the silent track applies only to a scene without audio tracks."""
+    if track_count:
+        return "mix" if include_tracks else None
+    return "silent" if silent_when_none else None
+
+
 def mp4_command(ffmpeg, size, fps, output, *, audio=None, silent_audio=False, duration_ms=None):
     fps = Fraction(fps)
     command = [str(ffmpeg), "-hide_banner", "-loglevel", "error",

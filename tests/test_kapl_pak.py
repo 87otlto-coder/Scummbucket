@@ -94,9 +94,23 @@ class KaplReaderTests(unittest.TestCase):
         write_pak(self.pak, [("a/x", b"1"), ("a/x", b"2")])
         self.refused("PAK_DUPLICATE_NAME")
 
-    def test_name_offsets_must_follow_the_name_table(self):
+    def test_second_entry_field_is_not_used_for_names(self):
+        # monkey2.pak stores values here that are not name offsets; names are read by position.
+        patch(self.pak, self.entry_offset(0) + 4, "<I", 21507)
         patch(self.pak, self.entry_offset(1) + 4, "<I", 0)
-        self.refused("PAK_NAME_OFFSET")
+        pak = read_pak(self.pak)
+        self.assertEqual([entry.unknown for entry in pak.entries[:2]], [21507, 0])
+        names = [entry.name for entry in pak.entries]
+        self.assertEqual(pak.entries[1].name_offset, len(names[0].encode("utf-8")) + 1)
+        self.assertEqual(pak.entries[0].name_offset, 0)
+
+    def test_name_table_must_hold_one_name_per_entry(self):
+        write_pak(self.pak, [("a/x", b"1"), ("a/y", b"2")])
+        raw = bytearray(self.pak.read_bytes())
+        names_start = struct.unpack_from("<I", raw, 16)[0]
+        raw[names_start + 3] = ord("_")  # join the two names: one name too few
+        self.pak.write_bytes(bytes(raw))
+        self.refused("PAK_NAMES")
 
     def test_unsafe_names_are_refused_on_extraction(self):
         for name in ("../evil.txt", "a/../../evil", "/etc/passwd", "C:/Windows/x", "c:evil", "a\\..\\b", "a//b",

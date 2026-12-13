@@ -29,13 +29,14 @@ from .workbench_room_config import (ACTOR_TRACK, ASSEMBLED_TRACKS, available_con
                                     room_configuration_scene)
 from .workbench_sources import SourceLibrary, resolve_project_source, verified_scene_sources
 from .workbench_studio import audio_studio, checked_font, font_dialog, matching_archive, room_evidence
-from .workbench_scene_package import export_compiled_scene, scene_metadata
 from .scene_gif import export_scene_gif
 from .workbench_project import MULTI_SCHEMA, project_document, read_project, reference, resolve_project_package, restore_recipe, restore_view, write_project
 from .workbench_tooltips import tooltips
 from .workbench_errors import record_error
 from .workbench_music import MidiPlayer, MusicLibrary
 from . import workbench_native_audio as native_audio_ui
+from . import workbench_music_cues as music_cues_ui
+from . import audio_mix
 from .special_edition_settings import enabled as special_edition_enabled
 from .workbench_playback import MODES, ROOM_TRACKS, filter_room, room_component_rows
 from .room_objects import load_inventory as load_room_objects, semantic_overlay as room_object_overlay
@@ -44,6 +45,9 @@ from . import piano_roll, soundfonts, workbench_roll as roll_view, workbench_sou
 from .workbench_tree import SORTS, VIEWS as TREE_VIEWS, layout as tree_layout, sort_rows
 from .workbench_phases import apply_phase, default_phase, phase_options, restarted_scripts
 from .workbench_room_overrides import apply_actor_overrides, filter_runs, room_camera, room_override
+from . import room_kit_assembly
+from . import workbench_export
+from .workbench_text_source import KIND as FONT_PACKAGE_KIND, resolve_font_package
 from .workbench_room_kit import (ARRANGEMENTS, DEFAULT_ARRANGEMENT, KIT_ROLE, click_areas, hidden_by_default,
                                  room_actors,
                                  kit_configuration, shared_boxes, typical_arrangement,
@@ -115,6 +119,8 @@ class Workbench:
         self.object_evidence = ObjectStateLibrary(preferences.path.parent / OBJECT_STATES_FOLDER)
         self.object_arrangement = {}
         self.object_sequences = {}
+        self.object_draw_order = {}
+        self.object_owned = {}
         self.kit_actors = {}
         self.kit_hidden = set()
         self.kit_camera = {}
@@ -236,7 +242,8 @@ class Workbench:
         tabs.add(self.create_tab, text="Create")
         project_bar = ttk.Frame(self.create_tab, padding=4)
         project_bar.pack(fill="x")
-        for name, command in (("New from room", self.new_from_room), ("Open project…", self.open_project),
+        for name, command in (("New from room", self.new_from_room), ("New audio-only scene…", self.new_blank_scene),
+                              ("Open project…", self.open_project),
                               ("Recent / recover…", self.project_menu), ("Save", self.save_project),
                               ("Save As…", lambda: self.save_project(save_as=True)), ("Close scene", self.close_scene),
                               ("Undo", lambda: self.editor.restore_history("undo")),
@@ -251,20 +258,7 @@ class Workbench:
         self.bind_shortcuts()
         output = ttk.Frame(tabs, padding=25)
         tabs.add(output, text="Export")
-        ttk.Label(output, text="Export the active scene document", font=("Segoe UI Semibold", 15)).pack(anchor="w")
-        row = ttk.Frame(output)
-        row.pack(anchor="w", pady=10)
-        ttk.Label(row, text="Frames per second").pack(side="left", padx=(0, 6))
-        self.scene_fps = tk.StringVar(value="12")
-        ttk.Entry(row, textvariable=self.scene_fps, width=8).pack(side="left")
-        ttk.Button(output, text="PNG sequence…", command=lambda: self.export_scene("png")).pack(anchor="w", pady=3)
-        gif_row = ttk.Frame(output)
-        gif_row.pack(anchor="w", pady=3)
-        ttk.Button(gif_row, text="Animated GIF…", command=lambda: self.export_scene("gif")).pack(side="left")
-        self.gif_loop = tk.BooleanVar(value=False)
-        ttk.Checkbutton(gif_row, text="Loop forever", variable=self.gif_loop).pack(side="left", padx=(10, 0))
-        ttk.Button(output, text="Compiled scene ZIP…",
-                   command=lambda: self.export_scene("zip")).pack(anchor="w", pady=3)
+        workbench_export.build_export_tab(self, output)
         tabs.bind("<<NotebookTabChanged>>", self.change_workspace)
 
         filters = ttk.Frame(explore)
@@ -546,11 +540,10 @@ class Workbench:
         if not inventory:
             return None, {}
         room_id = self.records[asset_id]["metadata"].get("id")
-        game, edition = inventory["game"], inventory["edition"]
-        entered = self.object_evidence.entered(game, edition, room_id)
-        _, runs, _, _ = self.room_phase_view(asset_id)
-        restarted = restarted_scripts(self.object_evidence.document(game, edition), room_id)
-        return entered, suggested_keyframes(runs, inventory, room_id, restarted)
+        document = self.object_evidence.document(inventory["game"], inventory["edition"])
+        return room_kit_assembly.suggestions(document, inventory, inventory["game"], room_id,
+                                             self.room_phase.get(asset_id),
+                                             external_actors=self.external_actors.get(asset_id, False))
 
     def room_phase_view(self, asset_id):
         """(room context, sequence runs, phase object states, notes) under the chosen room phase."""
@@ -558,13 +551,9 @@ class Workbench:
         if not inventory:
             return {}, [], {}, []
         room_id = self.records[asset_id]["metadata"].get("id")
-        game, edition = inventory["game"], inventory["edition"]
-        context = self.object_evidence.room_context(game, edition, room_id) or {}
-        runs = filter_runs(self.object_evidence.room_sequences(game, edition, room_id),
-                           room_override(game, room_id))
-        document = self.object_evidence.document(game, edition)
-        return apply_phase(context, document, room_id, self.current_phase(asset_id, context, document), runs,
-                           external_actors=self.external_actors.get(asset_id, False))
+        document = self.object_evidence.document(inventory["game"], inventory["edition"])
+        return room_kit_assembly.phase_view(document, inventory["game"], room_id, self.room_phase.get(asset_id),
+                                            external_actors=self.external_actors.get(asset_id, False))
 
     def room_camera_view(self, asset_id, image):
         """The part of a room the entry script's camera range shows, when the kit's crop is on."""
@@ -592,34 +581,24 @@ class Workbench:
         return default_phase(phase_options(context, document))
 
     def room_kit(self, asset_id):
-        """The room-object kit in the chosen arrangement, and the entity names it starts hidden."""
+        """The room-object kit in the chosen arrangement, and the entity names it starts hidden.
+
+        Explore and Create both call this; the assembly itself is room_kit_assembly.assemble."""
         inventory = self.current_room_objects()
-        room_id = self.records[asset_id]["metadata"].get("id")
-        states = dict(self.object_states.get(asset_id, {}))
-        entered, suggestions = self.object_state_evidence(asset_id)
-        arrangement = self.object_arrangement.get(asset_id, DEFAULT_ARRANGEMENT)
-        if arrangement == "start":
-            chosen, gone, _ = entered_arrangement(inventory, room_id, entered or {})
-        elif arrangement == "typical":
-            chosen, gone = typical_arrangement(inventory, room_id, entered)
-        else:
-            chosen, gone = {}, set()
-        keyframes = suggestions if self.object_sequences.get(asset_id, True) else None
-        # Objects a script animates are shown so their sequence plays.
-        context, _, phase_states, _ = self.room_phase_view(asset_id)
-        override = room_override(asset_id.game, self.records[asset_id]["metadata"].get("id"))
-        gone = set(gone) | set(override.get("hide_objects", ()))
-        hidden = {f"room-object-{obj}" for obj in gone if obj not in states and obj not in (keyframes or {})
-                  and not phase_states.get(obj)}
-        hidden |= {f"room-object-{obj}" for obj, state in phase_states.items() if state == 0 and obj not in states}
-        states = {**chosen, **{obj: state for obj, state in phase_states.items() if state}, **states}
-        actors = self.room_actors(asset_id) if self.kit_actors.get(asset_id, True) else []
-        hidden |= {actor["id"] for actor in actors if actor["hidden"]}
-        metadata = self.records[asset_id]["metadata"]
-        width, height = metadata.get("size") or (metadata.get("width"), metadata.get("height"))
-        camera = room_camera(context, width, height) if self.kit_camera.get(asset_id, True) else None
-        return kit_configuration(asset_id, self.records[asset_id], inventory, states, keyframes, actors,
-                                 camera), hidden
+        document = self.object_evidence.document(inventory["game"], inventory["edition"]) if inventory else None
+        return room_kit_assembly.assemble(
+            asset_id, self.records[asset_id], inventory, document,
+            arrangement=self.object_arrangement.get(asset_id, DEFAULT_ARRANGEMENT),
+            user_states=self.object_states.get(asset_id, {}), phase=self.room_phase.get(asset_id),
+            draw_order=self.object_draw_order.get(asset_id, "number"),
+            owned_objects=self.object_owned.get(asset_id, "hide"),
+            sequences=self.object_sequences.get(asset_id, True), actors=self.kit_actors.get(asset_id, True),
+            camera=self.kit_camera.get(asset_id, True), external_actors=self.external_actors.get(asset_id, False),
+            costumes=self.library_costumes(asset_id.game))
+
+    def library_costumes(self, game):
+        return {record["metadata"].get("id") for key, record in self.records.items()
+                if record["kind"] == "costume" and key.game == game}
 
     def room_actors(self, asset_id):
         """Actors the room's scripts place here (SCRIPT-STATIC ALIGNED), from the object-states evidence."""
@@ -627,12 +606,10 @@ class Workbench:
         if not inventory:
             return []
         room_id = self.records[asset_id]["metadata"].get("id")
-        context, _, _, _ = self.room_phase_view(asset_id)
-        costumes = {record["metadata"].get("id") for key, record in self.records.items()
-                    if record["kind"] == "costume" and key.game == asset_id.game}
-        actors = [actor for actor in room_actors(context, room_id, inventory) if actor["costume"] in costumes]
-        return apply_actor_overrides(actors, room_override(inventory["game"], room_id),
-                                     self.current_phase(asset_id))
+        document = self.object_evidence.document(inventory["game"], inventory["edition"])
+        return room_kit_assembly.kit_actors(document, inventory, inventory["game"], room_id,
+                                            self.library_costumes(asset_id.game), self.room_phase.get(asset_id),
+                                            external_actors=self.external_actors.get(asset_id, False))
 
     def current_room_objects(self):
         catalogue = self.paths.get(self.game.get())
@@ -786,7 +763,7 @@ class Workbench:
     def choose_game_files(self):
         menu = tk.Menu(self.root, tearoff=False)
         menu.add_command(label="Game folder…", command=self.choose_game_folder)
-        menu.add_command(label="Game file or ZIP…", command=self.choose_game_archive)
+        menu.add_command(label="Game file, ZIP or SE .pak…", command=self.choose_game_archive)
         menu.add_separator()
         advanced = tk.Menu(menu, tearoff=False)
         advanced.add_command(label="Register portable catalogue (exported package)…", command=self.register_portable)
@@ -800,14 +777,16 @@ class Workbench:
             menu.grab_release()
 
     def choose_game_folder(self):
-        path = filedialog.askdirectory(parent=self.root, title="Select the original DOS game folder")
+        path = filedialog.askdirectory(parent=self.root,
+                                       title="Select the original DOS game folder or the Steam Special Edition folder")
         if path:
             self.import_game(path)
 
     def choose_game_archive(self):
         path = filedialog.askopenfilename(
-            parent=self.root, title="Select an original DOS game file or ZIP",
-            filetypes=(("DOS game files and ZIPs", "*.lfl *.lec *.000 *.001 *.zip"), ("All files", "*.*")))
+            parent=self.root, title="Select an original DOS game file, ZIP or Special Edition .pak",
+            filetypes=(("DOS game files, ZIPs and SE paks", "*.lfl *.lec *.000 *.001 *.zip *.pak"),
+                       ("All files", "*.*")))
         if path:
             self.import_game(path)
 
@@ -830,7 +809,9 @@ class Workbench:
             operation = "Reopened" if receipt["reused"] else "Imported"
             self.status.set(
                 f"{operation} {receipt['asset_count']:,} assets and {receipt['references']:,} media links "
-                f"from {receipt['source']} · {receipt['decode_failures']:,} media issues, "
+                f"from {receipt['source']}"
+                + (f" (classic files from {receipt['pak_source']['pak']})" if receipt.get("pak_source") else "")
+                + f" · {receipt['decode_failures']:,} media issues, "
                 f"{receipt['unavailable_costume_selections']:,} unavailable costume selections. See Coverage."
                 + (f" Skipped {len(receipt['inaccessible_cache_folders'])} earlier import folder(s) Windows "
                    "would not let this account open." if receipt.get("inaccessible_cache_folders") else ""))
@@ -1174,6 +1155,7 @@ class Workbench:
         menu.add_command(label="Validate library", command=self.validate, state=state(self.verify_button))
         menu.add_command(label="Coverage", command=self.coverage, state=state(self.coverage_button))
         menu.add_cascade(label="Native audio", menu=native_audio_ui.menu(self))
+        menu.add_cascade(label="Music cues", menu=music_cues_ui.menu(self))
         menu.add_command(label="Soundfonts…", command=lambda: workbench_soundfonts.open_panel(self))
         menu.add_separator()
         menu.add_command(label="Link room ZIP…", command=self.link_room, state=state(self.link_button))
@@ -1656,6 +1638,16 @@ class Workbench:
                     self.choose_media()
                     self.root.after_idle(self.room_layers)
 
+                owned = tk.BooleanVar(value=self.object_owned.get(asset, "hide") == "show")
+
+                def toggle_owned(owned=owned):
+                    self.object_owned[asset] = "show" if owned.get() else "hide"
+                    rebuild_kit()
+
+                ttk.Checkbutton(panel, variable=owned, command=toggle_owned,
+                                text="Show objects the scripts give away or pick up (suggested/AUTHORED; "
+                                     "hidden by default: SCRIPT-STATIC ALIGNED)").pack(anchor="w")
+
                 inventory = self.current_room_objects()
                 game_room = self.records[asset]["metadata"].get("id")
                 document = self.object_evidence.document(inventory["game"], inventory["edition"])
@@ -1758,6 +1750,15 @@ class Workbench:
                     for obj, suggestion in sorted(suggestions.items()):
                         ttk.Label(panel, foreground=MUTED, text=f"  object {obj}: {suggestion['description']}"
                                   ).pack(anchor="w")
+                    order = tk.BooleanVar(value=self.object_draw_order.get(asset, "number") == "scripts")
+
+                    def toggle_order(order=order):
+                        self.object_draw_order[asset] = "scripts" if order.get() else "number"
+                        rebuild_kit()
+
+                    ttk.Checkbutton(panel, variable=order, command=toggle_order,
+                                    text="Draw script-drawn pieces above static pieces inside their box "
+                                         "(AUTHORED, off by default = object-number order)").pack(anchor="w")
                     ttk.Label(panel, foreground=MUTED, wraplength=300, justify="left",
                               text="Order and delays are descumm-aligned; breakHere is converted at 6 jiffies "
                                    "(RUNTIME OBSERVED in Room 7); waits are given 1 s (AUTHORED).").pack(anchor="w")
@@ -2105,6 +2106,33 @@ class Workbench:
                 self.editor.stop()
             self.editor = current
 
+    def new_blank_scene(self):
+        """A black stage keyed to the selected library, for audio-only (and text-only) projects."""
+        label = self.game.get()
+        if label not in self.editions:
+            self.status.set("Select a library in Explore first: a blank scene still draws its layers and fonts "
+                            "from a library.")
+            return
+        choices = [f"{w} × {h}" for w, h in audio_mix.BLANK_SIZES]
+        answer = simpledialog.askstring("New audio-only scene", "Stage size (" + ", ".join(choices) + "):",
+                                        initialvalue=choices[0], parent=self.root)
+        if not answer:
+            return
+        try:
+            width, height = (int(part) for part in answer.replace("×", "x").lower().split("x"))
+            key = audio_mix.blank_key(width, height)
+        except ValueError as exc:
+            self.status.set(f"No blank scene: {exc}")
+            return
+        game, edition = self.editions[label]
+        asset = AssetId(game, edition, key)
+        editor = self.editor if not self.editor.model else self.new_document()
+        editor.start_room(asset, audio_mix.blank_scene(key), None, self.libraries[label], self.paths[label],
+                          {"blank": [width, height]})
+        self.tabs.select(self.create_tab)
+        self.status.set("Blank scene ready. Add audio in the Audio tracks section on the right (Add WAV… or Add "
+                        "selected sound); layers and text can be added as usual.")
+
     def new_from_room(self):
         self.tabs.select(0)
         self.search_box.focus_set()
@@ -2193,11 +2221,21 @@ class Workbench:
             bindings = {primary.digest: primary}
             if document["schema"] == MULTI_SCHEMA:
                 for key, ref in document["sources"].items():
+                    if ref.get("kind") == FONT_PACKAGE_KIND:
+                        bindings[key] = resolve_font_package(ref, path)
+                        if bindings[key].digest != key:
+                            raise ValueError("Project font package key differs from its fingerprint")
+                        continue
                     binding = resolve_project_source(ref, (ref["game"], ref["edition"]), available)
                     if binding.digest != key:
                         raise ValueError("Project source key differs from catalogue fingerprint")
                     bindings[key] = binding
             bg = document["background"]
+            if "blank" in bg:
+                if not audio_mix.is_blank(asset) or audio_mix.blank_key(*bg["blank"]) != asset.key:
+                    raise ValueError("Project blank stage does not match its room key")
+                base = audio_mix.blank_scene(asset.key)
+                return document, asset, base, None, catalogue, library, bindings
             if "package" in bg:
                 media = resolve_project_package(path, bg)
                 matched, base = library.open_scene_package(*identity, media)
@@ -2291,6 +2329,9 @@ class Workbench:
             "<minus>": lambda: self.editor.adjust_layer("scale", -5),
             "<KP_Add>": lambda: self.editor.adjust_layer("scale", 5),
             "<KP_Subtract>": lambda: self.editor.adjust_layer("scale", -5),
+            "<x>": lambda: self.editor.flip_layer(),
+            "<comma>": lambda: self.editor.cycle_animation(-1),
+            "<period>": lambda: self.editor.cycle_animation(1),
             "<h>": lambda: self.editor.toggle_layer_property("visible"),
             "<l>": lambda: self.editor.toggle_layer_property("locked"),
             "<Control-bracketright>": lambda: self.editor.move_layer(1),
@@ -2328,6 +2369,7 @@ class Workbench:
         messagebox.showinfo("Scene editor shortcuts",
             "Ctrl+Z Undo · Ctrl+Y or Ctrl+Shift+Z Redo\nCtrl+S Save · Ctrl+Shift+S Save As\n"
             "Ctrl+D Deselect · Ctrl+Shift+D Duplicate · Delete Remove\nArrow keys Move 1 pixel · Shift+arrows Move 10 pixels\n"
+            "X Flip left/right · , and . Previous/next animation · Ctrl+wheel Resize\n"
             "+/− Scale 5% · H Visibility · L Lock · Ctrl+[/] Draw order\n"
             "Alt+Up/Down Depth 1 · Alt+Left/Right Phase 100 ms · R Facing · F2 Rename · M Depth mask\n"
             "Wheel Zoom · Middle drag or Space+drag Pan\nF Fit · Home Start timeline · Esc Cancel gesture or deselect",
@@ -2541,37 +2583,8 @@ class Workbench:
         return [(self.paths[key], library, self.editions[key]) for key, library in self.libraries.items()]
 
     def export_scene(self, mode):
-        scene = self.editor.scene
-        if scene is None:
-            raise ValueError("Open a scene in Create before exporting")
-        fps = Fraction(self.scene_fps.get()) if mode != "zip" else None
-        if fps is not None and not 0 < fps <= 240:
-            raise ValueError("Frame rate must be greater than zero and at most 240")
-        target = filedialog.asksaveasfilename(
-            parent=self.root, title="Name the new PNG sequence folder" if mode == "png" else "Export active scene",
-            defaultextension="" if mode == "png" else "." + mode)
-        if not target:
-            return
-        output = Path(target)
-        loop = mode == "gif" and self.gif_loop.get()
-
-        def publish():
-            if mode == "zip":
-                return export_compiled_scene(scene, output)
-            if mode == "gif":
-                return export_scene_gif(scene, output, fps, loop=loop)
-            from math import ceil
-            count = ceil(scene.duration_ms * fps / 1000)
-            if count > 12000 or count * scene.size[0] * scene.size[1] > 600_000_000:
-                raise ValueError("PNG export exceeds the frame or pixel budget")
-            count = scene.export_png(output, fps)
-            write_project(output / "scene-provenance.json",
-                          {**scene_metadata(scene), "fps": str(fps), "frames": count})
-            return count
-
-        self.status.set(f"Exporting {output}…")
-        self.submit(f"Export scene to {output}", publish,
-                    lambda result: self.status.set(f"Exported scene to {output}"))
+        """Export the Create scene (PNG, GIF, sprite sheet, MP4 or ZIP) with the Export tab's options."""
+        workbench_export.export_scene(self, mode)
 
     def export_media(self):
         asset_id = self.asset_id

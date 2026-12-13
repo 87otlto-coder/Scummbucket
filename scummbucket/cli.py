@@ -86,7 +86,17 @@ def main(argv=None) -> int:
     pano.add_argument("input")
     pano.add_argument("--room", type=int, required=True)
     pano.add_argument("--output", required=True)
-    command = sub.add_parser("inspect", help="Inspect a ZIP, game folder or MONKEY2.000 file")
+    pak_list = sub.add_parser("pak-list", help="List a Special Edition KAPL pak: entry counts and classic files")
+    pak_list.add_argument("pak", type=Path, help="A .pak file, or the Steam game folder that holds it")
+    pak_list.add_argument("--no-hash", action="store_true", help="Skip the SHA-256 of the classic files")
+    pak_list.add_argument("--output", type=Path, help="Also write the JSON report to this new file")
+    pak_list.add_argument("--json", action="store_true", help="Print the complete JSON report")
+    pak_extract = sub.add_parser("pak-extract", help="Copy the MI2 classic DOS files out of a KAPL pak")
+    pak_extract.add_argument("pak", type=Path, help="A .pak file, or the Steam game folder that holds it")
+    pak_extract.add_argument("--output-dir", type=Path, required=True, help="New folder; an existing one is refused")
+    pak_extract.add_argument("--language", help="Classic language folder (default: en, or the only one)")
+    pak_extract.add_argument("--file", action="append", help="MONKEY2.000 or MONKEY2.001 (default: both)")
+    command = sub.add_parser("inspect", help="Inspect a ZIP, game folder, MONKEY2.000 file or SE .pak")
     command.add_argument("input")
     command.add_argument("--json", action="store_true", help="Print complete JSON report")
     command.add_argument("--output", help="Write complete JSON report to a new file")
@@ -133,6 +143,20 @@ def main(argv=None) -> int:
     states.add_argument("--descumm", required=True, help="ScummVM Tools descumm executable")
     states.add_argument("--output-dir", help="Evidence folder (default: the Workbench settings folder)")
     states.add_argument("--workers", type=int, default=4, help="Parallel descumm processes")
+    transparency = sub.add_parser("transparency-audit",
+                                  help="Count transparent-index and see-through pixels of every object state")
+    transparency.add_argument("input", help="MI1 or MI2 DOS game folder (or ZIP)")
+    transparency.add_argument("--output", required=True, help="New JSON report (never overwritten)")
+    transparency.add_argument("--markdown", help="New Markdown report (never overwritten)")
+    transparency.add_argument("--room", type=int, action="append", default=[],
+                              help="List every object state of this room in the Markdown report (repeatable)")
+    kit_audit = sub.add_parser("room-kit-audit",
+                               help="Audit every room's compiled kit against the scripts (resting pieces, "
+                                    "conditional objects, overlapping sequences, stacked pieces)")
+    kit_audit.add_argument("input", help="MI1 or MI2 DOS game folder (or ZIP)")
+    kit_audit.add_argument("--evidence", required=True, help="object-states.json built for these game files")
+    kit_audit.add_argument("--transparency", help="JSON from transparency-audit, to list its outliers per room")
+    kit_audit.add_argument("--output", required=True, help="New Markdown report (never overwritten)")
     render_music = sub.add_parser("render-music", help="Render music-only MI2 DOS AdLib WAVs")
     render_music.add_argument("input", help="Directory containing MONKEY2.000 and MONKEY2.001")
     render_music.add_argument("--preset", choices=("woodtick",), default="woodtick")
@@ -266,6 +290,25 @@ def main(argv=None) -> int:
     native.add_argument("--raw-log", required=True)
     native.add_argument("--output-dir", required=True, help="New directory for frames, player and manifest")
     args = parser.parse_args(argv)
+    if args.command in ("pak-list", "pak-extract"):
+        return _pak_command(args)
+    args.pak_source = None
+    for field in ("input", "archive"):
+        value = getattr(args, field, None)
+        if isinstance(value, (str, Path)):
+            from .kapl_pak import PakError
+            from .pak_source import pak_input, resolve_source
+
+            try:
+                if pak_input(value) is None:
+                    continue
+                resolved, args.pak_source = resolve_source(value)
+            except (PakError, OSError) as exc:
+                print(f"ERROR {getattr(exc, 'code', 'PAK_OPEN_FAILED')}: {exc}", file=sys.stderr)
+                return 2
+            print(f"Using the classic files from {args.pak_source['pak']} "
+                  f"({args.pak_source['language']}), copied to {resolved}", file=sys.stderr)
+            setattr(args, field, type(value)(resolved) if isinstance(value, Path) else str(resolved))
     if args.command == "font-studio":
         from .font_studio import export_font
 
@@ -373,6 +416,50 @@ def main(argv=None) -> int:
         print(f"Rendered {report['seconds']:.2f}s of music-only AdLib audio to {args.output_dir}")
         return 0
 
+    if args.command == "room-kit-audit":
+        from .game_archive import open_archive
+        from .room_objects import object_inventory
+        from .room_kit_audit import audit_game, markdown as kit_markdown
+
+        output = Path(args.output)
+        if output.exists():
+            print(f"Refusing to overwrite {output}", file=sys.stderr)
+            return 1
+        try:
+            archive = open_archive(args.input)
+            document = json.loads(Path(args.evidence).read_bytes())
+            if (document.get("game"), document.get("edition")) != (archive.game, archive.edition):
+                raise ValueError("The evidence file was built for another game or edition")
+            transparency = json.loads(Path(args.transparency).read_bytes()) if args.transparency else None
+            audit = audit_game(archive.game, archive.edition, object_inventory(archive, Path(args.input)),
+                               document, transparency)
+        except (ValueError, OSError, KeyError) as exc:
+            print(f"Room kit audit failed: {exc}", file=sys.stderr)
+            return 1
+        output.write_text(kit_markdown(audit) + "\n", encoding="utf-8")
+        print(f"{len(audit['rooms'])} rooms with findings; wrote {output}")
+        return 0
+    if args.command == "transparency-audit":
+        from .game_archive import open_archive
+        from .object_transparency_audit import audit_archive, markdown
+
+        outputs = [Path(args.output)] + ([Path(args.markdown)] if args.markdown else [])
+        existing = [str(path) for path in outputs if path.exists()]
+        if existing:
+            print(f"Refusing to overwrite {', '.join(existing)}", file=sys.stderr)
+            return 1
+        try:
+            audit = audit_archive(open_archive(args.input))
+        except (ValueError, OSError, KeyError) as exc:
+            print(f"Transparency audit failed: {exc}", file=sys.stderr)
+            return 1
+        outputs[0].write_text(json.dumps(audit, indent=1) + "\n", encoding="utf-8")
+        if args.markdown:
+            outputs[1].write_text(markdown(audit, rooms=args.room) + "\n", encoding="utf-8")
+        summary = audit["summary"]
+        print(f"{summary['states']} object states: {summary['decoded']} decoded, {summary['failed']} failed; "
+              f"flags {summary['flags'] or 'none'}")
+        return 1 if summary["failed"] else 0
     if args.command == "object-states":
         from .object_states import build_evidence, default_folder, write_evidence
 
@@ -844,6 +931,8 @@ def main(argv=None) -> int:
     from .game_archive import inspect_game
 
     report = inspect_game(args.input)
+    if args.pak_source:
+        report["pak_source"] = args.pak_source
     if args.output:
         try:
             with open(args.output, "x", encoding="utf-8") as f:
@@ -873,6 +962,60 @@ def main(argv=None) -> int:
         for d in report["diagnostics"]:
             print(f"{d['severity'].upper()} {d['code']}: {d['message']}", file=sys.stderr)
     return 0 if report["status"] == "success" else 2
+
+
+def _pak_command(args):
+    from .kapl_pak import PakError, file_sha256, read_pak
+    from .pak_source import classic_report, extract_classic, find_pak
+
+    try:
+        path = args.pak
+        if path.is_dir():
+            path = find_pak(path)
+            if path is None:
+                raise PakError("PAK_NOT_FOUND", f"No monkey1.pak or monkey2.pak directly inside {args.pak}")
+        pak = read_pak(path)
+        if args.command == "pak-list":
+            report = classic_report(pak, hashes=not args.no_hash)
+            if args.output:
+                with open(args.output, "x", encoding="utf-8") as handle:
+                    json.dump(report, handle, indent=2)
+            if args.json:
+                print(json.dumps(report, indent=2))
+                return 0
+            print(f"Pak: {pak.path} ({pak.file_size:,} bytes, KAPL {pak.header.version}, {len(pak.entries)} entries)")
+            print("Entries by top-level folder: " + ", ".join(f"{k}={v}" for k, v in report["by_top_level"].items()))
+            print(f"Classic languages: {', '.join(report['languages']) or 'none'}")
+            for row in report["classic_files"]:
+                match = {True: "matches the verified DOS VGA file", False: "differs from the verified DOS VGA file",
+                         None: "no verified reference"}[row["matches_verified_dos_vga"]]
+                print(f"  {row['entry']}: {row['size']:,} bytes at offset {row['offset']}, "
+                      f"{'compressed' if row['compressed'] else 'stored'}"
+                      + (f", SHA-256 {row['sha256']}" if "sha256" in row else "") + f" ({match})")
+                if row.get("matches_owner_mi1_floppy") is not None:
+                    print("    " + ("matches" if row["matches_owner_mi1_floppy"] else "differs from")
+                          + " the owner's MI1 DOS VGA floppy file of that name")
+                for found in row.get("probe", {}).get("plausible", []):
+                    print(f"    XOR {found['xor_key']}, {found['layout']} blocks: "
+                          + ", ".join(f"{b['tag']}({b['size']})" for b in found["first_blocks"][:8]))
+                if "probe" in row and not row["probe"]["plausible"]:
+                    print(f"    no SCUMM block layout recognised; first bytes {row['probe']['first_bytes']}")
+            return 0
+        before = file_sha256(pak.path)
+        language, records = extract_classic(pak, args.output_dir, language=args.language, files=args.file)
+        after = file_sha256(pak.path)
+    except (PakError, OSError) as exc:
+        print(f"ERROR {getattr(exc, 'code', 'PAK_OPEN_FAILED')}: {exc}", file=sys.stderr)
+        return 2
+    print(f"Wrote {len(records)} classic file(s) ({language}) to {args.output_dir}")
+    for row in records:
+        print(f"  {row['file']}: {row['size']:,} bytes from offset {row['offset']}, SHA-256 {row['sha256']}"
+              + (" (matches the verified DOS VGA file)" if row["matches_verified_dos_vga"] else ""))
+    print(f"Pak SHA-256 before and after: {before} / {after}")
+    if before != after:
+        print("ERROR PAK_CHANGED: the pak changed while it was read", file=sys.stderr)
+        return 2
+    return 0
 
 
 def _is_mi1(source):

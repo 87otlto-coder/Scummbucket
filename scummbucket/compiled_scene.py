@@ -103,7 +103,7 @@ def load_scene(path):
 def load_scene_spec(spec, read_bytes):
     from PIL import Image
 
-    if spec["version"] not in (1, 2, 3, 4):
+    if spec["version"] not in (1, 2, 3, 4, 5):
         raise ValueError("Unsupported scene format version")
 
     def asset_bytes(ref):
@@ -149,7 +149,7 @@ def load_scene_spec(spec, read_bytes):
             return pixels
         return indexed_rgba(pixels)
     duration = integer(spec["duration_ms"], "duration_ms", 1)
-    authored = spec["version"] == 4
+    authored = spec["version"] >= 4
     palette_horizon = spec.get("palette_horizon_ms") if authored else None
     timeline = spec.get("palette_timeline")
     if ((spec["version"] == 2 and timeline is None)
@@ -217,7 +217,13 @@ def load_scene_spec(spec, read_bytes):
                         or provenance.get("palette", {}).get("sha256") != hashlib.sha256(palettes[palette_name]).hexdigest()
                         or palette_name == timeline_name):
                     raise ValueError(f"Independent costume source or palette differs for {name}")
-            sequences[name] = CostumeSequence(costume, tuple(tracks), facing,
+            kind = CostumeSequence
+            if asset.get("mirror") is not None:
+                if spec["version"] < 5 or asset["mirror"] != "horizontal":
+                    raise ValueError("Mirrored costumes require scene format version 5 and mirror 'horizontal'")
+                from .mirror import MirroredCostumeSequence
+                kind = MirroredCostumeSequence
+            sequences[name] = kind(costume, tuple(tracks), facing,
                 integer(asset["tick_ms"], "costume tick duration", 1), scale,
                 palettes[palette_name], palette_name == timeline_name)
             continue
@@ -292,6 +298,7 @@ def load_scene_spec(spec, read_bytes):
                                        for key in entity["states"])
 
     optional = {}
+    played = duration
     if authored:
         def position_track(data):
             times = tuple(integer(time, "track time") for time in data["times"])
@@ -324,8 +331,27 @@ def load_scene_spec(spec, read_bytes):
             raise ValueError("Draw order refers to an unknown entity")
         optional.update(authored_order=authored_order, motion=motion, camera_track=camera_track, palette_excerpt=excerpt,
                         room_horizon_ms=spec.get("room_horizon_ms"))
+        if spec["version"] >= 5:
+            scale_motion = {}
+            for name, data in spec.get("scale_motion", {}).items():
+                times = tuple(integer(time, "scale time") for time in data["times"])
+                percents = tuple(integer(n, "scale percent", 1) for n in data["percent"])
+                if (not times or times[0] != 0 or times != tuple(sorted(set(times))) or times[-1] > duration
+                        or len(percents) != len(times) or name not in ids):
+                    raise ValueError("Invalid scale track")
+                scale_motion[name] = PositionTrack(times, tuple((n,) for n in percents))
+            optional["scale_motion"] = scale_motion
+            window = spec.get("window_ms")
+            if window is not None:
+                start, end = pair(window, "window_ms", 0)
+                if not start < end <= duration:
+                    raise ValueError("Scene window must lie inside the scene duration")
+                optional.update(time_offset_ms=start, source_duration_ms=duration)
+                played = end - start
+        elif any(key in spec for key in ("scale_motion", "window_ms")):
+            raise ValueError("Scale tracks and time windows require scene format version 5")
 
-    return Scene(background, camera, size, duration, tuple(entities),
+    return Scene(background, camera, size, played, tuple(entities),
                  palette_times, palette_frames, background_animated,
                  palette_horizon_ms=(palette_horizon or duration) if timeline is not None else None,
                  track_provenance=track_provenance, source=spec.get("source", {}),
@@ -382,11 +408,17 @@ class Scene:
     source: dict = field(default_factory=dict)
     authored_order: frozenset = frozenset()
     room_depth_mask: object = None
+    scale_motion: dict = field(default_factory=dict)
+    # A time window (format version 5): scene time 0 is source time ``time_offset_ms`` and
+    # ``duration_ms`` is the window length. ``source_duration_ms`` keeps the full source length.
+    time_offset_ms: int = 0
+    source_duration_ms: int | None = None
 
     def camera_at(self, time_ms):
-        return self.camera_track.at(time_ms) if self.camera_track else self.camera
+        return self.camera_track.at(time_ms + self.time_offset_ms) if self.camera_track else self.camera
 
     def palette_at(self, time_ms):
+        time_ms += self.time_offset_ms
         if self.freeze_palette:
             return self.palette_frames[0]
         if self.palette_excerpt:
@@ -396,9 +428,12 @@ class Scene:
 
     def entity_state_at(self, entity, time_ms):
         name, times, states = entity
+        time_ms += self.time_offset_ms
         state = states[bisect_right(times, time_ms) - 1]
         if name in self.motion:
             state = (*state[:2], self.motion[name].at(time_ms), *state[3:])
+        if name in self.scale_motion:
+            state = (*state[:4], self.scale_motion[name].at(time_ms)[0], *state[5:])
         return state
 
     def drawables_at(self, time_ms):
@@ -416,9 +451,9 @@ class Scene:
                 if isinstance(sequence, CostumeSequence):
                     screen = position[0] - left, position[1] - top
                     palette = self.palette_at(time_ms) if sequence.animated_palette else None
-                    frame = sequence.sample(time_ms - start + phase, palette, self.size, screen)
+                    frame = sequence.sample(time_ms + self.time_offset_ms - start + phase, palette, self.size, screen)
                 else:
-                    frame = sequence.sample(time_ms - start + phase, loop)
+                    frame = sequence.sample(time_ms + self.time_offset_ms - start + phase, loop)
                 draws.append((depth, position[1], draw_order, name, position, scale, frame, mask))
         def draw_key(row):
             depth, y, order, name = row[:4]

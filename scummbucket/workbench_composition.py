@@ -9,6 +9,9 @@ from PIL import Image
 from .compiled_scene import CostumeSequence, Frame, PositionTrack, Scene, Sequence
 from .workbench_assets import DIRECTION
 from .workbench_costume_state import CostumeTimeline
+from .layer_scale import scale_points, validate_scale_keys
+from .layer_groups import is_visible
+from .mirror import mirrored
 
 
 # An object layer keyframed to draw nothing (SCUMM object state 0).
@@ -37,6 +40,11 @@ class Layer:
     phase_ms: int = 0
     locked: bool = False
     source: str | None = None
+    group: str | None = None
+    flip: bool = False
+    scale_keys: list = field(default_factory=list)
+    # A text layer (game font from a font package): settings dict, see ``text_layer``. None otherwise.
+    text: dict | None = None
 
 
 @dataclass
@@ -51,8 +59,10 @@ class Composition:
     palette_excerpt: tuple[int, int] | None = None
     room_clip: str | None = None
     hidden_room_components: frozenset[str] = frozenset()
+    groups: dict = field(default_factory=dict)
+    audio: tuple = ()  # audio_mix.AudioTrack rows: AUTHORED placement, not part of the compiled picture
 
-    def compile(self, sequence_for, has_role, *, bind_layer=None):
+    def compile(self, sequence_for, has_role, *, bind_layer=None, text_for=None):
         width, height = self.base.background.size
         viewport = self.viewport_width or self.base.size[0]
         if not 1 <= viewport <= width:
@@ -72,6 +82,7 @@ class Composition:
         entities = []
         provenance = {}
         motion = {}
+        scale_motion = {}
         for name, times, states in self.base.entities:
             if name in self.hidden_room_components:
                 continue
@@ -96,6 +107,7 @@ class Composition:
                 raise ValueError(f"{layer.name} needs unique increasing waypoints inside the scene, starting at 0")
             if layer.scale < 1 or layer.phase_ms < 0:
                 raise ValueError("Layer scale must be positive and phase must be non-negative")
+            validate_scale_keys(layer.scale_keys, self.duration)
             if layer.occlude and self.mask is None:
                 raise ValueError("The current room has no packaged depth mask")
             states = []
@@ -115,23 +127,34 @@ class Composition:
                 if role == previous_role:
                     continue
                 phase = layer.phase_ms
-                if binding:
+                if layer.text is not None:
+                    if text_for is None:
+                        raise ValueError(f"{layer.name} is a text layer and needs its font package")
+                    sequence, origin = text_for(layer)
+                    selections.append(origin)
+                elif binding:
                     sequence, origin = binding.selection(layer.asset, role)
                     if isinstance(sequence, CostumeSequence):
                         sequence, origin, phase = timeline.select(sequence, origin, point.time, phase)
                     selections.append(origin)
                 else:
                     sequence = sequence_for(layer.asset, role)
+                if layer.flip:
+                    sequence = mirrored(sequence)
                 states.append((point.time, sequence, point.position, layer.depth, layer.scale, phase,
-                               not isinstance(sequence, CostumeSequence), layer.visible and role != HIDDEN_ROLE,
+                               not isinstance(sequence, CostumeSequence) and layer.text is None,
+                               is_visible(layer, self.groups) and role != HIDDEN_ROLE,
                                self.mask if layer.occlude else None, order))
                 previous_role = role
             entities.append((key, tuple(state[0] for state in states), tuple(states)))
+            if layer.scale_keys:
+                steps = scale_points(layer.scale, layer.scale_keys)
+                scale_motion[key] = PositionTrack(tuple(t for t, _ in steps), tuple((s,) for _, s in steps))
             provenance[key] = tuple(selections)
             motion[key] = PositionTrack(times, tuple(point.position for point in points),
                                         frozenset(point.time for point in points if point.jump))
         return replace(self.base, duration_ms=self.duration, size=(viewport, self.base.size[1]),
-                       entities=tuple(entities), motion=motion, palette_excerpt=self.palette_excerpt,
+                       entities=tuple(entities), motion=motion, scale_motion=scale_motion, palette_excerpt=self.palette_excerpt,
                        track_provenance=provenance,
                        authored_order=frozenset(self.layers) | {key for key, _, _ in entities if key.startswith("room/") and key[5:] in self.base.authored_order},
                        room_horizon_ms=(self.base.room_horizon_ms or self.base.duration_ms)

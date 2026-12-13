@@ -1,4 +1,4 @@
-# ScummBucket status — 12 December 2026
+# ScummBucket status — 13 December 2026
 
 **Current focus: the Creative Workbench, driven by script evidence. Overall project incomplete.**
 Editions in scope: *The Secret of Monkey Island*, DOS VGA floppy (SCUMM v4) and *Monkey Island 2:
@@ -15,6 +15,17 @@ interpreter is claimed.
 | Pull request #34 | Merged. |
 | Pull requests #8, #17–#33 | Older stacked research and milestone pull requests, still open. Their work reached integration through merges; they are kept for history. |
 | `fix/import-cache-permissions`, `fix/mi2se-export-parse` | Not yet in integration (2 and 1 commits). |
+
+## Supported game versions
+
+| Game | Release | Status |
+| --- | --- | --- |
+| The Secret of Monkey Island | DOS VGA floppy, SCUMM v4 | Verified with the owner's files |
+| Monkey Island 2: LeChuck's Revenge | DOS VGA, SCUMM v5 | Verified with the owner's files |
+| Monkey Island 2: LeChuck's Revenge | Classic files inside the Steam Special Edition's `monkey2.pak` | Byte-identical to the owner's DOS VGA files (SHA-256, owner, 13 December 2026); opened through the pak reader ([format note](docs/research/KAPL_PAK_FORMAT_20261213.md)) |
+| The Secret of Monkey Island | Steam Special Edition `monkey1.pak` | Not supported; [report](docs/research/MI1_SE_PAK_REPORT_20261213.md) |
+
+Every other release, language and platform is untested. Special Edition media stays parked.
 
 ## What the Workbench does now
 
@@ -75,6 +86,11 @@ interpreter is claimed.
     preset's rendered themes and bridges as a resumable job ([design note](docs/MI2_MUSIC_STITCHING_DESIGN_20261212.md)).
   - Create audio: WAV tracks on the timeline with cue marks, preview with the picture (Windows),
     mixed WAV with cues, audio in MP4, and audio-only (blank) scenes.
+- **Special Edition pak import** (13 December 2026, branch `claude/project-thread-gx5o66`, draft pull
+  request against `claude/project-thread-a5wr6x`): Import game files and every game-input command
+  accept `monkey2.pak` or the Steam MI2 SE folder. Only the classic DOS files are copied out, to
+  `%LOCALAPPDATA%\ScummBucket\pak-classic`, with a provenance record. `pak-list` and `pak-extract`
+  list and copy them. Tested with synthetic paks only; the run against the owner's real pak is pending.
 - **Owner reviews**: costume identifications in `scummbucket/curated_semantics.json`, 30 by the
   owner so far (25 MI1, 5 MI2), each with its script evidence.
 

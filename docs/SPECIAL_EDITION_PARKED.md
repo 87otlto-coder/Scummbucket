@@ -39,6 +39,15 @@ These are the owner's local files as of 11 December 2026 (checked on that date).
 
 `curated_semantics.json` holds no SE-derived names, so nothing there needed tagging or moving.
 
+## Classic data inside the Special Edition pak (13 December 2026)
+
+The Steam MI2 SE's `monkey2.pak` also holds the original DOS VGA game files (`classic/en/monkey2.000`
+and `.001`), byte-identical to the owner's DOS files. `scummbucket/kapl_pak.py` and
+`scummbucket/pak_source.py` copy only those classic files out of the pak so it can be imported like a
+DOS game folder. They do not read the remastered art or audio and do not call any `special_edition_*`
+module, so this does not reopen the parked work. See
+[docs/research/KAPL_PAK_FORMAT_20261213.md](research/KAPL_PAK_FORMAT_20261213.md).
+
 ## What the default shows instead
 
 Each MI2 sound gets its name from the game files: `Audio cue N · room` when a room script starts it,

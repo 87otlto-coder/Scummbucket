@@ -96,6 +96,15 @@ classification and so on) is tracked separately in
 | Create audio tracks: WAV tracks with start and gain, mute, cue marks on the timeline, preview with picture (Windows), mixed WAV with cues, audio in MP4 (cue points become MP4 chapters), saved in projects | `audio_mix`, `Composition.audio`, `workbench_audio_tracks`; tests `test_audio_mix` incl. project round trip, old projects and an ffmpeg MP4 with audio | Placement, gain and mix AUTHORED; cues keep their source labels | Implemented | Exposed (Create: Audio tracks panel; Export › MP4 "Include the scene's audio tracks") | Plain 16-bit sum (clipped samples reported); other sample rates resampled linearly (noted). Preview plays once from the playhead (does not follow Repeat) |
 | Audio-only (blank) scenes | `audio_mix.blank_scene`, `Workbench.new_blank_scene`; background reference `{"blank": [w, h]}` | AUTHORED black stage | Implemented | Exposed (Create: New audio-only scene…) | Sizes 320×200, 320×144, 640×400, 640×480; still keyed to a library so layers and fonts can be added |
 
+## Special Edition pak: classic data access (13 December 2026)
+
+| Capability | Evidence | Level | Engine | Workbench | Deferred / notes |
+| --- | --- | --- | --- | --- | --- |
+| KAPL pak reader: header, entry table, name table, validated listing and read-only extraction | [KAPL_PAK_FORMAT_20261213](research/KAPL_PAK_FORMAT_20261213.md) | ARCHIVE DECODED (owner's directory dump); header field order pending the owner's header bytes | Implemented (`kapl_pak`, CLI `pak-list`) | Not exposed as a browser (only the classic import below) | Compressed entries are refused, not decoded. SE media stays parked |
+| MI2 SE classic files (`classic/en/monkey2.000/.001`) are the DOS VGA release | same | ARCHIVE DECODED, SHA-256 identical to the owner's DOS VGA files (owner, 13 December 2026) | Implemented (`pak_source`, verified hashes recorded) | Exposed (import status names the pak) | Other languages in the pak untested |
+| Import from a pak or Steam folder: classic files cached under local data with provenance, then the normal DOS import | same | ARCHIVE DECODED | Implemented (`pak_source.resolve_source`, CLI `pak-extract`, every game-input command) | Exposed (Import game files: folder, or file/ZIP/SE .pak) | Run on the owner's real pak pending |
+| MI1 SE `monkey1.pak` classic data | [MI1_SE_PAK_REPORT_20261213](research/MI1_SE_PAK_REPORT_20261213.md) | UNKNOWN until the owner's listing | Not implemented (report only) | Not exposed | Deferred by the owner's instruction (13 December): report first, no MI1 import for a different release |
+
 ## Earlier findings (before 7 December 2026)
 
 Summarised from the research notes, which remain the detailed record. Levels are as the notes state

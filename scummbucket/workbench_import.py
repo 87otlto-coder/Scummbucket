@@ -29,11 +29,12 @@ MI2_MEMBER = re.compile(r"MONKEY2\.00[01]", re.I)
 
 def source_path(path):
     path = Path(path).resolve(strict=True)
-    if path.is_dir() or path.suffix.casefold() == ".zip":
+    if path.is_dir() or path.suffix.casefold() in (".zip", ".pak"):
         return path
     if path.is_file() and (MEMBER.fullmatch(path.name) or MI2_MEMBER.fullmatch(path.name)):
         return path.parent
-    raise ValueError("Choose a game folder, a DOS game resource file, or a ZIP containing the DOS files")
+    raise ValueError("Choose a game folder, a DOS game resource file, a ZIP containing the DOS files, "
+                     "or a Special Edition .pak")
 
 
 class OutdatedImport(ValueError):
@@ -187,7 +188,9 @@ def import_mi2(source, archive, workspace, library, costume_manifest, report=lam
     return graphics["failed_exports"] + len(failures)
 
 
-def build_import(path, cache, progress=lambda message: None):
+def build_import(path, cache, progress=lambda message: None, pak_cache=None):
+    """Import original game files. A Special Edition pak (or the Steam folder holding it) is first
+    reduced to its classic DOS files, copied once into ``pak_cache`` (default: beside ``cache``)."""
     source = source_path(path)
     cache = Path(cache).resolve()
     if source.is_dir() and cache.is_relative_to(source):
@@ -197,6 +200,16 @@ def build_import(path, cache, progress=lambda message: None):
 
     def report(text, fraction):
         progress(Step(text, fraction))
+
+    from .pak_source import pak_input, resolve_source
+
+    pak = None
+    if pak_input(source) is not None:
+        report("Reading the classic game files from the Special Edition pak…", 0.0)
+        source, pak = resolve_source(source, Path(pak_cache) if pak_cache else cache.parent / "pak-classic")
+        if not all(row.get("matches_verified_dos_vga") for row in pak.get("files", [])):
+            report("The pak's classic files differ from the verified DOS VGA files; this release is untested.", 0.0)
+    pak_notes = {"pak_source": pak} if pak else {}
 
     report("Checking original game files…", 0.0)
     archive = checked_archive(source)
@@ -215,7 +228,7 @@ def build_import(path, cache, progress=lambda message: None):
             raise ValueError("Cached library provenance differs from the selected game files")
         validate_media(catalogue, target)
         report("Using the existing local import.", 1.0)
-        return final, dict(receipt, reused=True, **notes)
+        return final, dict(receipt, reused=True, **notes, **pak_notes)
 
     cache.mkdir(parents=True, exist_ok=True)
     with staging_directory(cache, ".import-") as workspace:
@@ -254,6 +267,7 @@ def build_import(path, cache, progress=lambda message: None):
             "catalogue_sha256": sha256(path.read_bytes()).hexdigest(),
             "asset_count": len(catalogue["assets"]), **validation,
             "decode_failures": failures, "unavailable_costume_selections": len(failed_costumes),
+            **pak_notes,
         }
         motion = {}
         for row in costumes["selections"]:
@@ -277,5 +291,5 @@ def build_import(path, cache, progress=lambda message: None):
         except FileExistsError:
             cached = import_receipt(final)
             validate_media(json.loads(final.read_bytes()), target)
-            return final, dict(cached, reused=True, **notes)
+            return final, dict(cached, reused=True, **notes, **pak_notes)
     return final, dict(receipt, reused=False, **notes)

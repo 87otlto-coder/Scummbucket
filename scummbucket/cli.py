@@ -86,7 +86,17 @@ def main(argv=None) -> int:
     pano.add_argument("input")
     pano.add_argument("--room", type=int, required=True)
     pano.add_argument("--output", required=True)
-    command = sub.add_parser("inspect", help="Inspect a ZIP, game folder or MONKEY2.000 file")
+    pak_list = sub.add_parser("pak-list", help="List a Special Edition KAPL pak: entry counts and classic files")
+    pak_list.add_argument("pak", type=Path, help="A .pak file, or the Steam game folder that holds it")
+    pak_list.add_argument("--no-hash", action="store_true", help="Skip the SHA-256 of the classic files")
+    pak_list.add_argument("--output", type=Path, help="Also write the JSON report to this new file")
+    pak_list.add_argument("--json", action="store_true", help="Print the complete JSON report")
+    pak_extract = sub.add_parser("pak-extract", help="Copy the MI2 classic DOS files out of a KAPL pak")
+    pak_extract.add_argument("pak", type=Path, help="A .pak file, or the Steam game folder that holds it")
+    pak_extract.add_argument("--output-dir", type=Path, required=True, help="New folder; an existing one is refused")
+    pak_extract.add_argument("--language", help="Classic language folder (default: en, or the only one)")
+    pak_extract.add_argument("--file", action="append", help="MONKEY2.000 or MONKEY2.001 (default: both)")
+    command = sub.add_parser("inspect", help="Inspect a ZIP, game folder, MONKEY2.000 file or SE .pak")
     command.add_argument("input")
     command.add_argument("--json", action="store_true", help="Print complete JSON report")
     command.add_argument("--output", help="Write complete JSON report to a new file")
@@ -280,6 +290,25 @@ def main(argv=None) -> int:
     native.add_argument("--raw-log", required=True)
     native.add_argument("--output-dir", required=True, help="New directory for frames, player and manifest")
     args = parser.parse_args(argv)
+    if args.command in ("pak-list", "pak-extract"):
+        return _pak_command(args)
+    args.pak_source = None
+    for field in ("input", "archive"):
+        value = getattr(args, field, None)
+        if isinstance(value, (str, Path)):
+            from .kapl_pak import PakError
+            from .pak_source import pak_input, resolve_source
+
+            try:
+                if pak_input(value) is None:
+                    continue
+                resolved, args.pak_source = resolve_source(value)
+            except (PakError, OSError) as exc:
+                print(f"ERROR {getattr(exc, 'code', 'PAK_OPEN_FAILED')}: {exc}", file=sys.stderr)
+                return 2
+            print(f"Using the classic files from {args.pak_source['pak']} "
+                  f"({args.pak_source['language']}), copied to {resolved}", file=sys.stderr)
+            setattr(args, field, type(value)(resolved) if isinstance(value, Path) else str(resolved))
     if args.command == "font-studio":
         from .font_studio import export_font
 
@@ -902,6 +931,8 @@ def main(argv=None) -> int:
     from .game_archive import inspect_game
 
     report = inspect_game(args.input)
+    if args.pak_source:
+        report["pak_source"] = args.pak_source
     if args.output:
         try:
             with open(args.output, "x", encoding="utf-8") as f:
@@ -931,6 +962,60 @@ def main(argv=None) -> int:
         for d in report["diagnostics"]:
             print(f"{d['severity'].upper()} {d['code']}: {d['message']}", file=sys.stderr)
     return 0 if report["status"] == "success" else 2
+
+
+def _pak_command(args):
+    from .kapl_pak import PakError, file_sha256, read_pak
+    from .pak_source import classic_report, extract_classic, find_pak
+
+    try:
+        path = args.pak
+        if path.is_dir():
+            path = find_pak(path)
+            if path is None:
+                raise PakError("PAK_NOT_FOUND", f"No monkey1.pak or monkey2.pak directly inside {args.pak}")
+        pak = read_pak(path)
+        if args.command == "pak-list":
+            report = classic_report(pak, hashes=not args.no_hash)
+            if args.output:
+                with open(args.output, "x", encoding="utf-8") as handle:
+                    json.dump(report, handle, indent=2)
+            if args.json:
+                print(json.dumps(report, indent=2))
+                return 0
+            print(f"Pak: {pak.path} ({pak.file_size:,} bytes, KAPL {pak.header.version}, {len(pak.entries)} entries)")
+            print("Entries by top-level folder: " + ", ".join(f"{k}={v}" for k, v in report["by_top_level"].items()))
+            print(f"Classic languages: {', '.join(report['languages']) or 'none'}")
+            for row in report["classic_files"]:
+                match = {True: "matches the verified DOS VGA file", False: "differs from the verified DOS VGA file",
+                         None: "no verified reference"}[row["matches_verified_dos_vga"]]
+                print(f"  {row['entry']}: {row['size']:,} bytes at offset {row['offset']}, "
+                      f"{'compressed' if row['compressed'] else 'stored'}"
+                      + (f", SHA-256 {row['sha256']}" if "sha256" in row else "") + f" ({match})")
+                if row.get("matches_owner_mi1_floppy") is not None:
+                    print("    " + ("matches" if row["matches_owner_mi1_floppy"] else "differs from")
+                          + " the owner's MI1 DOS VGA floppy file of that name")
+                for found in row.get("probe", {}).get("plausible", []):
+                    print(f"    XOR {found['xor_key']}, {found['layout']} blocks: "
+                          + ", ".join(f"{b['tag']}({b['size']})" for b in found["first_blocks"][:8]))
+                if "probe" in row and not row["probe"]["plausible"]:
+                    print(f"    no SCUMM block layout recognised; first bytes {row['probe']['first_bytes']}")
+            return 0
+        before = file_sha256(pak.path)
+        language, records = extract_classic(pak, args.output_dir, language=args.language, files=args.file)
+        after = file_sha256(pak.path)
+    except (PakError, OSError) as exc:
+        print(f"ERROR {getattr(exc, 'code', 'PAK_OPEN_FAILED')}: {exc}", file=sys.stderr)
+        return 2
+    print(f"Wrote {len(records)} classic file(s) ({language}) to {args.output_dir}")
+    for row in records:
+        print(f"  {row['file']}: {row['size']:,} bytes from offset {row['offset']}, SHA-256 {row['sha256']}"
+              + (" (matches the verified DOS VGA file)" if row["matches_verified_dos_vga"] else ""))
+    print(f"Pak SHA-256 before and after: {before} / {after}")
+    if before != after:
+        print("ERROR PAK_CHANGED: the pak changed while it was read", file=sys.stderr)
+        return 2
+    return 0
 
 
 def _is_mi1(source):

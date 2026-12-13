@@ -13,8 +13,20 @@ interpreter is claimed.
 | `integration/research-into-workbench` | The working line. Research and Workbench branches merge here after owner review. |
 | `main` | Integration was merged into `main` on 11 December 2026 (pull request #34, merge commit `ede7556`), at the owner's instruction, as a project milestone. |
 | Pull request #34 | Merged. |
-| Pull requests #8, #17–#33 | Older stacked research and milestone pull requests, still open. Their work reached integration through merges; they are kept for history. |
+| Pull requests #17–#22 and #25–#33 | Closed on 13 December 2026 as superseded: every commit on their branches is reachable from `main` (checked with `git rev-list`). The branches are kept. Pull request #8 was not checked and is unchanged. |
+| Stack merge, 13 December 2026 | Pull requests #37 (faithful room compilation), #38 (Create export, fonts, music cues), #39 (Special Edition pak import) and #40 (Create layout, audio formats), plus the palette fix, merged into `main` with merge commits (no squash). Restore point: branch `backup/main-before-stack-merge-20261213` at `dcb3c77`. Not yet tried on Windows by the owner when merged: Render with cues and the stitched sequence on real renders, real sound playback, MP4 and MP3 export with ffmpeg, the pak import on a fresh machine. |
 | `fix/import-cache-permissions`, `fix/mi2se-export-parse` | Not yet in integration (2 and 1 commits). |
+
+## Supported game versions
+
+| Game | Release | Status |
+| --- | --- | --- |
+| The Secret of Monkey Island | DOS VGA floppy, SCUMM v4 | Verified with the owner's files |
+| Monkey Island 2: LeChuck's Revenge | DOS VGA, SCUMM v5 | Verified with the owner's files |
+| Monkey Island 2: LeChuck's Revenge | Classic files inside the Steam Special Edition's `monkey2.pak` | Byte-identical to the owner's DOS VGA files (SHA-256, owner, 13 December 2026); opened through the pak reader ([format note](docs/research/KAPL_PAK_FORMAT_20261213.md)) |
+| The Secret of Monkey Island | Steam Special Edition `monkey1.pak` | Not supported: a different release (SCUMM v5-layout `monkey1.000/.001`, not the floppy v4 files); [report](docs/research/MI1_SE_PAK_REPORT_20261213.md) |
+
+Every other release, language and platform is untested. Special Edition media stays parked.
 
 ## What the Workbench does now
 
@@ -60,8 +72,7 @@ interpreter is claimed.
   - Room layers to switch every object and actor on or off, and export of the current frame (PNG)
     or the loop (GIF).
 - **Create**: compose scenes from rooms, objects and costumes with keyframes.
-- **Create export, fonts and music cues** (12 December 2026, branch `claude/project-thread-a5wr6x`,
-  draft pull request against `fix/animation-choice-merge`):
+- **Create export, fonts and music cues** (12 December 2026, merged into main with the stack; was pull request 38):
   - Export tab: start/end window (or the loop region), nearest-neighbour upscale, crop, solo layer or
     group, PNG sequence, GIF, sprite sheet with JSON, MP4 through an external ffmpeg (with the scene's
     audio), and compiled scene ZIP format 5 (flips, size keys, time window). Every export writes a
@@ -75,8 +86,11 @@ interpreter is claimed.
     preset's rendered themes and bridges as a resumable job ([design note](docs/MI2_MUSIC_STITCHING_DESIGN_20261212.md)).
   - Create audio: WAV tracks on the timeline with cue marks, preview with the picture (Windows),
     mixed WAV with cues, audio in MP4, and audio-only (blank) scenes.
-- **Create layout and audio formats** (13 December 2026, branch `claude/project-thread-a5wr6x-panels`,
-  draft pull request against the PR 38 branch): Create's right-hand column is in collapsible sections
+- **Special Edition pak import** (13 December 2026, merged into main with the stack; was pull request 39): Import game files and every game-input command
+  accept `monkey2.pak` or the Steam MI2 SE folder. Only the classic DOS files are copied out, to
+  `%LOCALAPPDATA%\ScummBucket\pak-classic`, with a provenance record. `pak-list` and `pak-extract`
+  list and copy them. Run on the owner's real pak on 13 December: both classic files match, inspect succeeds.
+- **Create layout and audio formats** (13 December 2026, merged into main with the stack; was pull request 40): Create's right-hand column is in collapsible sections
   (Layer properties, Camera, Audio tracks) with "Only one section open at a time" on by default, and
   remembers them per scene kind; audio-only scenes open on Audio tracks. The Export tab scrolls and
   no longer clips at narrow widths or 150 % scaling. Export mixed audio… writes WAV, FLAC, OGG or MP3

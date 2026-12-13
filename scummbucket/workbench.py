@@ -763,7 +763,7 @@ class Workbench:
     def choose_game_files(self):
         menu = tk.Menu(self.root, tearoff=False)
         menu.add_command(label="Game folder…", command=self.choose_game_folder)
-        menu.add_command(label="Game file or ZIP…", command=self.choose_game_archive)
+        menu.add_command(label="Game file, ZIP or SE .pak…", command=self.choose_game_archive)
         menu.add_separator()
         advanced = tk.Menu(menu, tearoff=False)
         advanced.add_command(label="Register portable catalogue (exported package)…", command=self.register_portable)
@@ -777,14 +777,16 @@ class Workbench:
             menu.grab_release()
 
     def choose_game_folder(self):
-        path = filedialog.askdirectory(parent=self.root, title="Select the original DOS game folder")
+        path = filedialog.askdirectory(parent=self.root,
+                                       title="Select the original DOS game folder or the Steam Special Edition folder")
         if path:
             self.import_game(path)
 
     def choose_game_archive(self):
         path = filedialog.askopenfilename(
-            parent=self.root, title="Select an original DOS game file or ZIP",
-            filetypes=(("DOS game files and ZIPs", "*.lfl *.lec *.000 *.001 *.zip"), ("All files", "*.*")))
+            parent=self.root, title="Select an original DOS game file, ZIP or Special Edition .pak",
+            filetypes=(("DOS game files, ZIPs and SE paks", "*.lfl *.lec *.000 *.001 *.zip *.pak"),
+                       ("All files", "*.*")))
         if path:
             self.import_game(path)
 
@@ -807,7 +809,9 @@ class Workbench:
             operation = "Reopened" if receipt["reused"] else "Imported"
             self.status.set(
                 f"{operation} {receipt['asset_count']:,} assets and {receipt['references']:,} media links "
-                f"from {receipt['source']} · {receipt['decode_failures']:,} media issues, "
+                f"from {receipt['source']}"
+                + (f" (classic files from {receipt['pak_source']['pak']})" if receipt.get("pak_source") else "")
+                + f" · {receipt['decode_failures']:,} media issues, "
                 f"{receipt['unavailable_costume_selections']:,} unavailable costume selections. See Coverage."
                 + (f" Skipped {len(receipt['inaccessible_cache_folders'])} earlier import folder(s) Windows "
                    "would not let this account open." if receipt.get("inaccessible_cache_folders") else ""))

@@ -99,6 +99,15 @@ classification and so on) is tracked separately in
 | Export tab layout that fits narrow windows and 150 % scaling (scrolls; options under their buttons; MP4 shows the audio checkbox that applies) | `workbench_export.build_export_tab`, `scene_export.mp4_audio_plan` | Checked under xvfb at 1280 and 1024 px with 100/125/150 % font scaling | Implemented | Exposed | Real Windows DPI scaling not tested |
 | Audio-only (blank) scenes | `audio_mix.blank_scene`, `Workbench.new_blank_scene`; background reference `{"blank": [w, h]}` | AUTHORED black stage | Implemented | Exposed (Create: New audio-only scene…) | Sizes 320×200, 320×144, 640×400, 640×480; still keyed to a library so layers and fonts can be added |
 
+## Special Edition pak: classic data access (13 December 2026)
+
+| Capability | Evidence | Level | Engine | Workbench | Deferred / notes |
+| --- | --- | --- | --- | --- | --- |
+| KAPL pak reader: header, entry table, name table, validated listing and read-only extraction | [KAPL_PAK_FORMAT_20261213](research/KAPL_PAK_FORMAT_20261213.md) | ARCHIVE DECODED (owner's directory dump and header bytes; monkey1.pak also reads) | Implemented (`kapl_pak`, CLI `pak-list`) | Not exposed as a browser (only the classic import below) | Compressed entries are refused, not decoded. SE media stays parked |
+| MI2 SE classic files (`classic/en/monkey2.000/.001`) are the DOS VGA release | same | ARCHIVE DECODED, SHA-256 identical to the owner's DOS VGA files (owner, 13 December 2026) | Implemented (`pak_source`, verified hashes recorded) | Exposed (import status names the pak) | Other languages in the pak untested |
+| Import from a pak or Steam folder: classic files cached under local data with provenance, then the normal DOS import | same | ARCHIVE DECODED | Implemented (`pak_source.resolve_source`, CLI `pak-extract`, every game-input command) | Exposed (Import game files: folder, or file/ZIP/SE .pak) | CLI run on the owner's real pak, 13 December; Workbench import on it awaiting the owner |
+| MI1 SE `monkey1.pak` classic data | [MI1_SE_PAK_REPORT_20261213](research/MI1_SE_PAK_REPORT_20261213.md) | ARCHIVE DECODED: a SCUMM v5-layout pair (monkey1.000/.001), not the owner's v4 floppy release | Not implemented (report only); import refused with a message | Not exposed | Deferred by the owner's instruction (13 December): no MI1 import for a different release. Owner chose to stay on the floppy release (13 December) |
+
 ## Earlier findings (before 7 December 2026)
 
 Summarised from the research notes, which remain the detailed record. Levels are as the notes state

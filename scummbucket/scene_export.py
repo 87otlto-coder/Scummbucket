@@ -139,8 +139,8 @@ def find_ffmpeg(preferences=None):
     return Path(found) if found else None
 
 
-def missing_ffmpeg_message():
-    return ("MP4 export needs ffmpeg, an external program that is not part of ScummBucket. Download it from "
+def missing_ffmpeg_message(what="MP4 export"):
+    return (f"{what} needs ffmpeg, an external program that is not part of ScummBucket. Download it from "
             f"{FFMPEG_DOWNLOAD}, then choose ffmpeg.exe with Export › Choose ffmpeg…")
 
 

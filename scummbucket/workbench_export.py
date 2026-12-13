@@ -164,7 +164,7 @@ def refresh_mp4_audio(w):
 
 def refresh_ffmpeg_status(w):
     found = scene_export.find_ffmpeg(w.preferences)
-    w.ffmpeg_status.set(f"ffmpeg: {found}" if found else "ffmpeg not found. MP4 export needs it (external program).")
+    w.ffmpeg_status.set(f"ffmpeg: {found}" if found else "ffmpeg not found. MP4, MP3, OGG and FLAC export need it (external program).")
 
 
 def choose_ffmpeg(w):

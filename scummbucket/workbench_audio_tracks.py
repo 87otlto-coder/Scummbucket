@@ -35,7 +35,7 @@ def build_audio_panel(editor, parent):
                style="Quiet.TButton").grid(row=1, column=1, columnspan=2, sticky="w")
     rows = ((("Add WAV…", add_wav), ("Add selected sound", add_selected_sound), ("Remove", remove_track)),
             (("Use playhead", use_playhead), ("Fit duration", fit_duration)),
-            (("Play with audio", play_with_audio), ("Export mixed WAV…", export_mix)))
+            (("Play with audio", play_with_audio), ("Export mixed audio…", export_mix)))
     for row in rows:
         line = ttk.Frame(parent)
         line.pack(fill="x", pady=1)
@@ -211,17 +211,13 @@ def stop_audio(editor):
 
 
 def export_mix(editor):
+    """Export mixed audio…: WAV, FLAC, OGG or MP3 (the last three through the external ffmpeg)."""
     tracks = audible(editor)
     if not tracks:
         raise ValueError("No audible tracks to mix")
-    output = filedialog.asksaveasfilename(parent=editor, title="Export mixed WAV", defaultextension=".wav",
-                                          filetypes=[("WAV", "*.wav")])
-    if not output:
-        return
-    result = audio_mix.write_mix(output, tracks, 0, editor.scene.duration_ms,
-                                 provenance={"project": str(editor.project_path) if editor.project_path else None})
-    editor.audio_note.set(f"Wrote {output} with {result['cues']} cues and a .cues.json sidecar"
-                          + (f" · {result['clipped']} samples clipped" if result["clipped"] else ""))
+    from .workbench_audio_export import export_dialog
+
+    export_dialog(editor, tracks)
 
 
 def mix_job(editor, options):

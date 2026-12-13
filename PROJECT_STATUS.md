@@ -1,4 +1,4 @@
-# ScummBucket status — 12 December 2026
+# ScummBucket status — 13 December 2026
 
 **Current focus: the Creative Workbench, driven by script evidence. Overall project incomplete.**
 Editions in scope: *The Secret of Monkey Island*, DOS VGA floppy (SCUMM v4) and *Monkey Island 2:
@@ -75,6 +75,13 @@ interpreter is claimed.
     preset's rendered themes and bridges as a resumable job ([design note](docs/MI2_MUSIC_STITCHING_DESIGN_20261212.md)).
   - Create audio: WAV tracks on the timeline with cue marks, preview with the picture (Windows),
     mixed WAV with cues, audio in MP4, and audio-only (blank) scenes.
+- **Create layout and audio formats** (13 December 2026, branch `claude/project-thread-a5wr6x-panels`,
+  draft pull request against the PR 38 branch): Create's right-hand column is in collapsible sections
+  (Layer properties, Camera, Audio tracks) with "Only one section open at a time" on by default, and
+  remembers them per scene kind; audio-only scenes open on Audio tracks. The Export tab scrolls and
+  no longer clips at narrow widths or 150 % scaling. Export mixed audio… writes WAV, FLAC, OGG or MP3
+  (the last three through the external ffmpeg, with chapters and a `.cues.json`); the stitched
+  sequence can also write one of those.
 - **Owner reviews**: costume identifications in `scummbucket/curated_semantics.json`, 30 by the
   owner so far (25 MI1, 5 MI2), each with its script evidence.
 

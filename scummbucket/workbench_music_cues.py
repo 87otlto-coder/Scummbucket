@@ -11,7 +11,7 @@ from pathlib import Path
 import tkinter as tk
 from tkinter import filedialog, ttk
 
-from . import music_cues, music_stitch
+from . import audio_encode, music_cues, music_stitch, scene_export
 from . import workbench_native_audio as native_audio_ui
 from .asset_library import AssetId
 
@@ -186,6 +186,16 @@ def stitch_dialog(workbench):
                 filedialog.askdirectory(parent=dialog, initialdir=v.get() or None) or v.get())).grid(row=row, column=2)
     ttk.Checkbutton(frame, text="Allow suggested joins where no transition was rendered (SUGGESTED)",
                     variable=suggested).grid(row=len(rows), column=0, columnspan=3, sticky="w", pady=4)
+    also_choices = {"No (WAV only)": None, **{audio_encode.FORMATS[f]["title"]: f for f in ("flac", "ogg", "mp3")}}
+    also = tk.StringVar(value=next((label for label, f in also_choices.items() if f == saved.get("also")),
+                                   "No (WAV only)"))
+    also_line = ttk.Frame(frame)
+    also_line.grid(row=len(rows) + 4, column=0, columnspan=3, sticky="w", pady=(4, 0))
+    ttk.Label(also_line, text="Also write as").pack(side="left")
+    ttk.Combobox(also_line, textvariable=also, values=list(also_choices), state="readonly", width=24).pack(
+        side="left", padx=6)
+    ttk.Label(also_line, text="(through ffmpeg, with chapters; quality as in Export mixed audio)",
+              foreground="#9a978f").pack(side="left")
     ttk.Label(frame, wraplength=620, justify="left", text=(
         "Uses the themes and bridges rendered by render-music --preset woodtick. Rendered transitions: 7→15, "
         "15→7, 7→9, 9→7, 7→8, 8→7, 7→14, 14→7, 7→12. Rooms: 7 Woodtick, 15 Carpenter, 9 Bloody Lip, 8 Wally, "
@@ -199,9 +209,13 @@ def stitch_dialog(workbench):
     def start():
         try:
             settings = {"path": path.get(), "dwell_seconds": float(dwell.get()), "last_seconds": float(last.get()),
-                        "job_folder": job.get().strip(), "allow_suggested": suggested.get()}
+                        "job_folder": job.get().strip(), "allow_suggested": suggested.get(),
+                        "also": also_choices[also.get()]}
         except ValueError:
             message.set("Seconds must be numbers.")
+            return
+        if settings["also"] and scene_export.find_ffmpeg(workbench.preferences) is None:
+            message.set(scene_export.missing_ffmpeg_message("Also write as FLAC, OGG or MP3") + " Or choose WAV only.")
             return
         if not preset.get().strip() or not settings["job_folder"]:
             message.set("Choose the Woodtick preset output folder and a job folder.")
@@ -217,7 +231,7 @@ def stitch_dialog(workbench):
         run(workbench, settings, preset.get(), source, identity)
 
     buttons = ttk.Frame(frame)
-    buttons.grid(row=len(rows) + 3, column=0, columnspan=3, sticky="e", pady=(8, 0))
+    buttons.grid(row=len(rows) + 5, column=0, columnspan=3, sticky="e", pady=(8, 0))
     ttk.Button(buttons, text="Cancel", command=dialog.destroy).pack(side="right")
     ttk.Button(buttons, text="Make sequence", command=start, style="Accent.TButton").pack(side="right", padx=6)
     frame.columnconfigure(1, weight=1)
@@ -231,20 +245,35 @@ def run(workbench, settings, preset_folder, source, identity):
     stop[0] = False
     standalone = standalone_finder(workbench, *identity) if settings["allow_suggested"] else None
 
+    also = settings.get("also")
+    encode = audio_encode.load(workbench.preferences.data)
+    ffmpeg = scene_export.find_ffmpeg(workbench.preferences)
+
     def work():
-        return music_stitch.run_job(
+        result = music_stitch.run_job(
             settings["job_folder"], settings["path"], preset_folder=preset_folder, game_source=source,
             dwell_seconds=settings["dwell_seconds"], last_seconds=settings["last_seconds"],
             allow_suggested=settings["allow_suggested"], standalone=standalone,
             progress=lambda text, fraction: progress.put(Step(f"Stitched sequence: {text}", fraction)),
             cancelled=lambda: stop[0])
+        if also:
+            wav = Path(result["wav"])
+            target = wav.with_suffix(audio_encode.FORMATS[also]["suffix"])
+            if target.exists():
+                result["also"] = f"{target.name} already exists; not written again"
+            else:
+                progress.put(Step(f"Stitched sequence: writing {target.name}", 0.97))
+                encoded = audio_encode.encode_file(wav, target, also, quality=encode["quality"][also], ffmpeg=ffmpeg)
+                result["also"] = f"{target.name}: {encoded['message']}"
+        return result
 
     def complete(result):
         workbench.stitch_future = None
         sheet = music_cues.read_sidecar(result["wav"])
         workbench.status.set(f"Stitched sequence {' → '.join(map(str, result['rooms']))}: {result['seconds']:.1f} s, "
                              f"{result['cues']} cues. {result['wav']}"
-                             + (f" · {result['clipped']} samples clipped" if result["clipped"] else ""))
+                             + (f" · {result['clipped']} samples clipped" if result["clipped"] else "")
+                             + (f" · {result['also']}" if result.get("also") else ""))
         if sheet:
             show_cues(workbench, result["wav"], sheet, "Stitched room sequence · cues")
 

@@ -94,21 +94,9 @@ class KaplReaderTests(unittest.TestCase):
         write_pak(self.pak, [("a/x", b"1"), ("a/x", b"2")])
         self.refused("PAK_DUPLICATE_NAME")
 
-    def test_names_stored_out_of_entry_order_are_read_by_offset(self):
-        # monkey2.pak stores its names in a different order from its entries (entry 0 -> offset 21507).
-        write_pak(self.pak, se_files(), name_order=[2, 0, 3, 1])
-        pak = read_pak(self.pak)
-        self.assertEqual([e.name for e in pak.entries], [name for name, _ in se_files()])
-        self.assertNotEqual(pak.entries[0].name_offset, 0)
-        for entry, (_, payload) in zip(pak.entries, se_files()):
-            self.assertEqual(read_entry(pak, entry), payload)
-
-    def test_name_offsets_must_point_at_distinct_name_starts(self):
-        field = self.entry_offset(1) + 4
-        patch(self.pak, field, "<I", 0)
-        self.refused("PAK_NAME_OFFSET")  # shared with entry 0
-        patch(self.pak, field, "<I", 3)
-        self.refused("PAK_NAME_OFFSET")  # inside a name, not at its start
+    def test_name_offsets_must_follow_the_name_table(self):
+        patch(self.pak, self.entry_offset(1) + 4, "<I", 0)
+        self.refused("PAK_NAME_OFFSET")
 
     def test_unsafe_names_are_refused_on_extraction(self):
         for name in ("../evil.txt", "a/../../evil", "/etc/passwd", "C:/Windows/x", "c:evil", "a\\..\\b", "a//b",

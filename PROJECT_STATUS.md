@@ -15,6 +15,7 @@ interpreter is claimed.
 | Pull request #34 | Merged. |
 | Pull requests #17–#22 and #25–#33 | Closed on 13 December 2026 as superseded: every commit on their branches is reachable from `main` (checked with `git rev-list`). The branches are kept. Pull request #8 was not checked and is unchanged. |
 | Stack merge, 13 December 2026 | Pull requests #37 (faithful room compilation), #38 (Create export, fonts, music cues), #39 (Special Edition pak import) and #40 (Create layout, audio formats), plus the palette fix, merged into `main` with merge commits (no squash). Restore point: branch `backup/main-before-stack-merge-20261213` at `dcb3c77`. Not yet tried on Windows by the owner when merged: Render with cues and the stitched sequence on real renders, real sound playback, MP4 and MP3 export with ffmpeg, the pak import on a fresh machine. |
+| BigR adapters, 13 December 2026 | Removed: `bigr_export.py`, `bigr_animation_export.py`, their tests and docs, and the BigR build steps in CI. They were never exposed in the Workbench, and the Export tab's nearest-neighbour upscale covers the same need. Recover them from the commit before this change (`6aae9a0`) if ever wanted. Older research notes still mention BigR as a record. |
 | `fix/import-cache-permissions`, `fix/mi2se-export-parse` | Not yet in integration (2 and 1 commits). |
 
 ## Supported game versions

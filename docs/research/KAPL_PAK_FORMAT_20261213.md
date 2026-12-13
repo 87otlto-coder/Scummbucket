@@ -34,26 +34,28 @@ All integers little-endian.
 | 32 | 4 | Name table size |
 | 36 | 4 | Data size |
 
-Entry (20 bytes): data offset relative to the data start, name offset relative to the name table
-start, size, size again, compressed flag (0 or 1). The index region is not interpreted.
+Entry (20 bytes): data offset relative to the data start, an unknown field (see below), size, size
+again, compressed flag (0 or 1). The index region is not interpreted.
 
 **Status of this layout: confirmed for the header** by the owner's bytes above. The four regions are
 contiguous: index 40 + 11,536 = entry table 11,576; + 57,680 (2,884 × 20) = name table 69,256;
 + 124,318 = data start 193,574 (the owner's data_start); + 505,907,480 = 506,101,054 bytes, the pak's
-size (about 482 MB). The second entry field is the name's offset in the name table, **but names are
-not stored in entry order** (entry 0 of monkey2.pak names offset 21,507; the first run of the reader
-refused the pak with `PAK_NAME_OFFSET` because it assumed entry order). The reader now reads each
-name at its recorded offset and requires the entries to use every name start in the table exactly
-once. Whether data offsets are relative to the data start is settled by the hashes: on monkey1.pak
-the reported offset is data_offset + 192,860 (its data start), and the MI2 classic files must match
-the owner's verified hashes when read this way (the rerun on the owner's PC checks it).
+size (about 482 MB). Names are stored one per entry, **in entry order**. The second entry field is **not** a name offset
+in monkey2.pak: entry 0 holds 21,507, which lands in the middle of a name, and only 72 of the 2,884
+values land on a name start. In monkey1.pak the same field does equal the name's offset. Its meaning
+is UNKNOWN, so the reader records it as `unknown` and does not interpret it. (The first version of
+the reader assumed it was the name offset and refused monkey2.pak with `PAK_NAME_OFFSET`; a second
+attempt looked names up by it, which was also wrong.) Entry order and data offsets relative to the
+data start are confirmed by hash: `classic/en/monkey2.000` is entry 2,536 and `monkey2.001` entry
+1,695, and data start 193,574 + their data offsets gives 1,391,288 and 1,402,423, whose bytes match
+the owner's verified SHA-256 values (owner's PC, 13 December 2026).
 
 The reader cannot read a pak wrongly without noticing, because every field is checked against the
 others: all four regions must lie inside the file and must not overlap; the entry table size must be
 a multiple of 20; the name table must hold exactly one null-terminated name per entry, at the offset
 the entry records; every entry must lie inside the data area; uncompressed entries must have equal
 sizes; no two entries may overlap or share a name. Any mismatch stops with a named error code
-(`PAK_REGION_OUT_OF_BOUNDS`, `PAK_NAME_OFFSET`, `PAK_ENTRY_OVERLAP` and so on).
+(`PAK_REGION_OUT_OF_BOUNDS`, `PAK_NAMES`, `PAK_ENTRY_OVERLAP` and so on).
 
 ## Refusals
 
@@ -94,3 +96,10 @@ verified hashes; `inspect` gave 110 rooms, 127 cycles in 21 rooms, 158 multi-sta
 linked, 142 unused, 0 failed (the owner's figures); the Workbench import gave 1,791 assets, 6,278
 media references, 0 decode failures, the same counts as importing the loose folder. This checks the
 import path with real classic data, not the Special Edition's header layout.
+
+Owner's PC, 13 December 2026, with the names-by-position reader: `pak-list` on monkey2.pak lists
+2,884 entries ((root) 2, art 40, classic 2, costumes 628, fonts 195, hints 2, localization 10,
+rooms 1,234, save 96, shaders 33, ui 642), and both classic files match the verified DOS VGA files at
+offsets 1,391,288 and 1,402,423. `inspect` on the Steam Monkey2 folder: success, 110 rooms, 127 cycles
+in 21 rooms, 158 multi-state OBIM, links 646 linked, 142 unused, 0 failed. Windows suite on that
+build: 1,083 passed, 27 skipped.

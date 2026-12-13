@@ -90,7 +90,7 @@ Every other release, language and platform is untested. Special Edition media st
   request against `claude/project-thread-a5wr6x`): Import game files and every game-input command
   accept `monkey2.pak` or the Steam MI2 SE folder. Only the classic DOS files are copied out, to
   `%LOCALAPPDATA%\ScummBucket\pak-classic`, with a provenance record. `pak-list` and `pak-extract`
-  list and copy them. Tested with synthetic paks only; the run against the owner's real pak is pending.
+  list and copy them. Run on the owner's real pak on 13 December: both classic files match, inspect succeeds.
 - **Owner reviews**: costume identifications in `scummbucket/curated_semantics.json`, 30 by the
   owner so far (25 MI1, 5 MI2), each with its script evidence.
 

@@ -10,9 +10,12 @@ Layout as read here (all integers little-endian):
   index start, entry table start, name table start, data start, index size, entry table size,
   name table size, data size.
 * Entry table: ``entry table size / 20`` entries of five uint32 values:
-  data offset (relative to data start), name offset (relative to the name table start), size,
-  size repeated, compressed flag.
-* Name table: null-terminated names, in entry order.
+  data offset (relative to data start), an unknown field, size, size repeated, compressed flag.
+  In monkey1.pak the unknown field equals the name's offset in the name table; in monkey2.pak it
+  does not (13 December 2026, owner's machine), so it is recorded but not interpreted.
+* Name table: null-terminated names, one per entry, in entry order. Entry order is confirmed by
+  the MI2 classic files: entry N's name with entry N's data offset gives the byte ranges whose
+  SHA-256 matches the owner's DOS VGA files.
 * The index region is not interpreted; only its bounds are checked.
 
 Nothing here writes to the pak. Every field is checked against the others and against the file
@@ -50,7 +53,8 @@ class PakEntry:
     index: int
     name: str
     data_offset: int      # relative to the data start, as stored
-    name_offset: int      # relative to the name table start, as stored
+    unknown: int          # second entry field, as stored; meaning not known (see module docstring)
+    name_offset: int      # where this entry's name starts in the name table (by position)
     size: int
     size_dup: int
     compressed: int
@@ -140,13 +144,11 @@ def read_pak(path):
 
     entries, seen, cursor = [], {}, 0
     for index, values in enumerate(ENTRY.iter_unpack(table)):
-        data_offset, name_offset, size, size_dup, compressed = values
+        data_offset, unknown, size, size_dup, compressed = values
         end = names.find(b"\0", cursor)
         if end < 0:
             raise PakError("PAK_NAMES", f"Name {index} is not null-terminated inside the name table")
-        if name_offset != cursor:
-            raise PakError("PAK_NAME_OFFSET", f"Entry {index} names offset {name_offset}, but its name starts at "
-                                              f"{cursor} in the name table")
+        name_offset = cursor
         try:
             name = names[cursor:end].decode("utf-8")
         except UnicodeDecodeError as exc:
@@ -165,7 +167,7 @@ def read_pak(path):
             raise PakError("PAK_ENTRY_OUT_OF_BOUNDS",
                            f"{name!r} ({data_offset}+{max(size, size_dup)}) runs past the data area "
                            f"({header.data_size} bytes)")
-        entries.append(PakEntry(index, name, data_offset, name_offset, size, size_dup, compressed,
+        entries.append(PakEntry(index, name, data_offset, unknown, name_offset, size, size_dup, compressed,
                                 header.data_start + data_offset))
     if names[cursor:].strip(b"\0"):
         raise PakError("PAK_NAMES", f"The name table holds {len(names) - cursor} bytes after the last name")

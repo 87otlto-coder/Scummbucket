@@ -12,7 +12,8 @@ Layout as read here (all integers little-endian):
 * Entry table: ``entry table size / 20`` entries of five uint32 values:
   data offset (relative to data start), name offset (relative to the name table start), size,
   size repeated, compressed flag.
-* Name table: null-terminated names, in entry order.
+* Name table: null-terminated names. Not necessarily in entry order: monkey2.pak's entry 0 names
+  offset 21507. Each entry's name is read at its recorded offset.
 * The index region is not interpreted; only its bounds are checked.
 
 Nothing here writes to the pak. Every field is checked against the others and against the file
@@ -138,20 +139,33 @@ def read_pak(path):
     if len(table) != header.entries_size or len(names) != header.names_size:
         raise PakError("PAK_TRUNCATED", f"{path} ended inside its directory")
 
-    entries, seen, cursor = [], {}, 0
-    for index, values in enumerate(ENTRY.iter_unpack(table)):
-        data_offset, name_offset, size, size_dup, compressed = values
+    # Every name in the name table starts at offset 0 or right after a null. Names are not stored
+    # in entry order (monkey2.pak), so each entry's name is looked up by its offset, and the
+    # entries must use every name start exactly once.
+    starts, cursor, limit = [], 0, len(names.rstrip(b"\0"))
+    while cursor < limit:
         end = names.find(b"\0", cursor)
         if end < 0:
-            raise PakError("PAK_NAMES", f"Name {index} is not null-terminated inside the name table")
-        if name_offset != cursor:
-            raise PakError("PAK_NAME_OFFSET", f"Entry {index} names offset {name_offset}, but its name starts at "
-                                              f"{cursor} in the name table")
+            raise PakError("PAK_NAMES", f"The name at {cursor} is not null-terminated inside the name table")
+        starts.append(cursor)
+        cursor = end + 1
+    if len(starts) != count:
+        raise PakError("PAK_NAMES", f"The name table holds {len(starts)} names for {count} entries")
+    valid_starts, used = set(starts), {}
+    entries, seen = [], {}
+    for index, values in enumerate(ENTRY.iter_unpack(table)):
+        data_offset, name_offset, size, size_dup, compressed = values
+        if name_offset not in valid_starts:
+            raise PakError("PAK_NAME_OFFSET", f"Entry {index} names offset {name_offset}, which is not the start "
+                                              "of a name in the name table")
+        if name_offset in used:
+            raise PakError("PAK_NAME_OFFSET", f"Entries {used[name_offset]} and {index} share the name at "
+                                              f"offset {name_offset}")
+        used[name_offset] = index
         try:
-            name = names[cursor:end].decode("utf-8")
+            name = names[name_offset:names.index(b"\0", name_offset)].decode("utf-8")
         except UnicodeDecodeError as exc:
             raise PakError("PAK_NAMES", f"Name {index} is not valid UTF-8: {exc}") from None
-        cursor = end + 1
         if not name:
             raise PakError("PAK_NAMES", f"Entry {index} has an empty name")
         if name in seen:
@@ -167,8 +181,6 @@ def read_pak(path):
                            f"({header.data_size} bytes)")
         entries.append(PakEntry(index, name, data_offset, name_offset, size, size_dup, compressed,
                                 header.data_start + data_offset))
-    if names[cursor:].strip(b"\0"):
-        raise PakError("PAK_NAMES", f"The name table holds {len(names) - cursor} bytes after the last name")
 
     spans = sorted((entry.data_offset, entry.data_offset + entry.size, entry.name)
                    for entry in entries if entry.size)
@@ -274,19 +286,26 @@ def extract_entries(pak, entries, output, *, flatten=False):
     return records
 
 
-def write_pak(path, files, *, compressed=()):
-    """Build a KAPL pak in the layout read above. Used by tests to make small synthetic paks."""
-    names = b"".join(name.encode("utf-8") + b"\0" for name, _ in files)
+def write_pak(path, files, *, compressed=(), name_order=None):
+    """Build a KAPL pak in the layout read above. Used by tests to make small synthetic paks.
+
+    ``name_order`` lists entry indexes in the order their names are stored (default: entry order).
+    """
+    order = list(range(len(files))) if name_order is None else list(name_order)
+    positions, names = {}, b""
+    for position in order:
+        positions[position] = len(names)
+        names += files[position][0].encode("utf-8") + b"\0"
     index = b"\0" * 8
     entries_size = ENTRY.size * len(files)
     index_start = HEADER.size
     entries_start = index_start + len(index)
     names_start = entries_start + entries_size
     data_start = names_start + len(names)
-    table, data, name_offset = [], b"", 0
-    for name, payload in files:
-        table.append(ENTRY.pack(len(data), name_offset, len(payload), len(payload), int(name in compressed)))
-        name_offset += len(name.encode("utf-8")) + 1
+    table, data = [], b""
+    for position, (name, payload) in enumerate(files):
+        table.append(ENTRY.pack(len(data), positions[position], len(payload), len(payload),
+                                int(name in compressed)))
         data += payload
     header = HEADER.pack(MAGIC, VERSION, index_start, entries_start, names_start, data_start,
                          len(index), entries_size, len(names), len(data))

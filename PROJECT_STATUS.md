@@ -23,7 +23,7 @@ interpreter is claimed.
 | The Secret of Monkey Island | DOS VGA floppy, SCUMM v4 | Verified with the owner's files |
 | Monkey Island 2: LeChuck's Revenge | DOS VGA, SCUMM v5 | Verified with the owner's files |
 | Monkey Island 2: LeChuck's Revenge | Classic files inside the Steam Special Edition's `monkey2.pak` | Byte-identical to the owner's DOS VGA files (SHA-256, owner, 13 December 2026); opened through the pak reader ([format note](docs/research/KAPL_PAK_FORMAT_20261213.md)) |
-| The Secret of Monkey Island | Steam Special Edition `monkey1.pak` | Not supported; [report](docs/research/MI1_SE_PAK_REPORT_20261213.md) |
+| The Secret of Monkey Island | Steam Special Edition `monkey1.pak` | Not supported: a different release (SCUMM v5-layout `monkey1.000/.001`, not the floppy v4 files); [report](docs/research/MI1_SE_PAK_REPORT_20261213.md) |
 
 Every other release, language and platform is untested. Special Edition media stays parked.
 

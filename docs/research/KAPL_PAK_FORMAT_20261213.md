@@ -14,7 +14,8 @@ third-party source code was consulted or copied.
 | Owner's directory dump of `monkey2.pak` (`monkey2_pak_contents.json`): magic `KAPL`, version 1.0, 20-byte entries `[data_offset, unknown, size, size_dup, compressed_flag]`, names null-terminated in entry order, data start 193574, 2884 entries (top-level groups rooms, ui, costumes, fonts, save, art, shaders, localization, classic, hints) | Owner, 13 December 2026, `D:\SteamLibrary\steamapps\common\Monkey2\monkey2.pak` (about 482 MB) | ARCHIVE DECODED (owner) |
 | `classic/en/monkey2.000`: 11,135 bytes at offset 1,391,288, uncompressed. `classic/en/monkey2.001`: 9,080,329 bytes at offset 1,402,423, uncompressed | same | ARCHIVE DECODED (owner) |
 | Both byte ranges, extracted by hand, have the same SHA-256 as the owner's DOS VGA files (`MONKEY2.000` `cde7aa89…9033f1`, `MONKEY2.001` `ad045372…43819e`). The same hashes match the `mi2.zip` copy in the project files (checked in the cloud, 13 December). `inspect` on the extracted pair: monkey2, 110 rooms, 127 cycles in 21 rooms, 158 multi-state OBIM, links 646 linked, 142 unused, 0 failed | Owner, 13 December 2026 | ARCHIVE DECODED, hash-identical |
-| Header field order beyond magic and version | Header bytes from the owner's pak (requested 13 December) | **Pending**: see below |
+| Header bytes of the owner's `monkey2.pak` (first 64 bytes, read on the owner's PC, 13 December): `4b 41 50 4c 00 00 80 3f 28 00 00 00 38 2d 00 00 88 0e 01 00 26 f4 02 00 10 2d 00 00 50 e1 00 00 9e e5 01 00 18 89 27 1e`, read as 40, 11576, 69256, 193574, 11536, 57680, 124318, 505907480 | Owner's PC, 13 December 2026 | ARCHIVE DECODED |
+| `Monkey1.pak` (1,242,812,968 bytes, 2,599 entries) reads with the same layout and every check passing | Owner's PC, 13 December 2026 | ARCHIVE DECODED |
 
 ## Layout as the reader reads it
 
@@ -36,11 +37,16 @@ All integers little-endian.
 Entry (20 bytes): data offset relative to the data start, name offset relative to the name table
 start, size, size again, compressed flag (0 or 1). The index region is not interpreted.
 
-**Status of this layout: hypothesis until the owner's header bytes confirm it.** The two facts it
-rests on that the owner's JSON does not state are (a) the order of the eight header fields and
-(b) whether an entry's data offset is relative to the data start or absolute. The second field of an
-entry is read as the name's offset in the name table; the reader checks this against the actual
-position of each name and refuses the pak if any one differs.
+**Status of this layout: confirmed for the header** by the owner's bytes above. The four regions are
+contiguous: index 40 + 11,536 = entry table 11,576; + 57,680 (2,884 × 20) = name table 69,256;
++ 124,318 = data start 193,574 (the owner's data_start); + 505,907,480 = 506,101,054 bytes, the pak's
+size (about 482 MB). The second entry field is the name's offset in the name table, **but names are
+not stored in entry order** (entry 0 of monkey2.pak names offset 21,507; the first run of the reader
+refused the pak with `PAK_NAME_OFFSET` because it assumed entry order). The reader now reads each
+name at its recorded offset and requires the entries to use every name start in the table exactly
+once. Whether data offsets are relative to the data start is settled by the hashes: on monkey1.pak
+the reported offset is data_offset + 192,860 (its data start), and the MI2 classic files must match
+the owner's verified hashes when read this way (the rerun on the owner's PC checks it).
 
 The reader cannot read a pak wrongly without noticing, because every field is checked against the
 others: all four regions must lie inside the file and must not overlap; the entry table size must be

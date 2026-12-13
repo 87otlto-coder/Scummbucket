@@ -57,6 +57,7 @@ class SceneEditor(ttk.Frame):
         self.serial = 0
         self.drag_layer = None
         self.drag_asset = None
+        self.palette = {}
         self.view = CanvasView()
         self.pan_origin = None
         self.space_down = False

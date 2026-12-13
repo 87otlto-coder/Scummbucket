@@ -305,3 +305,17 @@ class ScaleOverTimeTests(unittest.TestCase):
         spec, _ = encode_scene(scene)
         self.assertEqual(spec["version"], 5)
         self.assertEqual(spec["scale_motion"], {"layer-1": {"times": [0, 50], "percent": [20, 100]}})
+
+
+class EditorInitTests(unittest.TestCase):
+    def test_palette_exists_before_a_scene_is_opened(self):
+        """Clicking the asset list with no scene open must not fail (drop_asset reads self.palette)."""
+        import ast
+        from pathlib import Path
+        source = Path(__file__).resolve().parent.parent / "scummbucket" / "workbench_editor.py"
+        tree = ast.parse(source.read_text(encoding="utf-8"))
+        editor = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "SceneEditor")
+        init = next(n for n in editor.body if isinstance(n, ast.FunctionDef) and n.name == "__init__")
+        assigned = {t.attr for n in ast.walk(init) if isinstance(n, ast.Assign)
+                    for t in n.targets if isinstance(t, ast.Attribute)}
+        self.assertTrue({"palette", "asset_details", "drag_asset"} <= assigned)

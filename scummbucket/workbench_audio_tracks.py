@@ -12,14 +12,14 @@ CUE_COLOURS = {"observed": "#7fd18b", "decoded": "#78b4e8", "suggested": "#e8d27
 
 
 def build_audio_panel(editor, parent):
-    ttk.Label(parent, text="Audio tracks", font=("Segoe UI Semibold", 13)).pack(anchor="w", pady=(10, 0))
+    """The Audio tracks section body (its fold-open header is built by the editor)."""
     columns = ("start", "gain", "muted")
     tree = ttk.Treeview(parent, columns=columns, show="tree headings", height=3, selectmode="browse")
     tree.heading("#0", text="Track")
-    tree.column("#0", width=110)
-    for column, text, width in (("start", "Start ms", 60), ("gain", "Gain %", 50), ("muted", "Muted", 45)):
+    tree.column("#0", width=95, stretch=True)
+    for column, text, width in (("start", "Start", 52), ("gain", "Gain", 42), ("muted", "Mute", 42)):
         tree.heading(column, text=text)
-        tree.column(column, width=width, anchor="e")
+        tree.column(column, width=width, anchor="e", stretch=False)
     tree.pack(fill="x")
     tree.bind("<<TreeviewSelect>>", lambda _: populate(editor))
     editor.audio_tree = tree
@@ -106,6 +106,7 @@ def add_wav(editor):
     path = filedialog.askopenfilename(parent=editor, title="Add a WAV track", filetypes=[("WAV", "*.wav")])
     if path:
         add_track(editor, audio_mix.track_from_file(path, editor.position))
+        editor.open_section("audio")
 
 
 def add_selected_sound(editor):
@@ -120,6 +121,7 @@ def add_selected_sound(editor):
         raise ValueError("Choose a WAV version of the sound in Explore (a native render or packaged WAV)")
     path = app.library.media_path(asset, role)
     add_track(editor, audio_mix.track_from_file(path, editor.position, f"{asset.key} · {label}"))
+    editor.open_section("audio")
 
 
 def apply_track(editor):

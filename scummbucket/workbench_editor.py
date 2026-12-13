@@ -30,6 +30,8 @@ from .workbench_text_source import ROLE as TEXT_ROLE, FontPackageSource
 from .text_layer import default_settings as default_text_settings, text_codes
 from .workbench_text import text_dialog
 from . import workbench_audio_tracks as audio_tracks
+from . import panel_sections
+from .audio_mix import is_blank
 
 
 class SceneEditor(ttk.Frame):
@@ -108,6 +110,8 @@ class SceneEditor(ttk.Frame):
         props.bind("<Configure>", lambda _: property_canvas.configure(scrollregion=property_canvas.bbox("all")))
         property_canvas.bind("<Configure>", lambda event: property_canvas.itemconfigure(property_window, width=event.width))
         property_canvas.bind("<MouseWheel>", lambda event: property_canvas.yview_scroll(-event.delta // 120, "units"))
+        self.property_canvas = property_canvas
+        bodies = self.build_sections(props)
 
         ttk.Label(sidebar, text="Layers").pack(anchor="w")
         self.layers = ttk.Treeview(sidebar, show="tree", height=5, selectmode="extended")
@@ -186,7 +190,7 @@ class SceneEditor(ttk.Frame):
                                   command=self.seek)
         self.scrubber.pack(fill="x", padx=8)
 
-        ttk.Label(props, text="Layer properties", font=("Segoe UI Semibold", 13)).pack(anchor="w")
+        props = bodies["layer"]
         self.layer_source_note = tk.StringVar()
         ttk.Label(props, textvariable=self.layer_source_note, wraplength=225).pack(anchor="w")
         settings = ttk.Frame(props)
@@ -237,7 +241,7 @@ class SceneEditor(ttk.Frame):
                                 command=lambda selected=kind: self.use_action(selected))
             button.pack(side="left", padx=(0, 4))
             self.default_actions[kind] = button
-        ttk.Label(props, text="Camera", font=("Segoe UI Semibold", 13)).pack(anchor="w", pady=(10, 0))
+        props = bodies["camera"]
         camera = ttk.Frame(props)
         camera.pack(fill="x")
         self.camera_width = tk.StringVar()
@@ -250,7 +254,8 @@ class SceneEditor(ttk.Frame):
         ttk.Button(props, text="Reset camera", command=self.reset_camera).pack(anchor="w")
         ttk.Button(props, text="Close camera path", command=self.close_camera_path).pack(anchor="w", pady=4)
         ttk.Button(props, text="Loop path tools…", command=self.path_tools).pack(anchor="w", pady=4)
-        audio_tracks.build_audio_panel(self, props)
+        audio_tracks.build_audio_panel(self, bodies["audio"])
+        self.apply_sections()
 
         timeline = ttk.Frame(self)
         timeline.pack(before=panes, side="bottom", fill="x", pady=(8, 0))
@@ -287,6 +292,62 @@ class SceneEditor(ttk.Frame):
         for label, action in (("Set waypoint", self.set_waypoint), ("Use playhead", self.use_playhead),
                               ("Remove waypoint", self.remove_waypoint), ("Patrol return", self.patrol)):
             ttk.Button(buttons, text=label, command=action).pack(side="left", padx=(0, 4))
+
+    def build_sections(self, props):
+        """Fold-open headers for the side panel's groups; returns each group's body frame."""
+        style = ttk.Style(self)
+        style.configure("Section.TButton", anchor="w", font=("Segoe UI Semibold", 12))
+        self.section_kind = "picture"
+        self.accordion = tk.BooleanVar(value=panel_sections.load(self.app.preferences.data)["accordion"])
+        option = ttk.Checkbutton(props, text="Only one section open at a time", variable=self.accordion,
+                                 command=self.change_accordion)
+        option.pack(anchor="w", pady=(0, 4))
+        attach(option, "On: opening a section folds the others, so the one in use stays in view")
+        self.section_headers, self.section_bodies = {}, {}
+        for name in panel_sections.SECTIONS:
+            holder = ttk.Frame(props)
+            holder.pack(fill="x", pady=(2, 0))
+            header = ttk.Button(holder, text=panel_sections.header_text(name, False), style="Section.TButton",
+                                command=lambda name=name: self.toggle_section(name))
+            header.pack(fill="x")
+            header.bind("<Return>", lambda _, name=name: self.toggle_section(name))
+            body = ttk.Frame(holder, padding=(6, 2, 0, 6))
+            self.section_headers[name], self.section_bodies[name] = header, body
+        return self.section_bodies
+
+    def section_state(self):
+        return panel_sections.load(self.app.preferences.data)
+
+    def open_sections(self):
+        return self.section_state()["open"][self.section_kind]
+
+    def store_sections(self, opened=None, accordion=None):
+        state = panel_sections.update(self.section_state(), self.section_kind, opened, accordion)
+        self.app.preferences.save(panel_sections.save(self.app.preferences.data, state))
+        self.apply_sections()
+
+    def toggle_section(self, name):
+        opened = self.open_sections()
+        self.store_sections(panel_sections.toggle(opened, name, self.accordion.get()))
+        if name not in opened and self.accordion.get():
+            self.property_canvas.yview_moveto(0)
+
+    def open_section(self, name):
+        opened = self.open_sections()
+        if name not in opened:
+            self.toggle_section(name)
+
+    def change_accordion(self):
+        self.store_sections(accordion=self.accordion.get())
+
+    def apply_sections(self):
+        opened = self.open_sections()
+        for name, body in self.section_bodies.items():
+            self.section_headers[name].configure(text=panel_sections.header_text(name, name in opened))
+            if name in opened:
+                body.pack(fill="x")
+            else:
+                body.pack_forget()
 
     def open_components(self):
         if not self.model:
@@ -347,6 +408,8 @@ class SceneEditor(ttk.Frame):
         hidden = hidden_room_tracks(base, flags, lambda cost: source_library.semantics(
             AssetId(asset.game, asset.edition, f"costume:{cost}"))["classification"])
         self.title_line.configure(text=f"{asset.game} · {asset.key} · {base.background.width} × {base.background.height}")
+        self.section_kind = panel_sections.scene_kind(is_blank(asset))
+        self.apply_sections()
         model = Composition(asset, base, base.duration_ms, mask,
                             camera_points=dict(zip(base.camera_track.times, base.camera_track.positions))
                             if base.camera_track else {0: base.camera},

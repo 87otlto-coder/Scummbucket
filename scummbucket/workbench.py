@@ -2126,8 +2126,8 @@ class Workbench:
         editor.start_room(asset, audio_mix.blank_scene(key), None, self.libraries[label], self.paths[label],
                           {"blank": [width, height]})
         self.tabs.select(self.create_tab)
-        self.status.set("Blank scene ready. Add audio tracks in the Audio panel (Add WAV… or Add selected sound); "
-                        "layers and text can be added as usual.")
+        self.status.set("Blank scene ready. Add audio in the Audio tracks section on the right (Add WAV… or Add "
+                        "selected sound); layers and text can be added as usual.")
 
     def new_from_room(self):
         self.tabs.select(0)

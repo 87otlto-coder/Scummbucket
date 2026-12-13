@@ -32,7 +32,10 @@ MI2 uses would parse this file layout (the probe shows the same block types as M
 but they expect `MONKEY2.*` names and carry MI2 assumptions, and none of MI1's evidence would carry
 over without remapping or re-deriving it.
 
-## Options (owner to choose; nothing built)
+## Options
+
+**Owner decision, 13 December 2026: option 1, stay on the floppy release.** Nothing is built for the
+MI1 SE classic data; the pak stays listable and is refused for import with a clear message.
 
 1. **Stay on the floppy release** (recommended for now). No work. The SE MI1 pak is listed by
    `pak-list` and refused for import with a message naming its classic files.

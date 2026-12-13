@@ -34,7 +34,7 @@ for the combined command-line tools, including `panorama` and
 
 This branch brings the upstream visual research history into the Workbench
 base. Its research tools include independent depth-plane reconstruction,
-observed event replay, native indexed export and optional BigR adapters.
+observed event replay and native indexed export.
 The existing Workbench uses its existing preview and composition paths
 while those interfaces await the later integration phase. Read the
 [integration checkpoint](docs/research/RESEARCH_WORKBENCH_INTEGRATION.md)

@@ -18,6 +18,7 @@ from .inspector import _read_pair
 from .mi2_audio_render import HARDWARE_NAMES, audition_wav, render_hardware
 from .object_relationship_audit import audit_v5
 from .workbench_import import checked_archive
+from .workbench_font_tools import add_font_tools
 
 
 def matching_archive(source, asset, library):
@@ -188,6 +189,7 @@ def font_dialog(app, asset, metadata, archive, native):
     button = ttk.Button(panel, text="Export glyph package…", command=export)
     button.pack(anchor="w", pady=4)
     ttk.Label(panel, textvariable=message, wraplength=500).pack(anchor="w")
+    add_font_tools(app, dialog, panel, asset, metadata, archive, native, mapping, message)
     render()
 
 

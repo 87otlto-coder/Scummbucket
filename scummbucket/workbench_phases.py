@@ -232,7 +232,8 @@ def apply_phase(context, document, room_id, chosen, runs, *, external_actors=Fal
             states[row["object"]] = row["state"]
         elif isinstance(row.get("object"), dict) and row.get("state") == 0:
             # setState(Local[n], 0) in a loop: reset the objects this script's sequences animate.
-            animated = {run["object"] for run in runs or () if _started_by(run, row["script"], callers)}
+            animated = {obj for run in runs or () if _started_by(run, row["script"], callers)
+                        for obj in (run.get("objects") or [run["object"]])}  # random loops list several
             for obj in animated:
                 states[obj] = 0
             if animated:

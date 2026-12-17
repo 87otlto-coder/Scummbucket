@@ -10,6 +10,21 @@ from .font_decode import preview_colors, render_glyph_run
 from .game_archive import open_archive
 
 PIXEL_UNITS = 64
+GAME_SHORT_NAMES = {"monkey": "MI1", "monkey2": "MI2"}
+FAMILY_CHARACTERS = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 -")
+
+
+def default_family(game, font_id, *, edited=False):
+    """A short family name Windows can list and install side by side, e.g. ``MI2 Font 1``."""
+    return f"{GAME_SHORT_NAMES.get(game, game)} Font {font_id}{' Edited' if edited else ''}"[:31].strip()
+
+
+def check_family(name):
+    """Windows (GDI) font family names are at most 31 characters; keep them to plain letters and digits."""
+    name = " ".join(str(name).split())
+    if not 1 <= len(name) <= 31 or not set(name) <= FAMILY_CHARACTERS:
+        raise ValueError("A Windows font name needs 1 to 31 letters, digits, spaces or hyphens")
+    return name
 
 
 def character_mapping(font, supplied=None):
@@ -81,7 +96,13 @@ def glyph_contours(glyph):
         yield contour
 
 
-def outline_font(font, mapping, name, *, ttf):
+def outline_font(font, mapping, name, *, ttf, description=None):
+    """An installable TrueType (``ttf``) or CFF OpenType font of the pixel silhouettes.
+
+    The metadata follows what Windows 11 expects of an installable Regular face: Windows name
+    records, OS/2 version 4 with the REGULAR style bit and code page bits worked out from the
+    character map, and (TrueType) a ``gasp`` table that asks for no smoothing so pixels stay
+    square. ``description`` (name ID 10) carries the provenance."""
     try:
         from fontTools.fontBuilder import FontBuilder
         from fontTools.pens.t2CharStringPen import T2CharStringPen
@@ -123,9 +144,12 @@ def outline_font(font, mapping, name, *, ttf):
     font_obj.recalcTimestamp = False
     builder.setupGlyphOrder(list(outlines))
     builder.setupCharacterMap({value: names[code] for code, value in mapping.items()})
-    builder.setupNameTable({"familyName": name, "styleName": "Regular",
-                            "uniqueFontIdentifier": name, "fullName": name,
-                            "psName": name.replace(" ", "-"), "version": "Version 1.0"})
+    name = check_family(name)
+    records = {"familyName": name, "styleName": "Regular", "uniqueFontIdentifier": f"ScummBucket: {name}",
+               "fullName": name, "psName": name.replace(" ", "-"), "version": "Version 1.000"}
+    if description:
+        records["description"] = description
+    builder.setupNameTable(records)
     if ttf:
         builder.setupGlyf(outlines)
     else:
@@ -133,8 +157,17 @@ def outline_font(font, mapping, name, *, ttf):
                          outlines, {})
     builder.setupHorizontalMetrics(metrics)
     builder.setupHorizontalHeader(ascent=ascent, descent=descent)
-    builder.setupOS2(sTypoAscender=ascent, sTypoDescender=descent,
-                     usWinAscent=ascent, usWinDescent=-descent)
+    builder.setupOS2(version=4, sTypoAscender=ascent, sTypoDescender=descent, sTypoLineGap=0,
+                     usWinAscent=ascent, usWinDescent=-descent, achVendID="NONE",
+                     fsSelection=0x40 | 0x80)  # REGULAR, USE_TYPO_METRICS
+    font_obj["OS/2"].recalcCodePageRanges(font_obj)
+    if ttf:
+        from fontTools.ttLib import newTable
+
+        gasp = newTable("gasp")
+        gasp.version = 1
+        gasp.gaspRange = {0xFFFF: 0}  # no grid-fitting or smoothing at any size
+        font_obj["gasp"] = gasp
     builder.setupPost()
     output = BytesIO()
     builder.save(output)
@@ -173,7 +206,7 @@ def export_native_font(archive, font_id, output, *, formats=(), supplied_mapping
 
         for name, data, _ in font_media(font, dict(row, source_offset=row["offset"]), True):
             write(name, data)
-        family = f"ScummBucket {archive.game} {archive.edition} {font_id:03}"
+        family = default_family(archive.game, font_id)
         for fmt in dict.fromkeys(formats):
             if fmt not in {"ttf", "otf"}:
                 raise ValueError(f"Unsupported font format {fmt}")

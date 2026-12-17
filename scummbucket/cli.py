@@ -33,6 +33,11 @@ def main(argv=None) -> int:
     font.add_argument("--format", action="append", choices=("ttf", "otf"), default=[])
     font.add_argument("--mapping", type=Path, help="JSON map from decimal source codes to Unicode characters")
     font.add_argument("--preview-codes", type=int, nargs="+", default=[])
+    winfonts = sub.add_parser("windows-fonts", help="Every game font as a Windows-installable TrueType (.ttf) file")
+    winfonts.add_argument("archive", type=Path)
+    winfonts.add_argument("--output-dir", type=Path, required=True, help="New folder for the .ttf files")
+    winfonts.add_argument("--private-use-only", action="store_true",
+                          help="Do not apply the suggested ASCII map (glyphs stay at U+E000 + code)")
     batch = sub.add_parser("batch", help="Resume native exports and build a verified portable catalogue")
     batch.add_argument("archive", type=Path)
     batch.add_argument("--output-dir", type=Path, required=True)
@@ -321,6 +326,26 @@ def main(argv=None) -> int:
             return 2
         print(f"Wrote {len(report['files'])} files to {args.output_dir}")
         return 0
+
+    if args.command == "windows-fonts":
+        from .font_package import export_windows_fonts
+        from .game_archive import open_archive
+
+        try:
+            manifest = export_windows_fonts(open_archive(args.archive), args.output_dir,
+                                            suggest_ascii=not args.private_use_only)
+        except (OSError, ValueError) as exc:
+            print(f"Windows font export failed: {exc}", file=sys.stderr)
+            return 2
+        for row in manifest["fonts"]:
+            if row["status"] == "success":
+                print(f"font {row['font_id']}: {row['file']} ({row['characters']} characters, "
+                      f"{row['ascii_characters']} ASCII, crisp at {row['line_height_px']} px)")
+            else:
+                print(f"font {row['font_id']}: FAILED {row['error']}", file=sys.stderr)
+        print(f"Wrote {manifest['summary']['success']} fonts to {args.output_dir}; "
+              "right-click the .ttf files in Explorer and choose Install")
+        return 0 if not manifest["summary"]["failed"] else 1
 
     if args.command == "batch":
         from .asset_batch import CATEGORIES, run_batch

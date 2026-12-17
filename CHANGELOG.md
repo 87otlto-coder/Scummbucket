@@ -10,7 +10,7 @@ no game data; every asset comes from the files you import.
 
 ## [Unreleased]
 
-## [0.1.0] - not yet released
+## [0.1.0] - 2026-12-17
 
 First versioned Windows release: a setup program, `ScummBucket-0.1.0-setup.exe`, that installs
 `ScummBucket.exe` (the Workbench) and `scummbucket-cli.exe` (the command-line tools) for your user

@@ -102,7 +102,8 @@ Every other release, language and platform is untested. Special Edition media st
   per-user Inno Setup installer (owner's choice: installer only, no ZIP) built by
   `packaging/windows/build_release.ps1` and the Windows release workflow
   (tag `v<version>` → draft GitHub release, published by the owner). See
-  [docs/RELEASING.md](docs/RELEASING.md). No release tagged yet.
+  [docs/RELEASING.md](docs/RELEASING.md). The owner installed, launched and uninstalled the 0.1.0
+  test build on Windows (17 December 2026). No release tagged yet.
 - **Owner reviews**: costume identifications in `scummbucket/curated_semantics.json`, 30 by the
   owner so far (25 MI1, 5 MI2), each with its script evidence.
 

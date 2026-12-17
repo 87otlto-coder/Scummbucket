@@ -91,6 +91,36 @@ def add_font_tools(app, dialog, panel, asset, metadata, archive, native, mapping
             message.set(f"Wrote {report['fnt']} and {Path(report['png']).name}: {report['glyphs']} glyphs; "
                         f"base {report['base']} is {report['base_note']}; kerning: {report['kerning_note']}")
 
+    def export_windows_font():
+        from tkinter import simpledialog
+        from .font_studio import default_family
+
+        package = current()
+        provenance = package["provenance"]
+        family = simpledialog.askstring(
+            "Windows font name", "Font name shown in Windows and Word (up to 31 letters, digits, spaces):",
+            parent=dialog, initialvalue=default_family(provenance["game"], provenance["font_id"],
+                                                       edited=bool(provenance.get("edits"))))
+        if not family:
+            return
+        output = filedialog.asksaveasfilename(parent=dialog, title="Save Windows font (.ttf)",
+                                              defaultextension=".ttf", initialfile=f"{family.strip()}.ttf",
+                                              filetypes=[("TrueType font", "*.ttf")])
+        if output:
+            report = fp.export_windows_font(package, output, family=family)
+            message.set(windows_font_message(report, output))
+
+    def export_all_windows_fonts():
+        parent = filedialog.askdirectory(parent=dialog, title="Folder to put a new fonts folder in")
+        if not parent:
+            return
+        output = Path(parent) / f"{asset.game}-windows-fonts"
+        manifest = fp.export_windows_fonts(archive, output, suggest_ascii=ascii_map.get())
+        failed = [str(row["font_id"]) for row in manifest["fonts"] if row["status"] != "success"]
+        message.set(f"Wrote {manifest['summary']['success']} Windows fonts to {output}. Select the .ttf files "
+                    "in Explorer, right-click and choose Install." +
+                    (f" FAILED: fonts {', '.join(failed)} (see manifest.json)" if failed else ""))
+
     def show_metrics():
         report = fp.metrics(current())
         window = tk.Toplevel(dialog)
@@ -160,6 +190,14 @@ def add_font_tools(app, dialog, panel, asset, metadata, archive, native, mapping
                     command=lambda: state.__setitem__("package", None) if state["package"] and
                     not state["package"]["provenance"].get("edits") else None).pack(side="left", padx=8)
     row = ttk.Frame(tools)
+    row.pack(fill="x", pady=(4, 0))
+    ttk.Label(row, text="Windows 11 font:").pack(side="left", padx=(0, 4))
+    for label, action in (("This font as .ttf…", export_windows_font),
+                          ("All game fonts as .ttf…", export_all_windows_fonts)):
+        ttk.Button(row, text=label, command=guarded(action)).pack(side="left", padx=(0, 4))
+    ttk.Label(row, text="(installable: right-click › Install)",
+              foreground="#9a978f").pack(side="left")
+    row = ttk.Frame(tools)
     row.pack(fill="x", pady=4)
     for label, action in (("Metrics…", show_metrics), ("BMFont…", export_bmfont), ("Kerning JSON…", load_kerning),
                           ("Save font package…", save_package)):
@@ -170,6 +208,15 @@ def add_font_tools(app, dialog, panel, asset, metadata, archive, native, mapping
                           ("Import atlas…", import_atlas), ("Open package…", open_package)):
         ttk.Button(row, text=label, command=guarded(action)).pack(side="left", padx=(0, 4))
     return state
+
+
+def windows_font_message(report, output):
+    sizes = ", ".join(f"{px} px" for px in report["pixel_exact_sizes_px"][:3])
+    points = ", ".join(f"{pt:g} pt" for pt in report["pixel_exact_sizes_pt_at_100_percent"][:3])
+    text = (f"Saved {Path(output).name} as \"{report['family']}\" ({report['characters']} characters, "
+            f"{report['ascii_characters']} typeable ASCII). Double-click it and choose Install. "
+            f"Pixel-exact at {sizes} ({points} at 100% Windows scaling); one colour only.")
+    return text + (" " + report["warning"] if report.get("warning") else "")
 
 
 def glyph_editor(parent, package, code, done, cell=18):

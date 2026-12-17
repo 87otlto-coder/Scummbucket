@@ -155,6 +155,15 @@ AdLib, Roland MT-32, and PC Speaker auditions in either edition.
   The decimal-code field is available for native slots. **Export glyph
   package** writes the transparent preview PNG and glyph data. Select TTF
   or OTF to include an installable font using FontTools.
+- **Windows 11 fonts.** In Font Studio choose **This font as .ttf…** (asks for
+  the font name, default `MI2 Font 1`) or **All game fonts as .ttf…** (a new
+  `<game>-windows-fonts` folder with `manifest.json`). Double-click a `.ttf`
+  and choose **Install**, or select several in Explorer, right-click and choose
+  **Install**. With "Map codes 32-126 to ASCII" on (the default) you can type
+  with it in any Windows program. Your glyph edits are included. The font is
+  one colour and is pixel-exact at its line height in pixels and whole
+  multiples (an 8 px font at 6, 12 or 18 pt at 100 % scaling). Command line:
+  `python -m scummbucket windows-fonts <game folder> --output-dir <new folder>`.
 
 ## Error reporting
 

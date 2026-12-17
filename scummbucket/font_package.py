@@ -348,3 +348,104 @@ def export_bmfont(package, output_fnt, *, colours=None):
     _write_new_verified(image, png)
     _write_new_verified(output_fnt, text.encode("utf-8"))
     return dict(report, fnt=str(output_fnt), png=str(image))
+
+
+# -- Windows fonts (.ttf) ------------------------------------------------------------------------
+
+def windows_font(package, *, family=None):
+    """``(ttf bytes, report)``: a TrueType font Windows 11 can install with a double click.
+
+    The outlines are the package's glyphs as square pixel silhouettes (colour slots are not kept:
+    a TTF draws in one colour). Characters follow the package's Unicode map, so with the suggested
+    ASCII map typing ``A`` in any Windows program draws the game's ``A``. One em is the declared
+    line height, so the font is pixel-exact at that size in pixels and at whole multiples of it."""
+    from .font_studio import check_family, default_family, outline_font
+
+    validate(package)
+    provenance = package["provenance"]
+    edited = bool(provenance.get("edits"))
+    family = check_family(family or default_family(provenance["game"], provenance["font_id"], edited=edited))
+    font, mapping = font_of(package), mapping_of(package)
+    height = font["font_height"]
+    ascii_count = sum(1 for value in mapping.values() if 32 <= value <= 126)
+    private = sum(1 for value in mapping.values() if 0xE000 <= value <= 0xF8FF)
+    sha = provenance.get("resource_sha256")
+    description = (f"Glyphs {provenance['glyphs']} from {provenance['game']} {provenance['edition']} font "
+                   f"{provenance['font_id']}" + (f" (resource SHA-256 {sha})" if sha else "") +
+                   ". Monochrome pixel silhouettes; colour slots are not kept. Baseline AUTHORED "
+                   "(declared height). Exported by ScummBucket for personal use.")
+    data = outline_font(font, mapping, family, ttf=True, description=description)
+    report = {"schema": "scummbucket-windows-font/1", "format": "TrueType (.ttf)", "family": family,
+              "style": "Regular", "glyphs": len(font["glyphs"]), "characters": len(mapping),
+              "ascii_characters": ascii_count, "private_use_characters": private,
+              "line_height_px": height, "units_per_em": max(16, height * 64),
+              "pixel_exact_sizes_px": [height * n for n in (1, 2, 3, 4)],
+              "pixel_exact_sizes_pt_at_100_percent": [height * n * 3 / 4 for n in (1, 2, 3, 4)],
+              "colour": "monochrome silhouette (any non-transparent slot is filled)",
+              "kerning": "not written (classic SCUMM fonts have none; user kerning applies to BMFont and Create only)",
+              "evidence": {"glyph_shapes": provenance["glyphs"], "unicode_mapping": provenance["unicode_mapping"],
+                           "baseline": "AUTHORED (declared height)",
+                           "rendering_hint": "AUTHORED gasp table: no smoothing"},
+              "provenance": provenance, "package_name": package.get("name"),
+              "sha256": sha256(data).hexdigest()}
+    if not ascii_count:
+        report["warning"] = ("No character is mapped to ASCII: every glyph sits in the Unicode private-use area "
+                             "(U+E000 + code), so typing on a keyboard will not reach it. Use the suggested ASCII map.")
+    return data, report
+
+
+def export_windows_font(package, output, *, family=None):
+    """Write ``output`` (a new ``.ttf``) and ``output.json`` beside it with the report. Never overwrites."""
+    from .extraction import _write_new_verified
+
+    output = Path(output)
+    if output.suffix.lower() != ".ttf":
+        output = output.with_name(output.name + ".ttf")
+    sidecar = output.with_name(output.name + ".json")
+    if output.exists() or sidecar.exists():
+        raise FileExistsError(f"{output.name} or {sidecar.name} already exists")
+    data, report = windows_font(package, family=family)
+    report = dict(report, file=output.name)
+    _write_new_verified(output, data)
+    _write_new_verified(sidecar, (json.dumps(report, indent=2) + "\n").encode("utf-8"))
+    return report
+
+
+def export_windows_fonts(archive, output_dir, *, suggest_ascii=True):
+    """Every font of a game as Windows ``.ttf`` files in a new folder, plus ``manifest.json``.
+
+    Fonts that fail are listed with their error; the others are still written."""
+    from tempfile import TemporaryDirectory
+    from .extraction import _write_new_verified
+
+    output_dir = Path(output_dir)
+    if output_dir.exists():
+        raise FileExistsError(output_dir)
+    output_dir.parent.mkdir(parents=True, exist_ok=True)
+    rows = []
+    with TemporaryDirectory(prefix=".fonts-", dir=output_dir.parent) as temporary:
+        staged = Path(temporary) / "fonts"
+        staged.mkdir()
+        for row in archive.fonts():
+            font_id = row["id"]
+            try:
+                package = package_from_font(archive.font(row), game=archive.game, edition=archive.edition,
+                                            font_id=font_id, resource_sha256=row.get("sha256"),
+                                            suggest_ascii=suggest_ascii)
+                data, report = windows_font(package)
+                name = f"{report['family']}.ttf"
+                _write_new_verified(staged / name, data)
+                rows.append(dict(report, file=name, font_id=font_id, status="success"))
+            except (OSError, ValueError, KeyError) as exc:
+                rows.append({"font_id": font_id, "status": "failed", "error": str(exc)})
+        manifest = {"schema": "scummbucket-windows-fonts/1", "game": archive.game, "edition": archive.edition,
+                    "sources": archive.sources, "unicode_mapping": "explicit map plus suggested ASCII 32-126"
+                    if suggest_ascii else "explicit map and reversible private-use defaults",
+                    "install": "Select the .ttf files in Explorer, right-click and choose Install "
+                               "(or Install for all users).",
+                    "summary": {"success": sum(r["status"] == "success" for r in rows),
+                                "failed": sum(r["status"] == "failed" for r in rows)},
+                    "fonts": rows}
+        _write_new_verified(staged / "manifest.json", (json.dumps(manifest, indent=2) + "\n").encode("utf-8"))
+        staged.rename(output_dir)
+    return manifest

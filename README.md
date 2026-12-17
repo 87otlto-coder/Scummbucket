@@ -20,8 +20,8 @@ Every other release, language and platform is untested. The Special Edition's re
 audio stay [parked](docs/SPECIAL_EDITION_PARKED.md): the pak reader only copies out the classic data
 files, into ScummBucket's own local-data folder, and never writes to the Steam folder.
 
-**Windows release:** download `ScummBucket-<version>-windows-x64.zip` from the repository's
-Releases page, unzip it and run `ScummBucket.exe` (no Python needed). How releases are versioned,
+**Windows release:** download `ScummBucket-<version>-setup.exe` from the repository's Releases
+page and run it; ScummBucket appears in the Start menu (no Python or administrator rights needed). How releases are versioned,
 built and checked is in [docs/RELEASING.md](docs/RELEASING.md); changes are in
 [CHANGELOG.md](CHANGELOG.md).
 

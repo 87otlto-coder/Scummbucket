@@ -1,12 +1,13 @@
 name: Windows release
 
-# Builds the portable Windows release ZIP (docs/RELEASING.md).
+# Builds the ScummBucket Windows installer (docs/RELEASING.md) and tests it: install, start the
+# Workbench, uninstall.
 # - Pull requests touching packaging: build and smoke-test only. No upload; the unit tests run in
 #   python-tests.yml, so they are skipped here.
-# - Manual run: build with tests; upload the ZIP only when "upload" is ticked.
+# - Manual run: build with tests; upload the installer only when "upload" is ticked.
 # - Tag v<version>: build with tests, upload, then create a DRAFT GitHub release. The owner
 #   reviews and publishes it by hand. Nothing is published automatically.
-# Uploaded ZIPs are disposable: 3-day expiry, and only the newest three successful ones are kept
+# Uploaded installers are disposable: 3-day expiry, and only the newest three successful ones are kept
 # (docs/ACTIONS_INCIDENT_2026-11-11.md rule 3). No game data is read or uploaded.
 
 on:
@@ -23,7 +24,7 @@ on:
   workflow_dispatch:
     inputs:
       upload:
-        description: "Upload the ZIP as a workflow artifact (3-day expiry, newest three kept)"
+        description: "Upload the installer as a workflow artifact (3-day expiry, newest three kept)"
         type: boolean
         default: false
 
@@ -35,7 +36,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  ARTIFACT_NAME: scummbucket-windows-portable
+  ARTIFACT_NAME: scummbucket-windows-installer
 
 jobs:
   build:
@@ -60,28 +61,32 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Validate release script syntax with Windows PowerShell 5.1
         shell: powershell
-        run: ./packaging/windows/build_release.ps1 -CheckSyntax
+        run: |
+          ./packaging/windows/build_release.ps1 -CheckSyntax
+          ./packaging/windows/test_installer.ps1 -Setup x -Version x -CheckSyntax
       - name: Build, test and package
         shell: pwsh
         run: |
           $skip = @{}
           if ($env:GITHUB_EVENT_NAME -eq 'pull_request') { $skip.SkipTests = $true }
           ./packaging/windows/build_release.ps1 -OutputDir "$env:RUNNER_TEMP\release" @skip
-      - name: Show the release contents summary
+      - name: Install, start and uninstall the built installer
         shell: pwsh
         run: |
-          Get-ChildItem "$env:RUNNER_TEMP\release\*.zip", "$env:RUNNER_TEMP\release\*.sha256" |
-            Format-Table Name, Length
+          $setup = Get-ChildItem "$env:RUNNER_TEMP\release\ScummBucket-*-setup.exe"
+          $version = $setup.Name -replace '^ScummBucket-(.+)-setup\.exe$', '$1'
+          Get-ChildItem "$env:RUNNER_TEMP\release\*-setup.exe*" | Format-Table Name, Length
           Get-Content "$env:RUNNER_TEMP\release\*.sha256"
-      - name: Upload release ZIP (opt-in)
+          ./packaging/windows/test_installer.ps1 -Setup $setup.FullName -Version $version
+      - name: Upload installer (opt-in)
         id: upload
         if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.upload)
         uses: actions/upload-artifact@v7
         with:
           name: ${{ env.ARTIFACT_NAME }}
           path: |
-            ${{ runner.temp }}/release/*.zip
-            ${{ runner.temp }}/release/*.sha256
+            ${{ runner.temp }}/release/*-setup.exe
+            ${{ runner.temp }}/release/*-setup.exe.sha256
           if-no-files-found: error
           retention-days: 3
 
@@ -95,7 +100,7 @@ jobs:
       group: windows-release-artifact-retention
       cancel-in-progress: false
     steps:
-      - name: Keep only the three newest successful release ZIPs
+      - name: Keep only the three newest successful installers
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -134,7 +139,7 @@ jobs:
         uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - name: Download the built ZIP
+      - name: Download the built installer
         uses: actions/download-artifact@v8
         with:
           name: ${{ env.ARTIFACT_NAME }}
@@ -151,6 +156,6 @@ jobs:
           if ($version -match '(a|b|rc)\d+$') { $extra += '--prerelease' }
           gh release create $env:GITHUB_REF_NAME --repo $env:GITHUB_REPOSITORY --draft --verify-tag `
             --title "ScummBucket $version" --notes-file "$env:RUNNER_TEMP\notes.md" @extra `
-            (Get-ChildItem "$env:RUNNER_TEMP\release\*.zip").FullName `
-            (Get-ChildItem "$env:RUNNER_TEMP\release\*.sha256").FullName
+            (Get-ChildItem "$env:RUNNER_TEMP\release\*-setup.exe").FullName `
+            (Get-ChildItem "$env:RUNNER_TEMP\release\*-setup.exe.sha256").FullName
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

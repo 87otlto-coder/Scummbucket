@@ -1,5 +1,6 @@
 """Versioning and Windows release packaging (docs/RELEASING.md). Synthetic: no game files."""
 import contextlib
+import hashlib
 import importlib.util
 import io
 import json
@@ -7,7 +8,6 @@ from pathlib import Path
 import re
 import tempfile
 import unittest
-import zipfile
 
 import scummbucket
 from scummbucket.cli import main as cli_main
@@ -97,48 +97,38 @@ class PackageTests(unittest.TestCase):
             folder = self.folder(temp, {"ScummBucket.exe": b"MZ", "_internal/scummbucket/curated_semantics.json": b"{}"})
             self.assertEqual(package.guard_no_game_data(folder), [])
 
-    def test_zip_is_identical_for_identical_inputs(self):
+    def test_checksum_file(self):
         with tempfile.TemporaryDirectory() as temp:
-            folder = self.folder(Path(temp) / "in", {"b.txt": b"two", "a/c.txt": b"three", "ScummBucket.exe": b"MZ"})
-            first, second = Path(temp) / "1", Path(temp) / "2"
-            first.mkdir(), second.mkdir()
-            sums = [package.write_zip(folder, out / "r.zip", top="ScummBucket-9.9.9", commit_time=1_800_000_000)
-                    for out in (first, second)]
-            self.assertEqual(sums[0], sums[1])
-            self.assertEqual((first / "r.zip").read_bytes(), (second / "r.zip").read_bytes())
-            with zipfile.ZipFile(first / "r.zip") as bundle:
-                self.assertEqual(bundle.namelist(), ["ScummBucket-9.9.9/ScummBucket.exe", "ScummBucket-9.9.9/a/c.txt",
-                                                     "ScummBucket-9.9.9/b.txt"])
-            self.assertEqual((first / "r.zip.sha256").read_text(), f"{sums[0]} *r.zip\n")
-            self.assertFalse((first / "r.zip.partial").exists())
+            setup = Path(temp) / "ScummBucket-9.9.9-setup.exe"
+            setup.write_bytes(b"MZ setup")
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(package.main(["checksum", str(setup)]), 0)
+            expected = hashlib.sha256(b"MZ setup").hexdigest()
+            self.assertEqual((Path(temp) / "ScummBucket-9.9.9-setup.exe.sha256").read_text(),
+                             f"{expected} *ScummBucket-9.9.9-setup.exe\n")
 
-    def test_main_writes_build_info_and_never_overwrites(self):
+    def test_prepare_writes_build_info(self):
         with tempfile.TemporaryDirectory() as temp:
             folder = self.folder(Path(temp) / "frozen", {"ScummBucket.exe": b"MZ"})
             note = Path(temp) / "CHANGELOG.md"
             note.write_text("notes")
-            out = Path(temp) / "out"
-            args = ["--folder", str(folder), "--version", "9.9.9", "--commit", "abc", "--commit-time", "1800000000",
-                    "--output-dir", str(out), "--skip-smoke", "--notes", str(note)]
+            args = ["prepare", "--folder", str(folder), "--version", "9.9.9", "--commit", "abc",
+                    "--commit-time", "1800000000", "--skip-smoke", "--notes", str(note)]
             with contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(package.main(args), 0)
             info = json.loads((folder / "BUILD-INFO.json").read_text())
             self.assertEqual((info["version"], info["source_commit"], info["contains_game_data"]), ("9.9.9", "abc", False))
+            self.assertEqual(info["source_commit_time_utc"], "2027-01-15T08:00:00Z")
             self.assertEqual({row["path"] for row in info["files"]}, {"ScummBucket.exe", "CHANGELOG.md"})
-            self.assertTrue((out / "ScummBucket-9.9.9-windows-x64.zip").exists())
-            with contextlib.redirect_stderr(io.StringIO()) as err:
-                self.assertEqual(package.main(args), 2)
-            self.assertIn("RELEASE_EXISTS", err.getvalue())
 
     def test_main_stops_on_game_data(self):
         with tempfile.TemporaryDirectory() as temp:
             folder = self.folder(Path(temp) / "frozen", {"ScummBucket.exe": b"MZ", "monkey.000": b"x"})
             with contextlib.redirect_stderr(io.StringIO()) as err:
-                self.assertEqual(package.main(["--folder", str(folder), "--version", "9.9.9", "--commit", "abc",
-                                               "--commit-time", "0", "--output-dir", str(Path(temp) / "out"),
-                                               "--skip-smoke"]), 2)
+                self.assertEqual(package.main(["prepare", "--folder", str(folder), "--version", "9.9.9", "--commit",
+                                               "abc", "--commit-time", "0", "--skip-smoke"]), 2)
             self.assertIn("GAME_DATA_IN_RELEASE: monkey.000", err.getvalue())
-            self.assertFalse((Path(temp) / "out").exists())
+            self.assertFalse((folder / "BUILD-INFO.json").exists())
 
 
 class SelfCheckTests(unittest.TestCase):
@@ -152,6 +142,16 @@ class SelfCheckTests(unittest.TestCase):
         spec = (PACKAGING / "scummbucket.spec").read_text(encoding="utf-8")
         self.assertIn('collect_data_files("scummbucket", include_py_files=True)', spec)
         self.assertIn('collect_submodules("scummbucket")', spec)
+
+    def test_installer_keeps_its_identity_and_user_data(self):
+        script = (PACKAGING / "scummbucket.iss").read_text(encoding="utf-8")
+        tester = (PACKAGING / "test_installer.ps1").read_text(encoding="utf-8")
+        # Changing the AppId would make upgrades install beside the old version.
+        self.assertIn("AppId={{2C9E5525-A625-4256-B4B3-705A2B9E586A}", script)
+        self.assertIn("2C9E5525-A625-4256-B4B3-705A2B9E586A}_is1", tester)
+        self.assertIn("PrivilegesRequired=lowest", script)
+        self.assertIn("OutputBaseFilename=ScummBucket-{#AppVersion}-setup", script)
+        self.assertNotIn("[UninstallDelete]", script)  # settings in %LOCALAPPDATA%\ScummBucket stay
 
     def test_build_requirements_are_pinned_with_hashes(self):
         text = (PACKAGING / "requirements-build.txt").read_text(encoding="utf-8")

@@ -12,16 +12,18 @@ no game data; every asset comes from the files you import.
 
 ## [0.1.0] - not yet released
 
-First versioned Windows release: a portable folder with `ScummBucket.exe` (the Workbench) and
-`scummbucket-cli.exe` (the command-line tools). No Python installation is needed.
+First versioned Windows release: a setup program, `ScummBucket-0.1.0-setup.exe`, that installs
+`ScummBucket.exe` (the Workbench) and `scummbucket-cli.exe` (the command-line tools) for your user
+account, with a Start menu entry and an uninstaller. No Python installation is needed.
 
 ### Release and packaging
 - One version source (`scummbucket/__init__.py`), shown in the Workbench title bar, by
   `--version`, in export provenance and in the release's `BUILD-INFO.json`.
 - `scummbucket self-check` (and `scummbucket-cli.exe self-check`) checks that an installation has
   all of its modules, bundled data and libraries. It reads no game files.
-- Reproducible Windows build (`packaging/windows/build_release.ps1`) with a hash-pinned toolchain,
-  a game-data guard and a smoke test of the frozen program.
+- Windows build (`packaging/windows/build_release.ps1`) with a hash-pinned toolchain, a
+  game-data guard, a smoke test of the frozen program and an Inno Setup installer; CI installs it,
+  starts the Workbench and uninstalls it on every build.
 
 ### What the Workbench does in this release
 - **Import** the original game folder or ZIP (and the classic files inside the MI2 Special

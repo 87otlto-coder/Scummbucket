@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Builds the versioned ScummBucket Windows release ZIP from a clean checkout.
+    Builds the versioned ScummBucket Windows installer from a clean checkout.
 .DESCRIPTION
     1. Refuses a checkout with uncommitted changes (unless -AllowDirty, which marks the build).
     2. Reads the version from scummbucket/__init__.py, the only place it is written.
@@ -9,8 +9,12 @@
     4. Runs the synthetic unit tests with that environment (unless -SkipTests).
     5. Freezes the Workbench and CLI with PyInstaller (packaging/windows/scummbucket.spec).
     6. package_release.py refuses any game data, runs the frozen CLI's --version and
-       self-check, writes BUILD-INFO.json, the ZIP and its .sha256 file.
-    Reads no game files. Nothing is uploaded or published. An existing ZIP is never overwritten.
+       self-check, and writes BUILD-INFO.json into the folder.
+    7. Inno Setup (packaging/windows/scummbucket.iss) builds ScummBucket-<version>-setup.exe;
+       package_release.py writes its .sha256 file.
+    Needs Inno Setup 6 (ISCC.exe; found on PATH or in its usual folders, or pass -Iscc).
+    Reads no game files. Nothing is installed, uploaded or published. An existing setup program
+    is never overwritten. -NoInstaller stops after step 6 (the checked folder).
 .EXAMPLE
     pwsh -File packaging\windows\build_release.ps1
     pwsh -File packaging\windows\build_release.ps1 -OutputDir F:\Dev\SCUMMBUCKET\FIXTURE\OUTPUT\releases
@@ -21,6 +25,8 @@ param(
     [string] $Python = 'python',
     [switch] $SkipTests,
     [switch] $AllowDirty,
+    [string] $Iscc,
+    [switch] $NoInstaller,
     [switch] $CheckSyntax
 )
 
@@ -60,8 +66,26 @@ try {
         throw "Version '$version' is not X.Y.Z or X.Y.Z(a|b|rc)N (docs/RELEASING.md)."
     }
     $numbers = "$($Matches[1]), $($Matches[2]), $($Matches[3]), 0"
-    $zip = Join-Path $OutputDir "ScummBucket-$version-windows-x64.zip"
-    if (Test-Path $zip) { throw "$zip already exists; nothing was overwritten." }
+    $setup = Join-Path $OutputDir "ScummBucket-$version-setup.exe"
+    if (Test-Path $setup) { throw "$setup already exists; nothing was overwritten." }
+
+    $innoVersion = $null
+    if (-not $NoInstaller) {
+        if (-not $Iscc) {
+            $found = Get-Command iscc -ErrorAction SilentlyContinue
+            $candidates = @()
+            if ($found) { $candidates += $found.Source }
+            foreach ($base in @(${env:ProgramFiles(x86)}, $env:ProgramFiles, (Join-Path "$env:LOCALAPPDATA" 'Programs'))) {
+                if ($base) { $candidates += (Join-Path $base 'Inno Setup 6\ISCC.exe') }
+            }
+            $Iscc = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+        }
+        if (-not $Iscc -or -not (Test-Path $Iscc)) {
+            throw 'Inno Setup 6 (ISCC.exe) not found: install it from jrsoftware.org or pass -Iscc <path>.'
+        }
+        $innoVersion = (Get-Item $Iscc).VersionInfo.ProductVersion
+        Write-Output "Inno Setup $innoVersion at $Iscc"
+    }
 
     $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
     $work = Join-Path $OutputDir "build-$version-$stamp"
@@ -84,7 +108,8 @@ try {
     $toolchain = Join-Path $work 'toolchain.json'
     $listed = (& $py -m pip list --disable-pip-version-check --format=json)
     if ($LASTEXITCODE -ne 0) { throw 'pip list failed.' }
-    [IO.File]::WriteAllText($toolchain, ($listed -join "`n"), (New-Object Text.UTF8Encoding $false))
+    $tools = [ordered]@{ python_packages = @(($listed -join "`n") | ConvertFrom-Json); inno_setup = $innoVersion }
+    [IO.File]::WriteAllText($toolchain, ($tools | ConvertTo-Json -Depth 5), (New-Object Text.UTF8Encoding $false))
 
     $versionFile = Join-Path $work 'file_version_info.txt'
     $resource = @"
@@ -114,13 +139,27 @@ VSVersionInfo(
             (Join-Path $PSScriptRoot 'scummbucket.spec')
     }
 
-    Invoke-Checked 'Checking and packaging the release' {
-        & $py -B -I (Join-Path $PSScriptRoot 'package_release.py') `
-            --folder (Join-Path $frozen 'ScummBucket') --version $version --commit $commit `
-            --commit-time $commitTime --toolchain $toolchain --output-dir $OutputDir `
+    $folder = Join-Path $frozen 'ScummBucket'
+    Invoke-Checked 'Checking the frozen folder' {
+        & $py -B -I (Join-Path $PSScriptRoot 'package_release.py') prepare `
+            --folder $folder --version $version --commit $commit `
+            --commit-time $commitTime --toolchain $toolchain `
             --notes (Join-Path $RepoRoot 'CHANGELOG.md') (Join-Path $PSScriptRoot 'README-RELEASE.txt')
     }
-    Write-Output "Release ready: $zip"
+    if ($NoInstaller) {
+        Write-Output "Checked folder (no installer built): $folder"
+        return
+    }
+
+    New-Item -ItemType Directory -Force -Path $OutputDir | Out-Null
+    $fileVersion = ($numbers -replace ' ', '') -replace ',', '.'
+    Invoke-Checked 'Inno Setup' {
+        & $Iscc /Q "/DAppVersion=$version" "/DFileVersion=$fileVersion" "/DSourceDir=$folder" `
+            "/DOutputDir=$OutputDir" "/DSourceCommit=$commit" (Join-Path $PSScriptRoot 'scummbucket.iss')
+    }
+    if (-not (Test-Path $setup)) { throw "Inno Setup reported success but $setup is missing." }
+    Invoke-Checked 'Checksum' { & $py -B -I (Join-Path $PSScriptRoot 'package_release.py') checksum $setup }
+    Write-Output "Installer ready: $setup"
 }
 finally {
     Pop-Location

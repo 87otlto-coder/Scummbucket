@@ -1,12 +1,13 @@
-"""Check and package a frozen ScummBucket folder into the versioned Windows release ZIP.
+"""Check a frozen ScummBucket folder before the installer is built, and checksum the result.
 
-Run by build_release.ps1 after PyInstaller. Each step stops the build on failure:
+Run by build_release.ps1. `prepare` runs after PyInstaller; each step stops the build on failure:
 
 1. guard     refuse the build if any game data or game-derived output is in the folder;
 2. smoke     run the frozen scummbucket-cli: --version must match, self-check must pass;
-3. package   add release notes and BUILD-INFO.json (per-file SHA-256), write
-             ScummBucket-<version>-windows-x64.zip with sorted entries and a fixed
-             timestamp (the source commit's time), and its .sha256 file.
+3. describe  add release notes and BUILD-INFO.json (source commit, toolchain, per-file SHA-256),
+             which the installer then installs with the programs.
+
+`checksum` writes <setup>.sha256 once Inno Setup has built the installer.
 
 Standard library only, so it runs before or without the app's own dependencies.
 """
@@ -18,7 +19,6 @@ import platform
 import subprocess
 import sys
 import time
-import zipfile
 
 # Original game files and media the app produces from them. A release contains code only.
 FORBIDDEN_SUFFIXES = {
@@ -96,38 +96,32 @@ def build_info(folder, *, version, commit, commit_time, toolchain, self_check):
     }
 
 
-def write_zip(folder, archive, *, top, commit_time):
-    """Sorted entries, fixed timestamps, so the archive layout is identical for identical inputs."""
-    stamp = time.gmtime(max(commit_time, 315532800))[:6]  # ZIP cannot store dates before 1980
-    partial = archive.with_name(archive.name + ".partial")
-    with zipfile.ZipFile(partial, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as bundle:
-        for path in release_files(folder):
-            info = zipfile.ZipInfo(f"{top}/{path.relative_to(folder).as_posix()}", date_time=stamp)
-            info.compress_type = zipfile.ZIP_DEFLATED
-            info.external_attr = 0o644 << 16
-            bundle.writestr(info, path.read_bytes())
-    partial.replace(archive)
-    checksum = sha256(archive)
-    archive.with_name(archive.name + ".sha256").write_text(f"{checksum} *{archive.name}\n", encoding="ascii")
+def write_checksum(path):
+    """Write <file>.sha256 beside a release file (the format Get-FileHash users compare by eye)."""
+    path = Path(path)
+    checksum = sha256(path)
+    path.with_name(path.name + ".sha256").write_text(f"{checksum} *{path.name}\n", encoding="ascii")
     return checksum
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--folder", type=Path, required=True, help="PyInstaller output folder (ScummBucket)")
-    parser.add_argument("--version", required=True)
-    parser.add_argument("--commit", required=True)
-    parser.add_argument("--commit-time", type=int, required=True, help="Commit time, Unix seconds")
-    parser.add_argument("--notes", type=Path, nargs="*", default=[], help="Files copied into the release folder")
-    parser.add_argument("--toolchain", type=Path, help="JSON from pip's inspection of the build environment")
-    parser.add_argument("--output-dir", type=Path, required=True)
-    parser.add_argument("--skip-smoke", action="store_true", help="Only for tests of this script")
+    sub = parser.add_subparsers(dest="command", required=True)
+    prepare = sub.add_parser("prepare", help="Guard, smoke-test and describe the frozen folder")
+    prepare.add_argument("--folder", type=Path, required=True, help="PyInstaller output folder (ScummBucket)")
+    prepare.add_argument("--version", required=True)
+    prepare.add_argument("--commit", required=True)
+    prepare.add_argument("--commit-time", type=int, required=True, help="Commit time, Unix seconds")
+    prepare.add_argument("--notes", type=Path, nargs="*", default=[], help="Files copied into the folder")
+    prepare.add_argument("--toolchain", type=Path, help="JSON from pip's inspection of the build environment")
+    prepare.add_argument("--skip-smoke", action="store_true", help="Only for tests of this script")
+    checksum = sub.add_parser("checksum", help="Write <file>.sha256 for a finished release file")
+    checksum.add_argument("file", type=Path)
     args = parser.parse_args(argv)
 
-    archive = args.output_dir / f"ScummBucket-{args.version}-windows-x64.zip"
-    if archive.exists():
-        print(f"ERROR RELEASE_EXISTS: {archive} already exists; nothing was overwritten", file=sys.stderr)
-        return 2
+    if args.command == "checksum":
+        print(f"SHA-256 {write_checksum(args.file)}  {args.file.name}")
+        return 0
     leaked = guard_no_game_data(args.folder)
     if leaked:
         print("ERROR GAME_DATA_IN_RELEASE: " + ", ".join(leaked), file=sys.stderr)
@@ -144,10 +138,7 @@ def main(argv=None):
     info = build_info(args.folder, version=args.version, commit=args.commit, commit_time=args.commit_time,
                       toolchain=toolchain, self_check=report)
     (args.folder / "BUILD-INFO.json").write_text(json.dumps(info, indent=2) + "\n", encoding="utf-8")
-    args.output_dir.mkdir(parents=True, exist_ok=True)
-    checksum = write_zip(args.folder, archive, top=f"ScummBucket-{args.version}", commit_time=args.commit_time)
-    print(f"Wrote {archive} ({archive.stat().st_size:,} bytes, {len(info['files']) + 1} files)")
-    print(f"SHA-256 {checksum}")
+    print(f"Checked {len(info['files'])} files: no game data, self-check passed; wrote BUILD-INFO.json")
     return 0
 
 

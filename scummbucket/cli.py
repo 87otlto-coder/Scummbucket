@@ -24,8 +24,13 @@ from .room23_capture_research import analyze_room23_capture
 
 
 def main(argv=None) -> int:
+    from . import __version__
+
     parser = argparse.ArgumentParser(prog="scummbucket", description="SCUMM resource investigation (initial MI2 DOS scope)")
+    parser.add_argument("--version", action="version", version=f"ScummBucket {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
+    check = sub.add_parser("self-check", help="Check this installation's code, bundled data and libraries (reads no game files)")
+    check.add_argument("--json", action="store_true")
     font = sub.add_parser("font-studio", help="Export native glyphs, preview text and create an OpenType font")
     font.add_argument("archive", type=Path)
     font.add_argument("--font", type=int, required=True)
@@ -295,6 +300,10 @@ def main(argv=None) -> int:
     native.add_argument("--raw-log", required=True)
     native.add_argument("--output-dir", required=True, help="New directory for frames, player and manifest")
     args = parser.parse_args(argv)
+    if args.command == "self-check":
+        from .self_check import main as self_check
+
+        return self_check(as_json=args.json)
     if args.command in ("pak-list", "pak-extract"):
         return _pak_command(args)
     args.pak_source = None

@@ -138,3 +138,15 @@ them; nothing here is re-verified by this summary.
 | All fonts of a game as `.ttf` files in a new folder with `manifest.json`; failures listed, others still written | `font_package.export_windows_fonts`; CLI `scummbucket windows-fonts <game> --output-dir <new folder>` | As above | Implemented | Exposed (Font Studio › All game fonts as .ttf…) | Checked in the cloud on the real files: MI1 floppy 4 fonts, MI2 DOS 8 fonts, all pass OpenType Sanitizer (OTS 9.x) and render with FreeType |
 | Windows metadata for every TTF/OTF ScummBucket writes (also the glyph-package TTF/OTF checkboxes): OS/2 v4, REGULAR + USE_TYPO_METRICS bits, Windows code page bits from the cmap, short family names (`MI2 Font 1`, ≤ 31 characters as GDI requires), provenance in name ID 10 | `font_studio.outline_font`, `default_family`, `check_family` | — | Implemented | Exposed | The glyph-package export's family name changed from `ScummBucket <game> <edition> <id>` (too long for Windows for MI1) to the short name |
 | WOFF/WOFF2 web fonts | — | — | Not implemented | Not exposed | Deferred: Windows cannot install them, and WOFF2 needs the extra `brotli` package. Add on request |
+
+## Versioned Windows release (17 December 2026)
+
+Product packaging, not a research finding; evidence levels do not apply. Details in
+[RELEASING](RELEASING.md).
+
+| Capability | Evidence | Level | Engine | Workbench | Deferred / notes |
+| --- | --- | --- | --- | --- | --- |
+| One version source (`scummbucket/__init__.py`), read by `pyproject.toml`, `--version`, export provenance and the Workbench title | `tests/test_release_packaging.py` | — | Implemented | Exposed (title bar) | — |
+| `self-check`: every module imports, bundled data and sources present, Pillow/fonttools/Tk load; reads no game files | `scummbucket/self_check.py`, CLI `self-check` | — | Implemented | Not exposed (CLI; run by the release build) | Could become Help › About/Diagnostics on request |
+| Portable Windows build (`ScummBucket.exe` + `scummbucket-cli.exe`, Python 3.12 bundled) with hash-pinned toolchain, game-data guard, frozen smoke test, `BUILD-INFO.json`, ZIP with fixed order and timestamps, `.sha256` | `packaging/windows/`; built end to end in the cloud on Linux (same spec and checks); Windows build in the release workflow | — | Implemented | Not applicable | Unsigned (SmartScreen warns). No installer. Executables are not guaranteed byte-identical between builds |
+| Release workflow: PR build check, opt-in manual upload, tag → tests, build, **draft** GitHub release; 3-day artifacts, newest three kept | `.github/workflows/windows-release.yml` | — | Implemented | Not applicable | Publishing a draft is the owner's step. No release has been tagged yet |

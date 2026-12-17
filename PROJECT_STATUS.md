@@ -97,6 +97,11 @@ Every other release, language and platform is untested. Special Edition media st
   no longer clips at narrow widths or 150 % scaling. Export mixed audio… writes WAV, FLAC, OGG or MP3
   (the last three through the external ffmpeg, with chapters and a `.cues.json`); the stitched
   sequence can also write one of those.
+- **Versioned Windows release** (17 December 2026, draft pull request): version 0.1.0 from one
+  source (`scummbucket/__init__.py`, shown in the title bar), `CHANGELOG.md`, `self-check`, a
+  portable ZIP built by `packaging/windows/build_release.ps1` and the Windows release workflow
+  (tag `v<version>` → draft GitHub release, published by the owner). See
+  [docs/RELEASING.md](docs/RELEASING.md). No release tagged yet.
 - **Owner reviews**: costume identifications in `scummbucket/curated_semantics.json`, 30 by the
   owner so far (25 MI1, 5 MI2), each with its script evidence.
 

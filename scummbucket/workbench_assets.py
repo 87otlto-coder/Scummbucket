@@ -13,6 +13,8 @@ from .workbench_costume_state import recovery_options
 
 GAMES = {"monkey": "The Secret of Monkey Island", "monkey2": "Monkey Island 2"}
 EDITIONS = {"dos-vga": "DOS VGA", "dos-vga-floppy": "DOS VGA floppy"}
+# A role "bundle_<name>" is a standalone one-entity compiled scene ZIP written by the optional bridge plugin.
+BUNDLE_ROLE_PREFIX = "bundle_"
 DIRECTION = re.compile(r"scene_costume_(\d+)_(\d+)(?:_initialized)?")
 CATEGORIES = {
     "Unclassified": "unclassified", "Rooms": "room", "Objects": "object", "Fonts": "font", "Audio": "sound",
@@ -183,6 +185,8 @@ def media_options(record, annotation=None, motion=None):
                 label += f" · {classified['name'] or classified['type']} ({classified.get('status', 'user-confirmed')})"
             if motion and role in motion:
                 label += f" · {MOTION_LABELS.get(motion[role], motion[role])}"
+        elif suffix == ".zip" and role.startswith(BUNDLE_ROLE_PREFIX):
+            label = "Bridge animation · " + role.removeprefix(BUNDLE_ROLE_PREFIX)
         elif record["kind"] == "room" and suffix == ".zip" and role.startswith("scene_"):
             label = "Compiled room animation · " + role.removeprefix("scene_")
         elif suffix == ".png" and not role.endswith("thumbnail"):

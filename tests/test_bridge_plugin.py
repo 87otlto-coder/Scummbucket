@@ -114,3 +114,41 @@ class PluginLoaderTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class OverlayHookTests(unittest.TestCase):
+    def test_plugin_overlay_names_and_classifies_assets_while_a_library_is_prepared(self):
+        from types import SimpleNamespace
+
+        from scummbucket.workbench import Workbench
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "catalogue.json"
+            path.write_text(json.dumps({
+                "schema": "mi2-asset-catalogue/1", "game": "bridge-test", "edition": "synthetic", "sources": SOURCES,
+                "coverage": {}, "assets": [{"key": "room:1", "kind": "room", "references": [],
+                                            "metadata": {"id": 1, "source_sha256": ROM}},
+                                           {"key": "object:1:7", "kind": "object", "references": ["room:1"],
+                                            "metadata": {"id": 7, "room": 1}}]}))
+            seen = []
+
+            def provider(document, edition):
+                seen.append((document["game"], edition))
+                if document["game"] != "bridge-test":
+                    return None
+                return {"schema": "scummbucket-semantic-overlay/1", "assets": [
+                    {"game": "bridge-test", "edition": edition, "key": "object:1:7", "classification": "creature",
+                     "display_name": "Goomba", "tags": ["smb3"]}]}
+
+            host = SimpleNamespace(music=SimpleNamespace(indexes={}), object_evidence=SimpleNamespace(document=lambda g, e: None),
+                                   new_library=lambda extra: AssetLibrary(generated_overlays=extra), room_objects={},
+                                   attach_registered_audio=lambda library: None, import_cache=Path(directory) / "cache",
+                                   plugin_overlays=[provider])
+            library, identity = Workbench.prepare_library(host, path, edition="synthetic")
+            semantics = dict(library.query(*identity, kind="object"))
+            record = next(iter(semantics.values()))["semantics"]
+            self.assertEqual((record["display_name"], record["classification"]), ("Goomba", "creature"))
+            self.assertEqual(seen, [("bridge-test", "synthetic")])
+            host.plugin_overlays = []
+            library, identity = Workbench.prepare_library(host, path, edition="synthetic")
+            self.assertEqual(next(iter(library.query(*identity, kind="object")))[1]["semantics"]["classification"], "unclassified")

@@ -126,6 +126,18 @@ class MixTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "changed"):
             am.resolve_track(track, moved / "scene.scummscene")
 
+    def test_blank_stage_accepts_a_sprite_layer(self):
+        from PIL import Image
+        from scummbucket.compiled_scene import Frame, Scene, Sequence
+
+        sprite = Image.new("RGBA", (4, 4), (255, 0, 0, 255))
+        sequence = Sequence((Frame(sprite, (0, 0), 100),), (100,))
+        base = am.blank_scene(am.blank_key(320, 200), 1000)
+        scene = Scene(base.background, base.camera, base.size, base.duration_ms,
+                      (("a", (0,), ((0, sequence, (10, 10), 0, 100, 0, False, True, None, 0),)),), source=base.source)
+        self.assertEqual(base.background.mode, "RGBA")
+        self.assertEqual(scene.frame_at(0).getpixel((11, 11))[:3], (255, 0, 0))
+
     def test_blank_stage(self):
         scene = am.blank_scene(am.blank_key(320, 200), 5000)
         self.assertEqual((scene.background.size, scene.duration_ms, scene.entities), ((320, 200), 5000, ()))

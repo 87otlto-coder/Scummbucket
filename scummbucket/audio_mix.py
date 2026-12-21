@@ -285,5 +285,5 @@ def blank_scene(key, duration_ms=8000):
     except ValueError as exc:
         raise ValueError(f"Invalid blank scene {key!r}") from exc
     blank_key(width, height)
-    return Scene(Image.new("RGB", (width, height)), (0, 0), (width, height), duration_ms, (),
+    return Scene(Image.new("RGBA", (width, height), (0, 0, 0, 255)), (0, 0), (width, height), duration_ms, (),
                  source={"blank": [width, height], "evidence": "AUTHORED (blank stage)"})

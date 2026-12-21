@@ -152,3 +152,13 @@ class OverlayHookTests(unittest.TestCase):
             host.plugin_overlays = []
             library, identity = Workbench.prepare_library(host, path, edition="synthetic")
             self.assertEqual(next(iter(library.query(*identity, kind="object")))[1]["semantics"]["classification"], "unclassified")
+
+
+class BundleLabelTests(unittest.TestCase):
+    def test_catalogue_labels_name_each_bundle_role(self):
+        from scummbucket.workbench_assets import media_options
+        record = {"kind": "object", "metadata": {"bundle_labels": {"bundle_a": "Sequence 1 of 2 · 1.75 s"}},
+                  "media": [{"role": "bundle_a", "path": "a.zip"}, {"role": "bundle_b", "path": "b.zip"}]}
+        labels = {role: label for label, role, _ in media_options(record)}
+        self.assertEqual(labels["bundle_a"], "Bridge animation · Sequence 1 of 2 · 1.75 s")
+        self.assertEqual(labels["bundle_b"], "Bridge animation · b")

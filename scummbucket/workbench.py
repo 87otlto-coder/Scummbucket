@@ -27,6 +27,7 @@ from .workbench_classify import ClassificationReview
 from .workbench_palette import NoVisiblePaletteChange, palette_scene
 from .workbench_room_config import (ACTOR_TRACK, ASSEMBLED_TRACKS, available_configurations,
                                     room_configuration_scene)
+from .workbench_plugins import load_plugins
 from .workbench_sources import SourceLibrary, resolve_project_source, verified_scene_sources
 from .workbench_studio import audio_studio, checked_font, font_dialog, matching_archive, room_evidence
 from .scene_gif import export_scene_gif
@@ -150,6 +151,7 @@ class Workbench:
         self.timing = self.unfiltered_scene = None
         self.position = 0.0
         self.playing = False
+        self.plugin_commands = []
         self.rendered_ms = None
         root.title("ScummBucket")
         root.geometry(preferences.data.get("geometry", "1340x820"))
@@ -180,6 +182,8 @@ class Workbench:
                 self.show_error_banner(f"A previous ScummBucket crash was recorded. See {crash_path}")
         except OSError as exc:
             self.report_error(f"Check crash diagnostics at {crash_path}", exc)
+        for path, exc in load_plugins(self, preferences.data.get("plugins", [])):
+            self.report_error(f"Load plugin {path}", exc)
         self.poll_after = root.after(20, self.poll)
         self.tick_after = root.after(33, self.tick)
         self.autosave_after = root.after(15000, self.autosave)
@@ -1164,6 +1168,10 @@ class Workbench:
         menu.add_command(label="Preview initialization…", command=self.choose_costume_initializer,
                          state=state(self.costume_init_button))
         menu.add_command(label=str(self.studio.cget("text")), command=self.open_studio, state=state(self.studio))
+        if self.plugin_commands:
+            menu.add_separator()
+            for label, command in self.plugin_commands:
+                menu.add_command(label=label, command=command)
         try:
             menu.tk_popup(self.tools_button.winfo_rootx(),
                           self.tools_button.winfo_rooty() + self.tools_button.winfo_height())

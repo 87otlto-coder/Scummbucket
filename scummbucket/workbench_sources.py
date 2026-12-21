@@ -7,7 +7,7 @@ from pathlib import Path
 from .asset_media import digest_file
 from .compiled_scene import CostumeSequence, Scene
 from .workbench_costume_state import initial_player, recovery_options, with_tracks
-from .workbench_assets import DIRECTION, media_options
+from .workbench_assets import BUNDLE_ROLE_PREFIX, DIRECTION, media_options
 from .workbench_composition import HIDDEN_ROLE
 
 
@@ -17,7 +17,8 @@ def layer_options(record, annotation=None):
     kind = record["kind"]
     options = [(label, role) for label, role, suffix in media_options(record, annotation)
                if (kind == "costume" and DIRECTION.fullmatch(role)) or
-               (kind == "object" and suffix == ".png" and role.startswith("im") and "_zp" not in role)]
+               (kind == "object" and suffix == ".png" and role.startswith("im") and "_zp" not in role) or
+               (kind == "object" and suffix == ".zip" and role.startswith(BUNDLE_ROLE_PREFIX))]
     if kind == "object" and options:
         options.append(("Hidden (state 0)", HIDDEN_ROLE))
     return options
@@ -88,7 +89,22 @@ class SourceLibrary:
         context = {"asset": {"game": asset.game, "edition": asset.edition, "key": asset.key},
                    "library": self.descriptor(), "role": role, "media_sha256": media["sha256"]}
         match = DIRECTION.fullmatch(role)
-        if match:
+        if role.startswith(BUNDLE_ROLE_PREFIX):
+            # Animated bridge asset: a one-entity compiled scene whose frame sequence keeps its timing and loop point.
+            _, preview = self.library.open_scene_package(*self.identity, path)
+            if len(preview.entities) != 1 or len(preview.entities[0][2]) != 1:
+                raise ValueError(f"{asset.key} / {role} needs a standalone one-entity package")
+            name, _, states = preview.entities[0]
+            sequence = states[0][1]
+            if isinstance(sequence, CostumeSequence):
+                raise ValueError(f"{asset.key} / {role} must be a frame sequence, not a costume")
+            provenance, = preview.track_provenance[name]
+            if not provenance:
+                raise ValueError(f"{asset.key} / {role} has no provenance")
+            context["selection"] = provenance
+            context["resource_sha256"] = media["sha256"]
+            context["palette"] = {"context": "colours baked into the bridge frames", "room": None}
+        elif match:
             _, preview = self.library.open_scene_package(*self.identity, path)
             if len(preview.entities) != 1 or len(preview.entities[0][2]) != 1:
                 raise ValueError(f"{asset.key} / {role} needs a standalone costume package")

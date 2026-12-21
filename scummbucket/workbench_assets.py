@@ -186,7 +186,8 @@ def media_options(record, annotation=None, motion=None):
             if motion and role in motion:
                 label += f" · {MOTION_LABELS.get(motion[role], motion[role])}"
         elif suffix == ".zip" and role.startswith(BUNDLE_ROLE_PREFIX):
-            label = "Bridge animation · " + role.removeprefix(BUNDLE_ROLE_PREFIX)
+            names = (record.get("metadata") or {}).get("bundle_labels") or {}
+            label = "Bridge animation · " + (names.get(role) or role.removeprefix(BUNDLE_ROLE_PREFIX))
         elif record["kind"] == "room" and suffix == ".zip" and role.startswith("scene_"):
             label = "Compiled room animation · " + role.removeprefix("scene_")
         elif suffix == ".png" and not role.endswith("thumbnail"):

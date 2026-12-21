@@ -2,7 +2,10 @@
 
 ``workbench.json`` may hold ``"plugins": ["C:\\\\path\\\\to\\\\plugin.py", ...]``. With no such key, or an empty list, nothing
 happens. Each file is imported on its own and its ``register(workbench)`` is called; a plugin adds Tools-menu commands by
-appending ``(label, callable)`` to ``workbench.plugin_commands``. A plugin that is missing, will not import, or fails in
+appending ``(label, callable)`` to ``workbench.plugin_commands``. It may also append a function
+``provider(catalogue_document, edition) -> semantic overlay document or None`` to ``workbench.plugin_overlays``; the overlay
+supplies names, classification and groups for catalogues the plugin recognises (it runs while a library is prepared, so it must
+not touch the UI, and an exception in it fails that library's registration visibly). A plugin that is missing, will not import, or fails in
 ``register`` is reported with its path and skipped; it never stops the Workbench from starting.
 """
 

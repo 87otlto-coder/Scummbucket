@@ -152,6 +152,7 @@ class Workbench:
         self.position = 0.0
         self.playing = False
         self.plugin_commands = []
+        self.plugin_overlays = []
         self.rendered_ms = None
         root.title("ScummBucket")
         root.geometry(preferences.data.get("geometry", "1340x820"))
@@ -634,6 +635,10 @@ class Workbench:
                                              labels=labels, evidence=evidence),)
         except (KeyError, TypeError, ValueError):
             pass  # descriptions are optional; the catalogue itself was already validated
+        for provider in self.plugin_overlays:      # a plugin's semantic overlay for this catalogue, or None
+            overlay = provider(document, edition)
+            if overlay is not None:
+                extra += (overlay,)
         library = self.new_library(extra)
         self.room_objects[Path(path).resolve()] = inventory
         identity = library.register(path, edition=edition, verify=verify)

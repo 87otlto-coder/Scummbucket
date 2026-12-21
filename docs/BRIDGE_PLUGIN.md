@@ -24,3 +24,10 @@ The first user is the separate ScummBucketBridge repo (SpriteMine animation bund
 
 `tests/test_bridge_plugin.py` (synthetic only): role listing, timing and loop wrap, two-entity refusal, loader no-op, good and
 failing plugins, non-list setting. Not tested: the Tk Tools menu entry and the Create editor with a bridge layer; both need a manual check on the PC.
+
+## Plugin overlays
+
+A plugin may append `provider(catalogue_document, edition)` to `workbench.plugin_overlays`. While a library is prepared, each
+provider may return a `scummbucket-semantic-overlay/1` document (or `None` for catalogues it does not own). The overlay uses the
+existing semantic mechanism, so it can give display names, a classification and tags. It runs on the worker thread, so it must not
+touch the UI; an exception in it fails that library's registration and is reported.

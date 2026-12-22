@@ -174,8 +174,14 @@ until dismissed. Playback pauses if a frame fails.
 
 The Workbench appends Python errors to `workbench.errors.log` beside the
 settings file. Fatal interpreter faults can leave a traceback in
-`workbench.crash.log` in the same folder. A recorded fault is flagged at the next launch. Keep these logs private because
-diagnostics can include local catalogue paths.
+`workbench.crash.log` in the same folder. If ScummBucket did not close normally, the next launch
+flags the fault once and renames the log to `workbench.crash-reported-<date>.log`.
+
+An entry in that log does not always mean a crash. Windows also reports faults that it then handles
+itself, for example inside a Save as dialog. When ScummBucket keeps running and closes normally, the
+log becomes `workbench.crash-survived-<date>.log`, with a line in `workbench.errors.log` and no
+banner. No log is deleted. Keep these logs private because diagnostics can include local catalogue
+paths.
 
 ## Create a scene
 

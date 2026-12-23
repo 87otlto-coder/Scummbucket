@@ -63,7 +63,8 @@ def library(folder):
                  "coverage": {}, "assets": [
                      {"key": "object:1:7", "kind": "object", "references": ["room:1"], "media": media,
                       "metadata": {"id": 7, "room": 1, "bundle_labels": {"bundle_walk": "Walk", "bundle_wave": "Wave"},
-                                   "bundle_facings": {"bundle_walk": 90, "bundle_wave": 270},
+                                   "bundle_facings": {"bundle_walk": {"facing": 90},
+                                                      "bundle_wave": {"facing": 270, "origin": "pixel"}},
                                    "bundle_next": {"bundle_walk": "bundle_wave", "bundle_wave": "bundle_gone"}}},
                      {"key": "room:1", "kind": "room", "references": [], "metadata": {"id": 1, "source_sha256": ROM}}]}
     path = folder / "catalogue.json"
@@ -102,7 +103,7 @@ class RoleFacingTests(unittest.TestCase):
         self.assertIsNone(role_at("bundle_walk", 180, self.has))
 
     def test_bad_facing_metadata_offers_no_extra_view(self):
-        for value in (None, 90, {"bundle_walk": "right"}, {"bundle_walk": 180}, {"bundle_walk": True}):
+        for value in (None, 90, {"bundle_walk": 90}, {"bundle_walk": {"facing": 180}}, {"bundle_walk": {"facing": True}}):
             record = dict(self.record, metadata=dict(self.record["metadata"], bundle_facings=value))
             self.assertEqual(len(layer_options(record)), 4)       # three animations and Hidden
 
@@ -125,6 +126,13 @@ class RoleFacingTests(unittest.TestCase):
         for time in (0, 150):
             self.assertEqual(turned.frame_at(time).tobytes(),
                              drawn.frame_at(time).transpose(Image.Transpose.FLIP_LEFT_RIGHT).tobytes())
+        _, drawn = open_preview(self.source.library, self.asset, "bundle_wave")
+        _, turned = open_preview(self.source.library, self.asset, "bundle_wave@90")
+        self.assertEqual(turned.frame_at(0).tobytes(), drawn.frame_at(0).transpose(Image.Transpose.FLIP_LEFT_RIGHT).tobytes())
+
+    def test_a_pixel_origin_keeps_its_column(self):
+        # The frame reaches from 1 left of the origin pixel to 2 right of it, so the mirror image reaches from 2 left to 1 right.
+        self.assertEqual(self.source.selection(self.asset, "bundle_wave@90")[0].frames[0].offset, (-2, 0))
 
     def test_create_lists_one_animation_with_two_sides(self):
         choices = layer_assets.animation_choices(self.options)

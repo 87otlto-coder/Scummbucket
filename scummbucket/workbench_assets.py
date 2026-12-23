@@ -11,7 +11,7 @@ from PIL import Image
 from .asset_semantics import group_of
 from .compiled_scene import load_scene
 from .role_facing import (  # DIRECTION is also imported from here by the other Workbench modules
-    BUNDLE_ROLE_PREFIX, DIRECTION, drawn_facing, drawn_role, is_mirrored, mirrored_role,
+    BUNDLE_ROLE_PREFIX, DIRECTION, about_pixel, drawn_facing, drawn_role, is_mirrored, mirrored_role,
 )
 from .workbench_costume_state import recovery_options
 
@@ -293,7 +293,8 @@ def open_preview(library, asset_id, role):
         scene = load_scene(path)
         if is_mirrored(role):
             from .mirror import mirrored_scene
-            return "scene", mirrored_scene(scene)
+            record = library.query(asset_id.game, asset_id.edition, key=asset_id.key)[0][1]
+            return "scene", mirrored_scene(scene, about_pixel(record, role))
         if DIRECTION.fullmatch(role):
             from .workbench_playback import costume_playback
             return "costume", costume_playback(scene)

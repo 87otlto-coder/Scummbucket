@@ -4,7 +4,7 @@ Two kinds of role know their direction:
 
 * ``scene_costume_<animation>_<angle>``: the game files hold every direction as its own animation.
 * ``bundle_<name>``: a bridge animation drawn once, facing one side. When the catalogue's ``metadata.bundle_facings`` states
-  that side (``{"bundle_walk": 90}``), the opposite side is offered as ``bundle_walk@270``. That role has no file: the same
+  that side (``{"bundle_walk": {"facing": 90}}``), the opposite side is offered as ``bundle_walk@270``. That role has no file: the same
   frames are mirrored around the animation's own origin when they are shown, so timing, loop point, identity and position stay
   the same. ``bundle_walk`` itself always means the frames as drawn, so projects saved before facings existed are unchanged.
 
@@ -29,11 +29,21 @@ def is_mirrored(role):
     return MIRRORED.fullmatch(role) is not None
 
 
+def _stated(record, role):
+    facings = (record.get("metadata") or {}).get("bundle_facings")
+    stated = facings.get(drawn_role(role)) if isinstance(facings, dict) else None
+    return stated if isinstance(stated, dict) else {}
+
+
 def drawn_facing(record, role):
     """The side a bridge animation was drawn facing, or None when the catalogue does not say."""
-    facings = (record.get("metadata") or {}).get("bundle_facings")
-    facing = facings.get(role) if isinstance(facings, dict) else None
+    facing = _stated(record, role).get("facing")
     return facing if type(facing) is int and facing in SIDES else None
+
+
+def about_pixel(record, role):
+    """True when the origin is a pixel that keeps its column in the mirrored view (``"origin": "pixel"``), not an edge."""
+    return _stated(record, role).get("origin") == "pixel"
 
 
 def mirrored_role(record, role):

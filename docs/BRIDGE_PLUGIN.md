@@ -22,7 +22,9 @@ The first user is the separate ScummBucketBridge repo (SpriteMine animation bund
 
 ### Facing: one stored animation, two sides
 
-`metadata.bundle_facings` may state the side each animation was drawn facing: `{"bundle_walk": 90}` (90 right, 270 left).
+`metadata.bundle_facings` may state the side each animation was drawn facing:
+`{"bundle_walk": {"facing": 90, "origin": "pixel"}}` (90 right, 270 left). `origin` is optional: `pixel` when the origin is a pixel that
+keeps its column when mirrored, otherwise it is the edge between two pixels.
 List an animation only when its mirror image is a correct picture of the other side. ScummBucket then offers the other side as
 the role `bundle_walk@270` (`role_facing.py`):
 

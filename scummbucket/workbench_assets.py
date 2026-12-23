@@ -10,13 +10,13 @@ from PIL import Image
 
 from .asset_semantics import group_of
 from .compiled_scene import load_scene
+from .role_facing import (  # DIRECTION is also imported from here by the other Workbench modules
+    BUNDLE_ROLE_PREFIX, DIRECTION, drawn_facing, drawn_role, is_mirrored, mirrored_role,
+)
 from .workbench_costume_state import recovery_options
 
 GAMES = {"monkey": "The Secret of Monkey Island", "monkey2": "Monkey Island 2"}
 EDITIONS = {"dos-vga": "DOS VGA", "dos-vga-floppy": "DOS VGA floppy"}
-# A role "bundle_<name>" is a standalone one-entity compiled scene ZIP written by the optional bridge plugin.
-BUNDLE_ROLE_PREFIX = "bundle_"
-DIRECTION = re.compile(r"scene_costume_(\d+)_(\d+)(?:_initialized)?")
 CATEGORIES = {
     "Unclassified": "unclassified", "Rooms": "room", "Objects": "object", "Fonts": "font", "Audio": "sound",
     "Music": "music", "Synthesized audio candidates": "synthesized_audio", "Sound effects": "sound_effect", "Sampled audio": "sampled_audio",
@@ -189,6 +189,13 @@ def media_options(record, annotation=None, motion=None):
         elif suffix == ".zip" and role.startswith(BUNDLE_ROLE_PREFIX):
             names = (record.get("metadata") or {}).get("bundle_labels") or {}
             label = "Bridge animation · " + (names.get(role) or role.removeprefix(BUNDLE_ROLE_PREFIX))
+            other = mirrored_role(record, role)
+            if other:
+                # One stored animation, two views: the second one is mirrored when shown.
+                side = {90: "right", 270: "left"}
+                facing = drawn_facing(record, role)
+                options.append((f"{label} · facing {side[360 - facing]} (mirrored)", other, suffix))
+                label += f" · facing {side[facing]}"
         elif record["kind"] == "room" and suffix == ".zip" and role.startswith("scene_"):
             label = "Compiled room animation · " + role.removeprefix("scene_")
         elif suffix == ".png" and not role.endswith("thumbnail"):
@@ -211,7 +218,7 @@ def media_options(record, annotation=None, motion=None):
         options.append((label, role, suffix))
     return sorted(options, key=lambda item: (
         item[1] not in {"room_layer", "atlas"}, item[2] not in {".zip", ".wav"},
-        "depth mask" in item[0], natural_key(item[0])))
+        "depth mask" in item[0], is_mirrored(item[1]), natural_key(item[0])))
 
 
 HIDDEN_TAG = "hidden by default"
@@ -281,9 +288,12 @@ def matches(record, annotation, category, search, exported=False, *, show_hidden
 
 
 def open_preview(library, asset_id, role):
-    path = library.media_path(asset_id, role)
+    path = library.media_path(asset_id, drawn_role(role))
     if path.suffix.lower() == ".zip":
         scene = load_scene(path)
+        if is_mirrored(role):
+            from .mirror import mirrored_scene
+            return "scene", mirrored_scene(scene)
         if DIRECTION.fullmatch(role):
             from .workbench_playback import costume_playback
             return "costume", costume_playback(scene)

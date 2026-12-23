@@ -1,0 +1,166 @@
+"""One stored animation shown facing either side (synthetic data only; no game files)."""
+import hashlib
+import json
+import tempfile
+import unittest
+from io import BytesIO
+from pathlib import Path
+from zipfile import ZipFile
+
+from PIL import Image
+
+from scummbucket import layer_assets
+from scummbucket.asset_library import AssetId, AssetLibrary
+from scummbucket.compiled_scene import Scene
+from scummbucket.role_facing import drawn_role, facing_of, role_at
+from scummbucket.workbench_assets import media_options, open_preview
+from scummbucket.workbench_composition import Composition, Layer, Waypoint
+from scummbucket.workbench_sources import SourceLibrary, layer_options
+
+ROM = "ab" * 32
+SOURCES = [{"label": "synthetic", "size": 1, "sha256": ROM}]
+RED, GREEN, BLUE = (255, 0, 0, 255), (0, 255, 0, 255), (0, 0, 255, 255)
+
+
+def picture(left, right):
+    image = Image.new("RGBA", (4, 2), left)
+    image.paste(right, (2, 0, 4, 2))
+    return image
+
+
+def write_scene(path, frames):
+    """One entity standing at x=5 in a 12 pixel wide preview; every frame reaches from 1 left to 3 right of it."""
+    members = {}
+
+    def png(image):
+        buffer = BytesIO()
+        image.save(buffer, "PNG")
+        digest = hashlib.sha256(buffer.getvalue()).hexdigest()
+        members[f"data/{digest}"] = buffer.getvalue()
+        return {"path": f"data/{digest}", "sha256": digest}
+
+    spec = {"version": 5, "duration_ms": 200, "size": [12, 4], "camera": [0, 0],
+            "source": {"archive": SOURCES, "room_id": 1, "room_sha256": ROM}, "palettes": {},
+            "background": png(Image.new("RGBA", (12, 4), (0, 0, 0, 0))), "occlusion_masks": {}, "motion": {},
+            "sequences": {"s": {"provenance": {"kind": "animbundle", "bundle_id": path.stem}, "loop_start_ms": 0,
+                                "frames": [{**png(frame), "offset": [-1, 0], "duration_ms": 100} for frame in frames]}},
+            "entities": [{"id": "e", "states": [{"at_ms": 0, "sequence": "s", "position": [5, 1]}]}]}
+    with ZipFile(path, "w") as archive:
+        archive.writestr("scene.json", json.dumps(spec))
+        for name, payload in members.items():
+            archive.writestr(name, payload)
+
+
+def library(folder):
+    folder = Path(folder)
+    media = []
+    for name, frames in (("walk", (picture(RED, GREEN), picture(BLUE, GREEN))), ("wave", (picture(GREEN, RED),)),
+                         ("spark", (picture(BLUE, BLUE),))):
+        write_scene(folder / f"{name}.zip", frames)
+        media.append({"role": f"bundle_{name}", "path": f"{name}.zip",
+                      "sha256": hashlib.sha256((folder / f"{name}.zip").read_bytes()).hexdigest()})
+    catalogue = {"schema": "mi2-asset-catalogue/1", "game": "bridge-test", "edition": "synthetic", "sources": SOURCES,
+                 "coverage": {}, "assets": [
+                     {"key": "object:1:7", "kind": "object", "references": ["room:1"], "media": media,
+                      "metadata": {"id": 7, "room": 1, "bundle_labels": {"bundle_walk": "Walk", "bundle_wave": "Wave"},
+                                   "bundle_facings": {"bundle_walk": 90, "bundle_wave": 270},
+                                   "bundle_next": {"bundle_walk": "bundle_wave", "bundle_wave": "bundle_gone"}}},
+                     {"key": "room:1", "kind": "room", "references": [], "metadata": {"id": 1, "source_sha256": ROM}}]}
+    path = folder / "catalogue.json"
+    path.write_text(json.dumps(catalogue))
+    assets = AssetLibrary()
+    identity = assets.register(path, edition="synthetic", verify=True)
+    return SourceLibrary(path, assets, identity), AssetId(*identity, "object:1:7")
+
+
+class RoleFacingTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.source, self.asset = library(folder.name)
+        self.record = self.source.record(self.asset)
+        self.options = layer_options(self.record)
+        self.has = lambda role: self.source.has_role(self.asset, role)
+
+    def composition(self, points, **layer):
+        base = Scene(Image.new("RGBA", (40, 8), (0, 0, 0, 255)), (0, 0), (40, 8), 1000, ())
+        model = Composition(AssetId("bridge-test", "synthetic", "room:1"), base, 1000,
+                            layers={"a": Layer("a", self.asset, points, **layer)})
+        return model.compile(None, None, bind_layer=lambda layer: self.source)
+
+    def test_views_and_labels(self):
+        labels = {role: label for label, role, _ in media_options(self.record)}
+        self.assertEqual(set(labels), {"bundle_walk", "bundle_walk@270", "bundle_wave", "bundle_wave@90", "bundle_spark"})
+        self.assertIn("facing right", labels["bundle_walk"])
+        self.assertIn("facing left (mirrored)", labels["bundle_walk@270"])
+        self.assertNotIn("facing", labels["bundle_spark"])
+        self.assertEqual(drawn_role(self.options[0][1]), self.options[0][1])      # a drawn view is offered first
+        self.assertEqual((facing_of("bundle_walk", self.has), facing_of("bundle_wave", self.has)), (90, 270))
+        self.assertIsNone(facing_of("bundle_spark", self.has))
+        self.assertEqual(role_at("bundle_walk@270", 90, self.has), "bundle_walk")
+        self.assertEqual(role_at("bundle_wave", 90, self.has), "bundle_wave@90")
+        self.assertIsNone(role_at("bundle_walk", 180, self.has))
+
+    def test_bad_facing_metadata_offers_no_extra_view(self):
+        for value in (None, 90, {"bundle_walk": "right"}, {"bundle_walk": 180}, {"bundle_walk": True}):
+            record = dict(self.record, metadata=dict(self.record["metadata"], bundle_facings=value))
+            self.assertEqual(len(layer_options(record)), 4)       # three animations and Hidden
+
+    def test_mirrored_view_shares_the_frames_timing_and_origin(self):
+        drawn, origin = self.source.selection(self.asset, "bundle_walk")
+        turned, turned_origin = self.source.selection(self.asset, "bundle_walk@270")
+        self.assertEqual((turned.ends, turned.loop_start_ms), (drawn.ends, drawn.loop_start_ms))
+        self.assertEqual([f.offset for f in drawn.frames], [(-1, 0)] * 2)
+        self.assertEqual([f.offset for f in turned.frames], [(-3, 0)] * 2)      # same origin, other side
+        self.assertEqual(turned.frames[0].image.getpixel((0, 0)), GREEN)
+        self.assertEqual(turned_origin["media_sha256"], origin["media_sha256"])
+        self.assertEqual((turned_origin["role"], turned_origin["drawn_role"], turned_origin["mirrored"]),
+                         ("bundle_walk@270", "bundle_walk", True))
+        self.assertNotIn("mirrored", origin)
+
+    def test_explore_preview_is_mirrored_inside_the_same_canvas(self):
+        _, drawn = open_preview(self.source.library, self.asset, "bundle_walk")
+        _, turned = open_preview(self.source.library, self.asset, "bundle_walk@270")
+        self.assertEqual(turned.size, drawn.size)
+        for time in (0, 150):
+            self.assertEqual(turned.frame_at(time).tobytes(),
+                             drawn.frame_at(time).transpose(Image.Transpose.FLIP_LEFT_RIGHT).tobytes())
+
+    def test_create_lists_one_animation_with_two_sides(self):
+        choices = layer_assets.animation_choices(self.options)
+        walk = next(roles for label, roles in choices if "Walk" in label)
+        self.assertEqual(walk, {90: "bundle_walk", 270: "bundle_walk@270"})
+        self.assertEqual(len(choices), 4)
+        self.assertNotIn("facing", " ".join(label for label, _ in choices))
+        self.assertEqual(layer_assets.facings(self.options, "bundle_wave@90"), [90, 270])
+        self.assertEqual(layer_assets.facings(self.options, "bundle_spark"), [])
+        self.assertEqual(layer_assets.step_role(self.options, "bundle_walk", 1, "facing"), "bundle_walk@270")
+        # The next animation keeps the side, although Wave was drawn facing the other way.
+        self.assertEqual(layer_assets.step_role(self.options, "bundle_walk@270", 1), "bundle_wave")
+        self.assertEqual(layer_assets.step_role(self.options, "bundle_walk", 1), "bundle_wave@90")
+        self.assertEqual(layer_assets.step_role(self.options, "bundle_wave@90", 1), "bundle_spark")
+
+    def test_recommended_next_animation_keeps_the_side(self):
+        follow = lambda role: layer_assets.follow_up(self.record, self.options, role)
+        self.assertEqual((follow("bundle_walk"), follow("bundle_walk@270")), ("bundle_wave@90", "bundle_wave"))
+        self.assertIsNone(follow("bundle_wave"), "a role the asset does not have is ignored")
+        self.assertIsNone(follow("bundle_spark"))
+
+    def test_layer_can_turn_to_its_travel_direction(self):
+        points = [Waypoint(0, (5, 2), "bundle_walk"), Waypoint(500, (25, 2), "bundle_walk"), Waypoint(1000, (5, 2), "bundle_walk")]
+        scene = self.composition(points, auto_face=True)
+        self.assertEqual([o["role"] for o in scene.track_provenance["a"]], ["bundle_walk", "bundle_walk@270", "bundle_walk"])
+        still = self.composition(points)
+        self.assertEqual([o["role"] for o in still.track_provenance["a"]], ["bundle_walk"])
+
+    def test_turning_keeps_the_position_and_does_not_restart_the_animation(self):
+        turned = self.composition([Waypoint(0, (20, 2), "bundle_walk"), Waypoint(150, (20, 2), "bundle_walk@270")])
+        plain = self.composition([Waypoint(0, (20, 2), "bundle_walk")])
+        for time in (160, 220, 310):
+            strip = plain.frame_at(time).crop((14, 0, 26, 8))
+            self.assertEqual(turned.frame_at(time).crop((14, 0, 26, 8)).tobytes(),
+                             strip.transpose(Image.Transpose.FLIP_LEFT_RIGHT).tobytes())
+
+
+if __name__ == "__main__":
+    unittest.main()

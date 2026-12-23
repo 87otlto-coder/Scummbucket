@@ -40,6 +40,7 @@ from . import workbench_music_cues as music_cues_ui
 from . import audio_mix
 from .special_edition_settings import enabled as special_edition_enabled
 from .workbench_playback import MODES, ROOM_TRACKS, filter_room, room_component_rows
+from .role_facing import is_mirrored
 from .room_objects import load_inventory as load_room_objects, semantic_overlay as room_object_overlay
 from .workbench_descriptions import overlays as generated_descriptions
 from . import piano_roll, soundfonts, workbench_roll as roll_view, workbench_soundfonts
@@ -2084,7 +2085,8 @@ class Workbench:
             self.draw()
         self.set_transport()
         _, role, suffix = self.options[self.role.current()]
-        if (role not in self.linked_rooms and not role.endswith("_initialized") and not self.archive_preview
+        # A mirrored view has no file of its own to export; Create exports it as shown.
+        if (role not in self.linked_rooms and not is_mirrored(role) and not role.endswith("_initialized") and not self.archive_preview
                 and (not self.music.handles(role) or role.startswith("music_midi_"))) or (self.scene is not None and (
                     role in self.linked_rooms or self.archive_preview)):
             self.export.configure(state="normal")

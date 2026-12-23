@@ -33,3 +33,16 @@ def mirrored(sequence):
     if isinstance(sequence, Sequence):
         return replace(sequence, frames=tuple(mirror_frame(frame) for frame in sequence.frames))
     raise ValueError("This kind of picture cannot be flipped")
+
+
+def mirrored_scene(scene):
+    """A standalone one-entity preview with its picture mirrored around the entity's own position.
+
+    The entity keeps its distance from the canvas edge it now faces away from, so nothing is cut off."""
+    (name, times, states), = scene.entities
+    turned = tuple((state[0], mirrored(state[1]), (scene.size[0] - state[2][0], state[2][1]), *state[3:]) for state in states)
+    motion = {}
+    if name in scene.motion:
+        track = scene.motion[name]
+        motion[name] = replace(track, positions=tuple((scene.size[0] - x, y) for x, y in track.positions))
+    return replace(scene, entities=((name, times, turned),), motion=motion)

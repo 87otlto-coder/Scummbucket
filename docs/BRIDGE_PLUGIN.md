@@ -20,8 +20,29 @@ An object asset may carry a media role starting `bundle_` that points at a stand
 
 The first user is the separate ScummBucketBridge repo (SpriteMine animation bundles), but nothing here names SpriteMine.
 
+### Facing: one stored animation, two sides
+
+`metadata.bundle_facings` may state the side each animation was drawn facing: `{"bundle_walk": 90}` (90 right, 270 left).
+List an animation only when its mirror image is a correct picture of the other side. ScummBucket then offers the other side as
+the role `bundle_walk@270` (`role_facing.py`):
+
+- The role has no file. The same frames are mirrored around the animation's own origin when shown, so timing, loop point and
+  position are the drawn animation's. The layer's origin records `drawn_role` and `mirrored`.
+- `bundle_walk` always means the frames as drawn. Catalogues without the field, and projects saved before it existed, behave as before.
+- Create shows one animation with a Facing box. R, "Face travel direction", Previous/Next animation all keep
+  to the side chosen. Turning does not restart the animation.
+- Facing, travel (the waypoints), origin (frame offsets) and "Flipped left/right" (a layer setting) stay independent.
+- In Explore, "Export media" is off for a mirrored view because it has no file of its own. Create exports it as shown.
+
+### Recommended next animation
+
+`metadata.bundle_next` may name the animation that usually follows: `{"bundle_jump": "bundle_land"}`. Create's **Add
+follow-up** puts it at the moment the current animation has played once, facing the same way. It is a suggestion for authoring;
+nothing plays by itself.
+
 ## Tested
 
+`tests/test_role_facing.py` (synthetic only): labels, mirroring, shared timing and origin, automatic turning, follow-ups.
 `tests/test_bridge_plugin.py` (synthetic only): role listing, timing and loop wrap, two-entity refusal, loader no-op, good and
 failing plugins, non-list setting. Not tested: the Tk Tools menu entry and the Create editor with a bridge layer; both need a manual check on the PC.
 

@@ -7,7 +7,7 @@ from random import Random
 from PIL import Image
 
 from .compiled_scene import CostumeSequence, Frame, PositionTrack, Scene, Sequence
-from .workbench_assets import DIRECTION
+from .role_facing import drawn_role, facing_of, is_mirrored, role_at
 from .workbench_costume_state import CostumeTimeline
 from .layer_scale import scale_points, validate_scale_keys
 from .layer_groups import is_visible
@@ -118,15 +118,18 @@ class Composition:
             timeline = CostumeTimeline()
             for index, point in enumerate(points):
                 role = point.role
-                direction = DIRECTION.fullmatch(role)
-                if layer.auto_face and not point.facing_override and direction and index + 1 < len(points) and not points[index + 1].jump:
+                if layer.auto_face and not point.facing_override and index + 1 < len(points) and not points[index + 1].jump:
+                    offered = lambda name: available(layer.asset, name)
                     facing = travel_facing(point.position, points[index + 1].position)
-                    candidate = f"scene_costume_{direction[1]}_{facing}"
-                    if facing is not None and facing != int(direction[2]) and available(layer.asset, candidate):
-                        role = candidate
+                    current = facing_of(role, offered)
+                    if facing is not None and current is not None and facing != current:
+                        role = role_at(role, facing, offered) or role
                 if role == previous_role:
                     continue
                 phase = layer.phase_ms
+                if (previous_role is not None and (is_mirrored(role) or is_mirrored(previous_role))
+                        and drawn_role(role) == drawn_role(previous_role)):
+                    phase = states[-1][5] + point.time - states[-1][0]      # turning round does not restart the animation
                 if layer.text is not None:
                     if text_for is None:
                         raise ValueError(f"{layer.name} is a text layer and needs its font package")

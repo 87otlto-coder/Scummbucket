@@ -3,6 +3,7 @@ animation, size and flip. Pure functions; the editor only wires them to widgets.
 
 import re
 
+from .role_facing import drawn_role, facing_of, role_at
 from .workbench_assets import DIRECTION, animation_labels
 from .layer_scale import scale_at, scale_points, set_scale, validate_scale_keys  # noqa: F401
 from .workbench_composition import HIDDEN_ROLE
@@ -80,7 +81,27 @@ def step_role(options, role, step, mode="animation"):
         number = match[1]
         same = [value for value in roles if (other := DIRECTION.fullmatch(value)) and other[1] == number]
         pool = sorted(same, key=lambda value: int(DIRECTION.fullmatch(value)[2])) if len(same) > 1 else roles
+    elif (facing := facing_of(role, roles.__contains__)) is not None:
+        if mode == "facing":
+            return role_at(role, 360 - facing, roles.__contains__) or role
+        # The next animation keeps the side. One without a stated side is stepped through as it is.
+        pool = sorted((value for value in roles if value != HIDDEN_ROLE
+                       and facing_of(value, roles.__contains__) in (facing, None)),
+                      key=lambda value: roles.index(drawn_role(value)))
     return pool[(pool.index(role) + step) % len(pool)]
+
+
+def follow_up(record, options, role):
+    """The role the catalogue recommends after ``role`` (``metadata.bundle_next``), on the same side, or None.
+
+    It is a suggestion for authoring, for example the landing after a jump. Nothing plays it automatically."""
+    following = (record.get("metadata") or {}).get("bundle_next")
+    target = following.get(drawn_role(role)) if isinstance(following, dict) else None
+    available = {value for _, value in options}.__contains__
+    if not isinstance(target, str) or not available(target):
+        return None
+    facing = facing_of(role, available)
+    return (role_at(target, facing, available) if facing is not None else None) or target
 
 
 def step_scale(current, direction):
@@ -143,14 +164,25 @@ def plain_options(record, annotation, options, motion=None):
 _FACING_PART = re.compile(r" · facing [^·]+?(?= · |$)")
 
 
+def facings(options, role):
+    """The angles at which the animation of ``role`` can be shown, in ScummBucket order."""
+    roles = {value for _, value in options}
+    return [angle for angle in (0, 90, 180, 270) if role_at(role, angle, roles.__contains__)]
+
+
 def animation_choices(options):
     """Group ``[(label, role)]`` into one choice per animation: ``[(label, {facing or None: role})]``.
 
     The facing has its own control, so the choice list drops it from the label. Roles that are not a
     costume view (object states, hidden) stay as single choices."""
     groups = {}
+    available = {role for _, role in options}.__contains__
     for label, role in options:
         match = DIRECTION.fullmatch(role)
+        facing = None if match else facing_of(role, available)
+        if facing is not None:
+            groups.setdefault((drawn_role(role),), (_FACING_PART.sub("", label), {}))[1][facing] = role
+            continue
         if not match:
             groups[(role,)] = (label, {None: role})
             continue

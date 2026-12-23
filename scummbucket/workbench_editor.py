@@ -1,5 +1,6 @@
 """Interactive room, layer and waypoint editing for the Windows Workbench."""
 
+from bisect import bisect_right
 from dataclasses import replace
 from pathlib import Path
 import time
@@ -10,8 +11,9 @@ from tkinter import filedialog, simpledialog, ttk
 from PIL import Image, ImageTk
 
 from .asset_library import AssetId
-from .compiled_scene import Scene, load_scene
+from .compiled_scene import Scene, Sequence, load_scene
 from . import layer_assets, layer_groups
+from .role_facing import facing_of, role_at
 from .workbench_assets import DIRECTION, animation_labels, load_costume_motion, natural_key
 from .workbench_canvas import CanvasView
 from .workbench_classify import thumbnail_frame
@@ -242,6 +244,8 @@ class SceneEditor(ttk.Frame):
                                 command=lambda selected=kind: self.use_action(selected))
             button.pack(side="left", padx=(0, 4))
             self.default_actions[kind] = button
+        self.follow_button = ttk.Button(actions, text="Add follow-up", state="disabled", command=self.add_follow_up)
+        self.follow_button.pack(side="left")
         props = bodies["camera"]
         camera = ttk.Frame(props)
         camera.pack(fill="x")
@@ -886,7 +890,7 @@ class SceneEditor(ttk.Frame):
         key = self.selected()
         self.points.delete(*self.points.get_children())
         if not key:
-            for button in self.default_actions.values():
+            for button in (*self.default_actions.values(), self.follow_button):
                 button.configure(state="disabled")
             self.layer_source_note.set("")
             for widget in self.fields.values():
@@ -914,6 +918,8 @@ class SceneEditor(ttk.Frame):
         labels = {role: label for label, role in self.active_options}
         self.role_choices = layer_assets.animation_choices(self.active_options)
         self.point_role.configure(values=tuple(label for label, _ in self.role_choices))
+        if any(len(roles) > 1 for _, roles in self.role_choices):
+            self.fields["auto_face"].configure(state="normal")
         for point in layer.points:
             self.points.insert("", "end", iid=str(point.time),
                                values=(point.time, *point.position, labels[point.role]))
@@ -922,6 +928,33 @@ class SceneEditor(ttk.Frame):
         self.refresh_facing()
         for kind, button in self.default_actions.items():
             button.configure(state="normal" if self.action_role(kind) else "disabled")
+        self.follow_button.configure(state="normal" if self.follow_up() else "disabled")
+
+    def follow_up(self):
+        """``(time, role)`` of the recommended next animation, when the one at the playhead has played once, or None."""
+        active = self.active_waypoint()
+        if not active or active[1].locked or self.layer_locked(active[1]):
+            return None
+        key, layer, point = active
+        role = layer_assets.follow_up(self.binding_for(layer).record(layer.asset), self.active_options, point.role)
+        if role is None:
+            return None
+        state = self.scene.entity_state_at(next(row for row in self.scene.entities if row[0] == key), self.position)
+        end = state[0] + state[1].ends[-1] - state[5] if isinstance(state[1], Sequence) else 0
+        return (end, role) if end > point.time else None
+
+    def add_follow_up(self):
+        found = self.follow_up()
+        if not found:
+            return
+        time_ms, role = found
+        if time_ms > self.model.duration:
+            raise ValueError(f"Increase the scene duration to at least {time_ms} ms for the follow-up")
+        key, layer, point = self.active_waypoint()
+        if any(point.time < other.time <= time_ms for other in layer.points):
+            raise ValueError("Another waypoint comes before this animation ends. Move or remove it first.")
+        self.put_waypoint(key, Waypoint(time_ms, self.scene.motion[key].at(time_ms), role))
+        self.seek(min(time_ms, self.scene.duration_ms - 1))
 
     def action_role(self, kind):
         active = self.active_waypoint()
@@ -955,37 +988,41 @@ class SceneEditor(ttk.Frame):
 
     def refresh_facing(self):
         active = self.active_waypoint()
-        match = DIRECTION.fullmatch(active[2].role) if active else None
-        choices = []
-        if match:
-            binding = self.binding_for(active[1])
-            choices = [angle for angle in (0, 90, 180, 270)
-                       if binding.has_role(active[1].asset, f"scene_costume_{match[1]}_{angle}")]
+        choices = layer_assets.facings(self.active_options, active[2].role) if active else []
         self.facing_field.configure(values=[f"{angle}°" for angle in choices],
                                     state="readonly" if choices else "disabled")
-        if match:
+        if choices:
             effective = next(state[1] for row in self.scene.entities if row[0] == active[0]
                              for state in [self.scene.entity_state_at(row, self.position)])
-            self.facing_field.set(f"{getattr(effective, 'facing', match[2])}°")
+            self.facing_field.set(f"{getattr(effective, 'facing', self.shown_facing(active[0], active[2].role))}°")
         else:
             self.facing_field.set("")
         return choices
+
+    def shown_facing(self, key, role):
+        """The side a layer faces now: automatic turning can differ from the waypoint's own role."""
+        times = next(row[1] for row in self.scene.entities if row[0] == key)
+        origins = self.scene.track_provenance.get(key, ())
+        index = max(0, bisect_right(times, self.position) - 1)
+        shown = origins[index].get("role", role) if index < len(origins) else role
+        return facing_of(shown, {value for _, value in self.active_options}.__contains__)
 
     def change_facing(self, facing=None):
         active = self.active_waypoint()
         choices = self.refresh_facing()
         if not choices:
-            self.app.status.set("Facing is available for costumes with packaged directions.")
+            self.app.status.set("Facing is available for animations that can be shown from more than one side.")
             return
         key, layer, point = active
-        match = DIRECTION.fullmatch(point.role)
         if facing is None:
             current = int(self.facing_field.get()[:-1])
             facing = choices[(choices.index(current) + 1) % len(choices)] if current in choices else choices[0]
         if facing in choices:
-            suffix = "_initialized" if point.role.endswith("_initialized") and facing == int(match[2]) else ""
+            available = {value for _, value in self.active_options}.__contains__
+            role = (point.role if facing == facing_of(point.role, available)
+                    else role_at(point.role, facing, available))
             anchor = self.scene.motion[key].at(self.position)
-            self.put_waypoint(key, Waypoint(self.position, anchor, f"scene_costume_{match[1]}_{facing}{suffix}",
+            self.put_waypoint(key, Waypoint(self.position, anchor, role,
                                            jump=point.time == self.position and point.jump, facing_override=True))
 
     def load_waypoint(self, point):
@@ -1574,6 +1611,7 @@ class SceneEditor(ttk.Frame):
             self.render()
             if not self.playing:
                 self.refresh_facing()
+                self.follow_button.configure(state="normal" if self.follow_up() else "disabled")
                 self.refresh_size_field()
 
     def refresh_size_field(self):

@@ -1045,7 +1045,7 @@ class Workbench:
 
         by_key = {"asset:" + asset_id.key: asset_id for asset_id, _, _ in rows}
         for iid, parent, text, is_open in tree_layout(rows, inventory, self.view.get(),
-                                                      asset_group=asset_group, sound_rooms=sound_rooms):
+                                                      character_group=asset_group, sound_rooms=sound_rooms):
             self.tree.insert(parent, "end", iid=iid, text=text, open=is_open)
             asset = by_key.get(iid) or by_key.get(iid.partition("@room:")[0])
             if asset is not None:

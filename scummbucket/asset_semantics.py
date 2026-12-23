@@ -9,6 +9,30 @@ CLASSIFICATIONS = frozenset({
     "animated_prop", "environmental_effect", "special_purpose_sprite", "music", "sound_effect", "unclassified",
 })
 VERIFICATION = frozenset({"unverified", "suggested", "verified"})
+# Producers can check this set before they write a field that an older ScummBucket would reject.
+OVERLAY_FIELDS = frozenset({"game", "edition", "key", "classification", "display_name", "tags", "description",
+                            "evidence", "verification", "character_group", "asset_group"})
+
+
+def group_of(semantic):
+    """The group an asset is listed under, or {}: `asset_group` (any asset) before `character_group`."""
+    return semantic.get("asset_group") or semantic.get("character_group") or {}
+
+
+def _parse_group(group, label, identity):
+    if not isinstance(group, dict) or set(group) != {"id", "name", "verification", "evidence"}:
+        raise ValueError(f"Invalid {label.lower()} fields for {identity}")
+    if any(not isinstance(group[field], str) or not group[field].strip()
+           or group[field] != group[field].strip() for field in ("id", "name")):
+        raise ValueError(f"{label} ID and name must be nonempty text for {identity}")
+    if not isinstance(group["verification"], str) or group["verification"] not in VERIFICATION:
+        raise ValueError(f"Invalid {label.lower()} verification for {identity}")
+    support = group["evidence"]
+    if not isinstance(support, list) or any(not isinstance(v, str) or not v.strip() for v in support):
+        raise ValueError(f"{label} evidence must be a list of nonempty strings for {identity}")
+    if group["verification"] != "unverified" and not support:
+        raise ValueError(f"Suggested or verified {label.lower()}s require evidence for {identity}")
+    return dict(group, evidence=list(support))
 
 
 def parse_overlay(document):
@@ -17,11 +41,9 @@ def parse_overlay(document):
     records = document.get("assets")
     if not isinstance(records, list):
         raise ValueError("Semantic overlay assets must be a list")
-    fields = {"game", "edition", "key", "classification", "display_name", "tags",
-              "description", "evidence", "verification", "character_group"}
     result = {}
     for row in records:
-        if not isinstance(row, dict) or row.keys() - fields:
+        if not isinstance(row, dict) or row.keys() - OVERLAY_FIELDS:
             raise ValueError("Invalid semantic overlay fields")
         identity = tuple(row.get(key) for key in ("game", "edition", "key"))
         if any(not isinstance(part, str) or not part.strip() or part != part.strip() for part in identity):
@@ -48,22 +70,11 @@ def parse_overlay(document):
             raise ValueError(f"Verified semantics require evidence for {identity}")
         annotation = {key: row[key] for key in ("display_name", "description") if key in row}
         if "character_group" in row:
-            group = row["character_group"]
             if classification not in {"character", "creature"}:
                 raise ValueError(f"Character groups require a character or creature for {identity}")
-            if not isinstance(group, dict) or set(group) != {"id", "name", "verification", "evidence"}:
-                raise ValueError(f"Invalid character group fields for {identity}")
-            if any(not isinstance(group[field], str) or not group[field].strip()
-                   or group[field] != group[field].strip() for field in ("id", "name")):
-                raise ValueError(f"Character group ID and name must be nonempty text for {identity}")
-            if not isinstance(group["verification"], str) or group["verification"] not in VERIFICATION:
-                raise ValueError(f"Invalid character group verification for {identity}")
-            support = group["evidence"]
-            if not isinstance(support, list) or any(not isinstance(v, str) or not v.strip() for v in support):
-                raise ValueError(f"Character group evidence must be a list of nonempty strings for {identity}")
-            if group["verification"] != "unverified" and not support:
-                raise ValueError(f"Suggested or verified character groups require evidence for {identity}")
-            annotation["character_group"] = dict(group, evidence=list(support))
+            annotation["character_group"] = _parse_group(row["character_group"], "Character group", identity)
+        if "asset_group" in row:        # any classification: a group says what belongs together, not what it is
+            annotation["asset_group"] = _parse_group(row["asset_group"], "Asset group", identity)
         result[identity] = dict(annotation, classification=classification, verification=verification,
                                 tags=normalized, evidence=list(evidence))
     return result

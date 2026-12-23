@@ -70,10 +70,10 @@ def sort_rows(rows, mode, inventory=None, sound_rooms=None):
     return rows
 
 
-def layout(rows, inventory, view, *, character_group, sound_rooms=None):
+def layout(rows, inventory, view, *, asset_group, sound_rooms=None):
     """Return tree nodes for `rows` = [(asset_id, record, text)] in their sorted order.
 
-    `character_group(asset_id, record)` gives (iid, label) or None for the existing grouping.
+    `asset_group(asset_id, record)` gives (iid, label) or None for the existing grouping.
     `sound_rooms` maps a sound id to the rooms whose scripts start it; in the By room view each such
     room also lists the sound under "Sounds started here" (row iid ``asset:<key>@room:<id>``).
     """
@@ -140,7 +140,7 @@ def layout(rows, inventory, view, *, character_group, sound_rooms=None):
             else:
                 parent = node("room-group:none", "", "Not tied to a room")
         else:
-            group = character_group(asset_id, record)
+            group = asset_group(asset_id, record)
             if group:
                 parent = node(group[0], "", group[1], True)
         if view == "By room" and record["kind"] == "room":

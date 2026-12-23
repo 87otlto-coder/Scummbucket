@@ -96,7 +96,7 @@ class TreeLayoutTests(unittest.TestCase):
         return [(asset, rec, asset.key) for asset, rec in assets]
 
     def tree(self, view):
-        nodes = layout(self.rows(), INVENTORY, view, character_group=lambda asset, rec: None)
+        nodes = layout(self.rows(), INVENTORY, view, asset_group=lambda asset, rec: None)
         position = {iid: index for index, (iid, *_rest) in enumerate(nodes)}
         for index, (iid, parent, _, _) in enumerate(nodes):
             self.assertTrue(parent == "" or position[parent] < index, f"{iid} before its parent")

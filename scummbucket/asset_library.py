@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 
 from .asset_catalogue import query_catalogue, validate_catalogue
-from .asset_semantics import CLASSIFICATIONS, parse_overlay, read_overlay
+from .asset_semantics import CLASSIFICATIONS, group_of, parse_overlay, read_overlay
 from .asset_media import (
     DIGEST, ROLE, confined_path, digest_file, publish_file, sound_rendition_inventory, validate_media,
 )
@@ -181,7 +181,7 @@ class AssetLibrary:
             semantic = self.semantics(asset_id)
             if classification is not None and semantic["classification"] != classification:
                 continue
-            group = semantic.get("character_group", {})
+            group = group_of(semantic)
             if group_id is not None and group.get("id") != group_id:
                 continue
             if name is not None and not any(
@@ -200,6 +200,15 @@ class AssetLibrary:
         for asset_id, record in self.query(game, edition, kind="costume"):
             group = record["semantics"].get("character_group")
             if group is not None:
+                groups.setdefault(group["id"], []).append((asset_id, record))
+        return groups
+
+    def asset_groups(self, game, edition):
+        """Return every group ID with its (asset ID, record) members of any kind, in catalogue order."""
+        groups = {}
+        for asset_id, record in self.query(game, edition):
+            group = group_of(record["semantics"])
+            if group:
                 groups.setdefault(group["id"], []).append((asset_id, record))
         return groups
 

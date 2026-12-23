@@ -32,7 +32,7 @@ def rows():
 
 class SoundsByRoomTests(unittest.TestCase):
     def nodes(self, view, sound_rooms):
-        nodes = layout(rows(), INVENTORY, view, character_group=lambda asset, record: None, sound_rooms=sound_rooms)
+        nodes = layout(rows(), INVENTORY, view, asset_group=lambda asset, record: None, sound_rooms=sound_rooms)
         position = {iid: index for index, (iid, *_rest) in enumerate(nodes)}
         for index, (iid, parent, _, _) in enumerate(nodes):
             self.assertTrue(parent == "" or position[parent] < index, f"{iid} before its parent")

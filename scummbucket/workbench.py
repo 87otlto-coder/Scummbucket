@@ -22,7 +22,7 @@ from PIL import Image, ImageTk
 
 from .asset_library import AssetId, AssetLibrary, AudioDeliveryMismatch
 from .asset_media import digest_file
-from .asset_semantics import CLASSIFICATIONS
+from .asset_semantics import CLASSIFICATIONS, group_of
 from .workbench_classify import ClassificationReview
 from .workbench_palette import NoVisiblePaletteChange, palette_scene
 from .workbench_room_config import (ACTOR_TRACK, ASSEMBLED_TRACKS, available_configurations,
@@ -1033,9 +1033,9 @@ class Workbench:
                        if inventory and self.view.get() == "By room" else None)
         rows = sort_rows(rows, self.sort_by.get(), inventory, sound_rooms)
 
-        def character_group(asset_id, record):
+        def asset_group(asset_id, record):
             annotation = self.preferences.annotation(asset_id)
-            group = record["semantics"].get("character_group", {})
+            group = group_of(record["semantics"])
             if annotation.get("group"):
                 return "user-group:" + annotation["group"], annotation["group"]
             if group.get("name"):
@@ -1044,7 +1044,7 @@ class Workbench:
 
         by_key = {"asset:" + asset_id.key: asset_id for asset_id, _, _ in rows}
         for iid, parent, text, is_open in tree_layout(rows, inventory, self.view.get(),
-                                                      character_group=character_group, sound_rooms=sound_rooms):
+                                                      asset_group=asset_group, sound_rooms=sound_rooms):
             self.tree.insert(parent, "end", iid=iid, text=text, open=is_open)
             asset = by_key.get(iid) or by_key.get(iid.partition("@room:")[0])
             if asset is not None:

@@ -8,6 +8,7 @@ from tempfile import NamedTemporaryFile
 
 from PIL import Image
 
+from .asset_semantics import group_of
 from .compiled_scene import load_scene
 from .workbench_costume_state import recovery_options
 
@@ -37,7 +38,7 @@ UNKNOWN_KINDS = {
 def classification_status(record, annotation):
     semantic = record["semantics"]
     classification = annotation.get("classification") or semantic["classification"]
-    group = semantic.get("character_group", {})
+    group = group_of(semantic)
     has_identity = bool(annotation.get("name") or annotation.get("group")
                         or semantic.get("display_name") or group.get("name"))
     return classification, has_identity
@@ -224,7 +225,7 @@ def matches(record, annotation, category, search, exported=False, *, show_hidden
     semantic = record["semantics"]
     if not show_hidden and HIDDEN_TAG in semantic["tags"] and not annotation.get("favourite"):
         return False
-    group = semantic.get("character_group", {})
+    group = group_of(semantic)
     classification, has_identity = classification_status(record, annotation)
     media = record.get("media", [])
     tags = set(semantic["tags"]) | {tag.casefold() for tag in annotation.get("tags", [])}
@@ -359,9 +360,9 @@ def inspector_sections(asset_id, record, annotation):
         ("Classification", semantic["classification"].replace("_", " ").capitalize()),
         ("Verification", semantic["verification"].capitalize()),
     ]
-    group = semantic.get("character_group", {})
+    group = group_of(semantic)
     if group.get("name"):
-        source.append(("Character group", group["name"]))
+        source.append(("Group" if "asset_group" in semantic else "Character group", group["name"]))
     if semantic.get("tags"):
         source.append(("Tags", ", ".join(semantic["tags"])))
     if semantic.get("evidence"):

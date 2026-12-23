@@ -73,7 +73,7 @@ FACET_VALUES = {
         "dialogue", "user_interface", "credits", "subtitles", "labels", "save_load", "inventory", "unknown",
     }),
 }
-FREE_VALUE_FACETS = frozenset({"character_group"})
+FREE_VALUE_FACETS = frozenset({"character_group", "asset_group"})
 RELATIONSHIPS = frozenset({
     "stored_in",
     "directory_resolves_to",
@@ -320,14 +320,16 @@ def migrate_v1_overlay(document):
             "evidence_ids": evidence_ids,
             "notes": "Migrated from v1. Legacy evidence text is preserved verbatim and has not been independently normalized.",
         }]
-        group = annotation.get("character_group")
-        if group is not None:
+        for facet in ("character_group", "asset_group"):
+            group = annotation.get(facet)
+            if group is None:
+                continue
             group_evidence = [
-                add_legacy_evidence(identity, index, text, "character-group")
+                add_legacy_evidence(identity, index, text, facet.replace("_", "-"))
                 for index, text in enumerate(group["evidence"])
             ]
             claims.append({
-                "facet": "character_group",
+                "facet": facet,
                 "value": group["id"],
                 "status": group["verification"],
                 "evidence_ids": group_evidence,

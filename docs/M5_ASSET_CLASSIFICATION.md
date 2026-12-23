@@ -106,3 +106,20 @@ heuristic reduces fragment-only previews but cannot establish that a pose
 has all its limbs or is the canonical appearance. Actual previews retain
 the original packaged palette. Invalid media remains an explicit preview
 failure rather than being silently substituted. No source media is changed.
+
+## Groups for any asset
+
+An asset of any kind and any classification may include an optional
+`asset_group` object with the same four fields: `id`, `name`,
+`verification` and `evidence`. It says which assets belong together (a
+character, its projectile and its sounds, or a room and the people in it) and
+nothing about what each asset is, so classification stays independent.
+
+- Group identity is scoped to the game and edition, as for character groups.
+- Explore lists a member under its group. A group you typed yourself comes
+  first, then `asset_group`, then `character_group`. Existing overlays,
+  libraries and projects need no change.
+- `library.asset_groups(*identity)` returns the members of every group, of any
+  kind. `library.query(*identity, group_id=...)` accepts both sorts of group.
+- Older ScummBucket versions refuse overlay fields they do not know. A producer
+  can check `"asset_group" in asset_semantics.OVERLAY_FIELDS` first.

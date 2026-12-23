@@ -20,8 +20,55 @@ An object asset may carry a media role starting `bundle_` that points at a stand
 
 The first user is the separate ScummBucketBridge repo (SpriteMine animation bundles), but nothing here names SpriteMine.
 
+### Facing: one stored animation, two sides
+
+`metadata.bundle_facings` may state the side each animation was drawn facing:
+`{"bundle_walk": {"facing": 90, "origin": "pixel"}}` (90 right, 270 left). `origin` is optional: `pixel` when the origin is a pixel that
+keeps its column when mirrored, otherwise it is the edge between two pixels.
+List an animation only when its mirror image is a correct picture of the other side. ScummBucket then offers the other side as
+the role `bundle_walk@270` (`role_facing.py`):
+
+- The role has no file. The same frames are mirrored around the animation's own origin when shown, so timing, loop point and
+  position are the drawn animation's. The layer's origin records `drawn_role` and `mirrored`.
+- `bundle_walk` always means the frames as drawn. Catalogues without the field, and projects saved before it existed, behave as before.
+- Create shows one animation with a Facing box. R, "Face travel direction", Previous/Next animation all keep
+  to the side chosen. Turning does not restart the animation.
+- Facing, travel (the waypoints), origin (frame offsets) and "Flipped left/right" (a layer setting) stay independent.
+- In Explore, "Export media" is off for a mirrored view because it has no file of its own. Create exports it as shown.
+
+### Recommended next animation
+
+`metadata.bundle_next` may name the animation that usually follows: `{"bundle_jump": "bundle_land"}`. Create's **Add
+follow-up** puts it at the moment the current animation has played once, facing the same way. It is a suggestion for authoring;
+nothing plays by itself. `metadata.bundle_turns` may list the animations that end facing the other way, such as a turn around
+(`["bundle_turn"]`); their follow-up then faces the other side.
+`metadata.bundle_shift` may say how far an animation moves its own origin when it has played once, as drawn (`{"bundle_turn": [12, 0]}`).
+The follow-up starts from there, so the character does not jump.
+
+### Order of the animations
+
+`metadata.bundle_order` may list the animation roles in the producer's order. The animation lists follow it and the first one is shown first.
+Without it they are sorted by name.
+
+`metadata.list_order` (a whole number) does the same for assets in Explore and in Create's asset list.
+
+### Phases, cycles and short names in Create
+
+- `metadata.bundle_groups`: `[{"name": "Punches", "roles": ["bundle_high", …]}, …]`. With two or more headings, Create shows a phase box before
+  the animation box. Previous and Next animation stay within the phase. The names are free text.
+- `metadata.bundle_titles`: `{"bundle_walk": "Walk"}`, the short name in the animation box.
+- `metadata.bundle_loops`: `["bundle_walk"]`, animations that are cycles. They carry the mark ↻ and repeat until the next waypoint.
+- `metadata.bundle_actions`: `{"Walking": "bundle_walk", "Idle": "bundle_stance"}`, used by the Walking and Idle buttons.
+
+An animation picked in Create starts at the playhead and plays once while the scene is paused (a cycle twice). The playhead then returns.
+
+### Where a sound comes from
+
+A cue sheet beside a WAV (`<name>.wav.cues.json`) may hold `provenance`. Exports with sound repeat it for each track in the cue sheet of the mix.
+
 ## Tested
 
+`tests/test_role_facing.py` (synthetic only): labels, mirroring, shared timing and origin, automatic turning, follow-ups.
 `tests/test_bridge_plugin.py` (synthetic only): role listing, timing and loop wrap, two-entity refusal, loader no-op, good and
 failing plugins, non-list setting. Not tested: the Tk Tools menu entry and the Create editor with a bridge layer; both need a manual check on the PC.
 

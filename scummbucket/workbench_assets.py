@@ -2,20 +2,22 @@
 
 from collections import Counter, defaultdict
 import json
+import sys
 from pathlib import Path
 import re
 from tempfile import NamedTemporaryFile
 
 from PIL import Image
 
+from .asset_semantics import group_of
 from .compiled_scene import load_scene
+from .role_facing import (  # DIRECTION is also imported from here by the other Workbench modules
+    BUNDLE_ROLE_PREFIX, DIRECTION, about_pixel, drawn_facing, drawn_role, is_mirrored, mirrored_role,
+)
 from .workbench_costume_state import recovery_options
 
 GAMES = {"monkey": "The Secret of Monkey Island", "monkey2": "Monkey Island 2"}
 EDITIONS = {"dos-vga": "DOS VGA", "dos-vga-floppy": "DOS VGA floppy"}
-# A role "bundle_<name>" is a standalone one-entity compiled scene ZIP written by the optional bridge plugin.
-BUNDLE_ROLE_PREFIX = "bundle_"
-DIRECTION = re.compile(r"scene_costume_(\d+)_(\d+)(?:_initialized)?")
 CATEGORIES = {
     "Unclassified": "unclassified", "Rooms": "room", "Objects": "object", "Fonts": "font", "Audio": "sound",
     "Music": "music", "Synthesized audio candidates": "synthesized_audio", "Sound effects": "sound_effect", "Sampled audio": "sampled_audio",
@@ -37,7 +39,7 @@ UNKNOWN_KINDS = {
 def classification_status(record, annotation):
     semantic = record["semantics"]
     classification = annotation.get("classification") or semantic["classification"]
-    group = semantic.get("character_group", {})
+    group = group_of(semantic)
     has_identity = bool(annotation.get("name") or annotation.get("group")
                         or semantic.get("display_name") or group.get("name"))
     return classification, has_identity
@@ -50,6 +52,12 @@ def native_audio_tags(record):
 def asset_name(asset_id, record, annotation):
     fallback = f"Audio cue {record['metadata']['id']}" if record["kind"] == "sound" else asset_id.key
     return annotation.get("name") or record["semantics"].get("display_name") or fallback
+
+
+def list_key(asset_id, record):
+    """Order of an asset in lists: the producer's own (``metadata.list_order``) when the catalogue states one, then the key."""
+    order = (record.get("metadata") or {}).get("list_order")
+    return order if type(order) is int else sys.maxsize, natural_key(asset_id.key)
 
 
 def identity_key(asset_id):
@@ -188,6 +196,13 @@ def media_options(record, annotation=None, motion=None):
         elif suffix == ".zip" and role.startswith(BUNDLE_ROLE_PREFIX):
             names = (record.get("metadata") or {}).get("bundle_labels") or {}
             label = "Bridge animation · " + (names.get(role) or role.removeprefix(BUNDLE_ROLE_PREFIX))
+            other = mirrored_role(record, role)
+            if other:
+                # One stored animation, two views: the second one is mirrored when shown.
+                side = {90: "right", 270: "left"}
+                facing = drawn_facing(record, role)
+                options.append((f"{label} · facing {side[360 - facing]} (mirrored)", other, suffix))
+                label += f" · facing {side[facing]}"
         elif record["kind"] == "room" and suffix == ".zip" and role.startswith("scene_"):
             label = "Compiled room animation · " + role.removeprefix("scene_")
         elif suffix == ".png" and not role.endswith("thumbnail"):
@@ -208,9 +223,12 @@ def media_options(record, annotation=None, motion=None):
         else:
             continue
         options.append((label, role, suffix))
+    order = (record.get("metadata") or {}).get("bundle_order")
+    place = {role: index for index, role in enumerate(order)} if isinstance(order, list) else {}
     return sorted(options, key=lambda item: (
         item[1] not in {"room_layer", "atlas"}, item[2] not in {".zip", ".wav"},
-        "depth mask" in item[0], natural_key(item[0])))
+        "depth mask" in item[0], is_mirrored(item[1]),
+        place.get(drawn_role(item[1]), len(place)), natural_key(item[0])))
 
 
 HIDDEN_TAG = "hidden by default"
@@ -224,7 +242,7 @@ def matches(record, annotation, category, search, exported=False, *, show_hidden
     semantic = record["semantics"]
     if not show_hidden and HIDDEN_TAG in semantic["tags"] and not annotation.get("favourite"):
         return False
-    group = semantic.get("character_group", {})
+    group = group_of(semantic)
     classification, has_identity = classification_status(record, annotation)
     media = record.get("media", [])
     tags = set(semantic["tags"]) | {tag.casefold() for tag in annotation.get("tags", [])}
@@ -280,9 +298,13 @@ def matches(record, annotation, category, search, exported=False, *, show_hidden
 
 
 def open_preview(library, asset_id, role):
-    path = library.media_path(asset_id, role)
+    path = library.media_path(asset_id, drawn_role(role))
     if path.suffix.lower() == ".zip":
         scene = load_scene(path)
+        if is_mirrored(role):
+            from .mirror import mirrored_scene
+            record = library.query(asset_id.game, asset_id.edition, key=asset_id.key)[0][1]
+            return "scene", mirrored_scene(scene, about_pixel(record, role))
         if DIRECTION.fullmatch(role):
             from .workbench_playback import costume_playback
             return "costume", costume_playback(scene)
@@ -359,9 +381,9 @@ def inspector_sections(asset_id, record, annotation):
         ("Classification", semantic["classification"].replace("_", " ").capitalize()),
         ("Verification", semantic["verification"].capitalize()),
     ]
-    group = semantic.get("character_group", {})
+    group = group_of(semantic)
     if group.get("name"):
-        source.append(("Character group", group["name"]))
+        source.append(("Group" if "asset_group" in semantic else "Character group", group["name"]))
     if semantic.get("tags"):
         source.append(("Tags", ", ".join(semantic["tags"])))
     if semantic.get("evidence"):

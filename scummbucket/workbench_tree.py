@@ -73,7 +73,7 @@ def sort_rows(rows, mode, inventory=None, sound_rooms=None):
 def layout(rows, inventory, view, *, character_group, sound_rooms=None):
     """Return tree nodes for `rows` = [(asset_id, record, text)] in their sorted order.
 
-    `character_group(asset_id, record)` gives (iid, label) or None for the existing grouping.
+    `character_group(asset_id, record)` gives (iid, label) or None: the group of any kind of asset.
     `sound_rooms` maps a sound id to the rooms whose scripts start it; in the By room view each such
     room also lists the sound under "Sounds started here" (row iid ``asset:<key>@room:<id>``).
     """

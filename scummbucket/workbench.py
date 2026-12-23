@@ -22,7 +22,7 @@ from PIL import Image, ImageTk
 
 from .asset_library import AssetId, AssetLibrary, AudioDeliveryMismatch
 from .asset_media import digest_file
-from .asset_semantics import CLASSIFICATIONS
+from .asset_semantics import CLASSIFICATIONS, group_of
 from .workbench_classify import ClassificationReview
 from .workbench_palette import NoVisiblePaletteChange, palette_scene
 from .workbench_room_config import (ACTOR_TRACK, ASSEMBLED_TRACKS, available_configurations,
@@ -40,6 +40,7 @@ from . import workbench_music_cues as music_cues_ui
 from . import audio_mix
 from .special_edition_settings import enabled as special_edition_enabled
 from .workbench_playback import MODES, ROOM_TRACKS, filter_room, room_component_rows
+from .role_facing import is_mirrored
 from .room_objects import load_inventory as load_room_objects, semantic_overlay as room_object_overlay
 from .workbench_descriptions import overlays as generated_descriptions
 from . import piano_roll, soundfonts, workbench_roll as roll_view, workbench_soundfonts
@@ -58,7 +59,7 @@ from .workbench_import import OutdatedImport, build_import, checked_archive, imp
 from .workbench_editor import SceneEditor, load_room, load_room_mask
 from .workbench_assets import (
     no_media_note,
-    CATEGORIES, DIRECTION, GAMES, UNKNOWN_KINDS, Preferences, asset_name, coverage_summary, default_option, load_costume_motion, functional_coverage, inspector_sections, matches, media_options, natural_key, open_preview,
+    CATEGORIES, DIRECTION, GAMES, UNKNOWN_KINDS, Preferences, asset_name, coverage_summary, default_option, load_costume_motion, functional_coverage, inspector_sections, list_key, matches, media_options, natural_key, open_preview,
 )
 
 BG = "#191a1e"
@@ -1017,7 +1018,7 @@ class Workbench:
         self.visible = {}
         selected = None
         rows = []
-        for asset_id, record in sorted(self.records.items(), key=lambda pair: natural_key(pair[0].key)):
+        for asset_id, record in sorted(self.records.items(), key=lambda pair: list_key(*pair)):
             annotation = self.preferences.annotation(asset_id)
             if not matches(record, annotation, self.category.get(), self.search.get(), self.media_only.get(),
                            show_hidden=bool(self.preferences.data.get("show_hidden_assets", False))):
@@ -1033,9 +1034,9 @@ class Workbench:
                        if inventory and self.view.get() == "By room" else None)
         rows = sort_rows(rows, self.sort_by.get(), inventory, sound_rooms)
 
-        def character_group(asset_id, record):
+        def asset_group(asset_id, record):
             annotation = self.preferences.annotation(asset_id)
-            group = record["semantics"].get("character_group", {})
+            group = group_of(record["semantics"])
             if annotation.get("group"):
                 return "user-group:" + annotation["group"], annotation["group"]
             if group.get("name"):
@@ -1044,7 +1045,7 @@ class Workbench:
 
         by_key = {"asset:" + asset_id.key: asset_id for asset_id, _, _ in rows}
         for iid, parent, text, is_open in tree_layout(rows, inventory, self.view.get(),
-                                                      character_group=character_group, sound_rooms=sound_rooms):
+                                                      character_group=asset_group, sound_rooms=sound_rooms):
             self.tree.insert(parent, "end", iid=iid, text=text, open=is_open)
             asset = by_key.get(iid) or by_key.get(iid.partition("@room:")[0])
             if asset is not None:
@@ -2084,7 +2085,8 @@ class Workbench:
             self.draw()
         self.set_transport()
         _, role, suffix = self.options[self.role.current()]
-        if (role not in self.linked_rooms and not role.endswith("_initialized") and not self.archive_preview
+        # A mirrored view has no file of its own to export; Create exports it as shown.
+        if (role not in self.linked_rooms and not is_mirrored(role) and not role.endswith("_initialized") and not self.archive_preview
                 and (not self.music.handles(role) or role.startswith("music_midi_"))) or (self.scene is not None and (
                     role in self.linked_rooms or self.archive_preview)):
             self.export.configure(state="normal")

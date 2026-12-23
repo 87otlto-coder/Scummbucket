@@ -7,6 +7,8 @@ from pathlib import Path
 from .asset_media import digest_file
 from .compiled_scene import CostumeSequence, Scene
 from .workbench_costume_state import initial_player, recovery_options, with_tracks
+from .mirror import mirrored
+from .role_facing import about_pixel, drawn_role, is_mirrored
 from .workbench_assets import BUNDLE_ROLE_PREFIX, DIRECTION, media_options
 from .workbench_composition import HIDDEN_ROLE
 
@@ -68,6 +70,11 @@ class SourceLibrary:
             result = still_sequence(Image.new("RGBA", (1, 1))), {
                 "asset": {"game": asset.game, "edition": asset.edition, "key": asset.key},
                 "library": self.descriptor(), "role": role, "hidden": True}
+            self.sequences[key] = result
+            return result
+        if is_mirrored(role):
+            sequence, origin = self.selection(asset, drawn_role(role))
+            result = mirrored(sequence, about_pixel(record, role)), {**origin, "role": role, "drawn_role": drawn_role(role), "mirrored": True}
             self.sequences[key] = result
             return result
         recovered = recovery_options(record).get(role)

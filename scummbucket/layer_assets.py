@@ -3,6 +3,7 @@ animation, size and flip. Pure functions; the editor only wires them to widgets.
 
 import re
 
+from .role_facing import drawn_role, facing_of, is_mirrored, role_at
 from .workbench_assets import DIRECTION, animation_labels
 from .layer_scale import scale_at, scale_points, set_scale, validate_scale_keys  # noqa: F401
 from .workbench_composition import HIDDEN_ROLE
@@ -59,7 +60,7 @@ def summary(record, annotation, options, motion=None):
             lines.append(f"  {row['name']} (animation {row['number']}) · {how} · "
                          f"{len(row['facings'])} facing{'s' if len(row['facings']) != 1 else ''}")
         return badge, "\n".join(lines)
-    states = [role for _, role in options if role != HIDDEN_ROLE]
+    states = [role for _, role in options if role != HIDDEN_ROLE and not is_mirrored(role)]
     if kind == "object" and len(states) > 1:
         return f"◫ {len(states)} states", f"{len(states)} object states (key them over time to animate)"
     return "", ""
@@ -80,7 +81,91 @@ def step_role(options, role, step, mode="animation"):
         number = match[1]
         same = [value for value in roles if (other := DIRECTION.fullmatch(value)) and other[1] == number]
         pool = sorted(same, key=lambda value: int(DIRECTION.fullmatch(value)[2])) if len(same) > 1 else roles
+    elif (facing := facing_of(role, roles.__contains__)) is not None:
+        if mode == "facing":
+            return role_at(role, 360 - facing, roles.__contains__) or role
+        # The next animation keeps the side. One without a stated side is stepped through as it is.
+        pool = sorted((value for value in roles if value != HIDDEN_ROLE
+                       and facing_of(value, roles.__contains__) in (facing, None)),
+                      key=lambda value: roles.index(drawn_role(value)))
     return pool[(pool.index(role) + step) % len(pool)]
+
+
+def follow_up(record, options, role):
+    """The role the catalogue recommends after ``role`` (``metadata.bundle_next``), or None.
+
+    It faces the way ``role`` ends: the same side, or the other side after an animation listed in ``metadata.bundle_turns``.
+
+    It is a suggestion for authoring, for example the landing after a jump. Nothing plays it automatically."""
+    metadata = record.get("metadata") or {}
+    following, turns = metadata.get("bundle_next"), metadata.get("bundle_turns")
+    target = following.get(drawn_role(role)) if isinstance(following, dict) else None
+    available = {value for _, value in options}.__contains__
+    if not isinstance(target, str) or not available(target):
+        return None
+    facing = facing_of(role, available)
+    if facing is not None and isinstance(turns, list) and drawn_role(role) in turns:
+        facing = (360 - facing) % 360
+    return (role_at(target, facing, available) if facing is not None else None) or target
+
+
+def _stated(record, field):
+    value = (record.get("metadata") or {}).get(field)
+    return value if isinstance(value, dict) else {}
+
+
+def phases(record, options):
+    """``[(name, options)]``: the animations of a bridge asset under the headings its catalogue gives (``metadata.bundle_groups``).
+
+    Empty without headings, or with only one. Roles outside every heading come last, as "Other", or as "Hide" when only the hidden state is left."""
+    rows = (record.get("metadata") or {}).get("bundle_groups")
+    result, left = [], list(options)
+    for row in rows if isinstance(rows, list) else ():
+        if not isinstance(row, dict) or not isinstance(row.get("name"), str) or not isinstance(row.get("roles"), list):
+            continue
+        own = [item for item in left if drawn_role(item[1]) in row["roles"]]
+        if own:
+            result.append((row["name"], own))
+            left = [item for item in left if item not in own]
+    if len(result) < 2:
+        return []
+    return result + ([("Hide" if all(role == HIDDEN_ROLE for _, role in left) else "Other", left)] if left else [])
+
+
+def short_label(record, label, role):
+    """The catalogue's short name of a bridge animation (``metadata.bundle_titles``), marked when it repeats; else ``label``."""
+    title = _stated(record, "bundle_titles").get(drawn_role(role))
+    if not isinstance(title, str) or not title:
+        return label
+    return f"{title}  ↻" if repeats(record, role) else title
+
+
+def repeats(record, role):
+    """True when the catalogue says that this bridge animation is a cycle, such as a walk (``metadata.bundle_loops``)."""
+    loops = (record.get("metadata") or {}).get("bundle_loops")
+    return isinstance(loops, list) and drawn_role(role) in loops
+
+
+def action(record, options, role, kind):
+    """The bridge animation the catalogue names for ``kind`` ("Walking", "Idle") in ``metadata.bundle_actions``, facing as ``role`` does."""
+    target = _stated(record, "bundle_actions").get(kind)
+    available = {value for _, value in options}.__contains__
+    if not isinstance(target, str) or not available(target):
+        return None
+    facing = facing_of(role, available)
+    return (role_at(target, facing, available) if facing is not None else None) or target
+
+
+def follow_up_shift(record, role, scale=100, flipped=False):
+    """How far ``role`` has moved its own origin when it has played once (``metadata.bundle_shift``), in scene pixels ``(x, y)``.
+
+    Stated as drawn; the horizontal part turns round with a mirrored view or a flipped layer."""
+    shifts = (record.get("metadata") or {}).get("bundle_shift")
+    shift = shifts.get(drawn_role(role)) if isinstance(shifts, dict) else None
+    if not isinstance(shift, list) or len(shift) != 2 or any(type(value) is not int for value in shift):
+        return 0, 0
+    x, y = (round(value * scale / 100) for value in shift)
+    return (-x if is_mirrored(role) != bool(flipped) else x), y
 
 
 def step_scale(current, direction):
@@ -143,14 +228,25 @@ def plain_options(record, annotation, options, motion=None):
 _FACING_PART = re.compile(r" · facing [^·]+?(?= · |$)")
 
 
+def facings(options, role):
+    """The angles at which the animation of ``role`` can be shown, in ScummBucket order."""
+    roles = {value for _, value in options}
+    return [angle for angle in (0, 90, 180, 270) if role_at(role, angle, roles.__contains__)]
+
+
 def animation_choices(options):
     """Group ``[(label, role)]`` into one choice per animation: ``[(label, {facing or None: role})]``.
 
     The facing has its own control, so the choice list drops it from the label. Roles that are not a
     costume view (object states, hidden) stay as single choices."""
     groups = {}
+    available = {role for _, role in options}.__contains__
     for label, role in options:
         match = DIRECTION.fullmatch(role)
+        facing = None if match else facing_of(role, available)
+        if facing is not None:
+            groups.setdefault((drawn_role(role),), (_FACING_PART.sub("", label), {}))[1][facing] = role
+            continue
         if not match:
             groups[(role,)] = (label, {None: role})
             continue

@@ -146,6 +146,52 @@ class AssetLibraryTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 parse_overlay({"schema": OVERLAY_SCHEMA, "assets": [dict(entries[0], classification="animated_prop")]})
 
+    def test_any_kind_of_asset_can_share_a_group(self):
+        from scummbucket.asset_intelligence import migrate_v1_overlay
+        from scummbucket.workbench_assets import inspector_sections, matches
+
+        with TemporaryDirectory() as temp:
+            path = Path(temp) / "catalogue.json"
+            group = {"id": "hero", "name": "Hero", "verification": "suggested", "evidence": ["Stated by the producer"]}
+            kinds = {"object:1:1": ("object", "character"), "object:1:2": ("object", "prop"),
+                     "object:1:3": ("object", "unclassified"), "sound:1": ("sound", "sound_effect"),
+                     "room:1": ("room", "unclassified")}
+            path.write_text(json.dumps({"schema": SCHEMA, "game": "example", "edition": "any", "assets": [
+                {"kind": kind, "key": key, "references": ["room:1"] if kind == "object" else [],
+                 "metadata": {"id": int(key.rsplit(":", 1)[1]), **({"room": 1} if kind == "object" else {})}}
+                for key, (kind, _) in kinds.items()]}), encoding="utf-8")
+            rows = [{"game": "example", "edition": "any", "key": key, "classification": classification,
+                     "asset_group": group} for key, (_, classification) in kinds.items()]
+            overlay = {"schema": OVERLAY_SCHEMA, "assets": rows}
+            local = Path(temp) / "overlay.json"
+            local.write_text(json.dumps(overlay), encoding="utf-8")
+            library = AssetLibrary(semantic_overlay=local)
+            library.register(path)
+            members = library.asset_groups("example", "any")["hero"]
+            self.assertEqual({asset.key for asset, _ in members}, set(kinds))
+            self.assertEqual(len(library.query("example", "any", group_id="hero", name="hero")), len(kinds))
+            # Membership does not change what an asset is.
+            self.assertEqual([asset.key for asset, _ in library.query("example", "any", classification="prop")],
+                             ["object:1:2"])
+            asset, record = next(row for row in members if row[0].key == "sound:1")
+            self.assertTrue(matches(record, {}, "Sound effects", "hero"))
+            self.assertIn(("Group", "Hero"), dict(inspector_sections(asset, record, {}))["Catalogue"])
+            claims = [claim for row in migrate_v1_overlay(overlay)["assets"].values() for claim in row["claims"]
+                      if claim["facet"] == "asset_group"]
+            self.assertEqual({(c["value"], c["status"]) for c in claims}, {("hero", "suggested")})
+            self.assertEqual(len(claims), len(kinds))
+            for invalid in (dict(group, evidence=[]), dict(group, name=" x"), {"id": "hero"}, "hero"):
+                with self.assertRaises(ValueError):
+                    parse_overlay({"schema": OVERLAY_SCHEMA, "assets": [dict(rows[0], asset_group=invalid)]})
+
+    def test_asset_group_is_listed_before_the_character_group(self):
+        from scummbucket.asset_semantics import group_of
+
+        character, any_asset = {"id": "a", "name": "A"}, {"id": "b", "name": "B"}
+        self.assertEqual(group_of({}), {})
+        self.assertEqual(group_of({"character_group": character}), character)
+        self.assertEqual(group_of({"character_group": character, "asset_group": any_asset}), any_asset)
+
     def test_contact_sheet_prefers_larger_drawable_pose_across_selections(self):
         from unittest.mock import Mock, patch
         from PIL import Image

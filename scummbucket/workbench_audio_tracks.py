@@ -7,6 +7,7 @@ import tkinter as tk
 from tkinter import filedialog, ttk
 
 from . import audio_mix
+from .workbench_assets import asset_name
 
 CUE_COLOURS = {"observed": "#7fd18b", "decoded": "#78b4e8", "suggested": "#e8d278", "authored": "#b9b5af"}
 
@@ -120,7 +121,7 @@ def add_selected_sound(editor):
     if suffix != ".wav":
         raise ValueError("Choose a WAV version of the sound in Explore (a native render or packaged WAV)")
     path = app.library.media_path(asset, role)
-    add_track(editor, audio_mix.track_from_file(path, editor.position, f"{asset.key} · {label}"))
+    add_track(editor, audio_mix.track_from_file(path, editor.position, f"{asset_name(asset, record, app.preferences.annotation(asset))} · {label}"))
     editor.open_section("audio")
 
 

@@ -11,7 +11,7 @@ from PIL import Image, ImageTk
 
 from .asset_library import AssetId
 from .asset_media import digest_file, publish_file
-from .asset_semantics import CLASSIFICATIONS, SCHEMA, parse_overlay
+from .asset_semantics import CLASSIFICATIONS, SCHEMA, group_of, parse_overlay
 from .compiled_scene import load_scene
 from .workbench_assets import (DIRECTION, UNKNOWN_KINDS, classification_status, identity_key,
                                matches, media_options, native_audio_tags, natural_key)
@@ -374,8 +374,8 @@ class ClassificationReview(tk.Toplevel):
             for name in ("collections","group","animations"):
                 if name in extension:
                     data[name]=extension[name]
-            if row.get("character_group") and "group" not in data:
-                data["group"]=row["character_group"]["name"]
+            if group_of(row) and "group" not in data:
+                data["group"]=group_of(row)["name"]
             updates[key]=dict(updates.get(key,{}),**data)
         self.app.preferences.save(dict(self.app.preferences.data,annotations=updates))
         self.refresh()

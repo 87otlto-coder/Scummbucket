@@ -59,7 +59,7 @@ from .workbench_import import OutdatedImport, build_import, checked_archive, imp
 from .workbench_editor import SceneEditor, load_room, load_room_mask
 from .workbench_assets import (
     no_media_note,
-    CATEGORIES, DIRECTION, GAMES, UNKNOWN_KINDS, Preferences, asset_name, coverage_summary, default_option, load_costume_motion, functional_coverage, inspector_sections, matches, media_options, natural_key, open_preview,
+    CATEGORIES, DIRECTION, GAMES, UNKNOWN_KINDS, Preferences, asset_name, coverage_summary, default_option, load_costume_motion, functional_coverage, inspector_sections, list_key, matches, media_options, natural_key, open_preview,
 )
 
 BG = "#191a1e"
@@ -1018,7 +1018,7 @@ class Workbench:
         self.visible = {}
         selected = None
         rows = []
-        for asset_id, record in sorted(self.records.items(), key=lambda pair: natural_key(pair[0].key)):
+        for asset_id, record in sorted(self.records.items(), key=lambda pair: list_key(*pair)):
             annotation = self.preferences.annotation(asset_id)
             if not matches(record, annotation, self.category.get(), self.search.get(), self.media_only.get(),
                            show_hidden=bool(self.preferences.data.get("show_hidden_assets", False))):

@@ -13,7 +13,7 @@ from scummbucket import layer_assets
 from scummbucket.asset_library import AssetId, AssetLibrary
 from scummbucket.compiled_scene import Scene
 from scummbucket.role_facing import drawn_role, facing_of, role_at
-from scummbucket.workbench_assets import media_options, open_preview
+from scummbucket.workbench_assets import list_key, media_options, open_preview
 from scummbucket.workbench_composition import Composition, Layer, Waypoint
 from scummbucket.workbench_sources import SourceLibrary, layer_options
 
@@ -164,6 +164,25 @@ class RoleFacingTests(unittest.TestCase):
         ordered = {**self.record, "metadata": {**self.record["metadata"], "bundle_order": ["bundle_wave", "bundle_walk"]}}
         roles = lambda record: [role for _, role, _ in media_options(record) if role in ("bundle_walk", "bundle_wave")]
         self.assertEqual((roles(self.record), roles(ordered)), (["bundle_walk", "bundle_wave"], ["bundle_wave", "bundle_walk"]))
+
+    def test_catalogue_headings_short_names_and_actions(self):
+        meta = {**self.record["metadata"], "bundle_groups": [{"name": "Move", "roles": ["bundle_walk", "bundle_gone"]}, {"name": "Greet", "roles": ["bundle_wave"]}, "bad"],
+                "bundle_titles": {"bundle_walk": "Walk"}, "bundle_loops": ["bundle_walk"], "bundle_actions": {"Walking": "bundle_walk", "Idle": "bundle_gone"}}
+        record = {**self.record, "metadata": meta}
+        rows = layer_assets.phases(record, self.options)
+        self.assertEqual([name for name, _ in rows], ["Move", "Greet", "Other"])
+        self.assertEqual({role for _, role in rows[0][1]}, {"bundle_walk", "bundle_walk@270"})
+        self.assertEqual(sorted(item for _, own in rows for item in own), sorted(self.options))
+        self.assertEqual(layer_assets.phases(self.record, self.options), [])
+        self.assertEqual((layer_assets.short_label(record, "long", "bundle_walk@270"), layer_assets.short_label(record, "long", "bundle_wave")), ("Walk  ↻", "long"))
+        self.assertEqual((layer_assets.action(record, self.options, "bundle_wave", "Walking"), layer_assets.action(record, self.options, "bundle_wave", "Idle")),
+                         ("bundle_walk@270", None))
+
+    def test_assets_follow_the_producers_order(self):
+        key = lambda name, order: list_key(AssetId("g", "e", name), {"metadata": {"list_order": order}})
+        self.assertLess(key("object:1:9", 1), key("object:1:2", 5))
+        self.assertLess(key("object:1:2", None), key("object:1:10", None))
+        self.assertLess(key("object:1:9", 7), key("object:1:1", None))
 
     def test_the_animation_after_a_turn_faces_the_other_side(self):
         record = {**self.record, "metadata": {**self.record["metadata"], "bundle_turns": ["bundle_walk"]}}

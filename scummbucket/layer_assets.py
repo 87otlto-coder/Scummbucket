@@ -109,6 +109,53 @@ def follow_up(record, options, role):
     return (role_at(target, facing, available) if facing is not None else None) or target
 
 
+def _stated(record, field):
+    value = (record.get("metadata") or {}).get(field)
+    return value if isinstance(value, dict) else {}
+
+
+def phases(record, options):
+    """``[(name, options)]``: the animations of a bridge asset under the headings its catalogue gives (``metadata.bundle_groups``).
+
+    Empty without headings, or with only one. Roles outside every heading come last, as "Other"."""
+    rows = (record.get("metadata") or {}).get("bundle_groups")
+    result, left = [], list(options)
+    for row in rows if isinstance(rows, list) else ():
+        if not isinstance(row, dict) or not isinstance(row.get("name"), str) or not isinstance(row.get("roles"), list):
+            continue
+        own = [item for item in left if drawn_role(item[1]) in row["roles"]]
+        if own:
+            result.append((row["name"], own))
+            left = [item for item in left if item not in own]
+    if len(result) < 2:
+        return []
+    return result + ([("Other", left)] if left else [])
+
+
+def short_label(record, label, role):
+    """The catalogue's short name of a bridge animation (``metadata.bundle_titles``), marked when it repeats; else ``label``."""
+    title = _stated(record, "bundle_titles").get(drawn_role(role))
+    if not isinstance(title, str) or not title:
+        return label
+    return f"{title}  ↻" if repeats(record, role) else title
+
+
+def repeats(record, role):
+    """True when the catalogue says that this bridge animation is a cycle, such as a walk (``metadata.bundle_loops``)."""
+    loops = (record.get("metadata") or {}).get("bundle_loops")
+    return isinstance(loops, list) and drawn_role(role) in loops
+
+
+def action(record, options, role, kind):
+    """The bridge animation the catalogue names for ``kind`` ("Walking", "Idle") in ``metadata.bundle_actions``, facing as ``role`` does."""
+    target = _stated(record, "bundle_actions").get(kind)
+    available = {value for _, value in options}.__contains__
+    if not isinstance(target, str) or not available(target):
+        return None
+    facing = facing_of(role, available)
+    return (role_at(target, facing, available) if facing is not None else None) or target
+
+
 def follow_up_shift(record, role, scale=100, flipped=False):
     """How far ``role`` has moved its own origin when it has played once (``metadata.bundle_shift``), in scene pixels ``(x, y)``.
 

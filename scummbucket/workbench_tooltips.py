@@ -23,6 +23,7 @@ HELP = {
     "Name": "Set the selected layer’s name in the timeline and layer list (F2).",
     "Scale (%)": "Resize this layer in the scene and exports. At 100%, it uses its native size. Plus and Minus adjust by five percentage points.",
     "Phase (ms)": "Offset the selected costume’s animation at its start while preserving its speed and position. Alt+Left/Right adjusts by 100 ms.",
+    "Phase": "Choose a kind of move first, such as walking or punching. The animation box and the arrows then stay within it.",
     "Facing": "Set a supported direction at the playhead. R cycles through the available directions.",
     "Visible": "Show or hide this layer in the preview and exports (H). Its motion and timing are preserved.",
     "Locked": "Protect the layer from canvas selection and dragging (L). Use the layer list to select and unlock it.",

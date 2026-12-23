@@ -2,6 +2,7 @@
 
 from collections import Counter, defaultdict
 import json
+import sys
 from pathlib import Path
 import re
 from tempfile import NamedTemporaryFile
@@ -51,6 +52,12 @@ def native_audio_tags(record):
 def asset_name(asset_id, record, annotation):
     fallback = f"Audio cue {record['metadata']['id']}" if record["kind"] == "sound" else asset_id.key
     return annotation.get("name") or record["semantics"].get("display_name") or fallback
+
+
+def list_key(asset_id, record):
+    """Order of an asset in lists: the producer's own (``metadata.list_order``) when the catalogue states one, then the key."""
+    order = (record.get("metadata") or {}).get("list_order")
+    return order if type(order) is int else sys.maxsize, natural_key(asset_id.key)
 
 
 def identity_key(asset_id):

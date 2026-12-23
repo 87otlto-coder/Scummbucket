@@ -50,6 +50,18 @@ The follow-up starts from there, so the character does not jump.
 `metadata.bundle_order` may list the animation roles in the producer's order. The animation lists follow it and the first one is shown first.
 Without it they are sorted by name.
 
+`metadata.list_order` (a whole number) does the same for assets in Explore and in Create's asset list.
+
+### Phases, cycles and short names in Create
+
+- `metadata.bundle_groups`: `[{"name": "Punches", "roles": ["bundle_high", …]}, …]`. With two or more headings, Create shows a phase box before
+  the animation box. Previous and Next animation stay within the phase. The names are free text.
+- `metadata.bundle_titles`: `{"bundle_walk": "Walk"}`, the short name in the animation box.
+- `metadata.bundle_loops`: `["bundle_walk"]`, animations that are cycles. They carry the mark ↻ and repeat until the next waypoint.
+- `metadata.bundle_actions`: `{"Walking": "bundle_walk", "Idle": "bundle_stance"}`, used by the Walking and Idle buttons.
+
+An animation picked in Create starts at the playhead and plays once while the scene is paused (a cycle twice). The playhead then returns.
+
 ### Where a sound comes from
 
 A cue sheet beside a WAV (`<name>.wav.cues.json`) may hold `provenance`. Exports with sound repeat it for each track in the cue sheet of the mix.

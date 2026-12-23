@@ -14,7 +14,7 @@ from .asset_library import AssetId
 from .compiled_scene import Scene, Sequence, load_scene
 from . import layer_assets, layer_groups
 from .role_facing import facing_of, role_at
-from .workbench_assets import DIRECTION, animation_labels, load_costume_motion, natural_key
+from .workbench_assets import DIRECTION, animation_labels, list_key, load_costume_motion
 from .workbench_canvas import CanvasView
 from .workbench_classify import thumbnail_frame
 from .workbench_composition import (
@@ -55,6 +55,8 @@ class SceneEditor(ttk.Frame):
         self.inspector = None
         self.records = {}
         self.playing = False
+        self.preview_span = None        # (playhead to return to, end) while a chosen animation shows itself
+        self.phases = []
         self.position = 0
         self.serial = 0
         self.drag_layer = None
@@ -287,8 +289,12 @@ class SceneEditor(ttk.Frame):
         for label, value in zip(("Time (ms)", "X", "Y"), self.point_fields):
             ttk.Label(buttons, text=label).pack(side="left", padx=(4, 2))
             ttk.Entry(buttons, textvariable=value, width=7).pack(side="left")
+        self.point_phase = ttk.Combobox(buttons, state="readonly", width=17)      # shown for assets with headings only
+        self.point_phase.bind("<<ComboboxSelected>>", self.choose_phase)
+        attach(self.point_phase, HELP["Phase"])
         self.point_role = ttk.Combobox(buttons, state="readonly", width=40)
         self.point_role.pack(side="left", padx=4)
+        self.point_role.bind("<<ComboboxSelected>>", self.choose_animation)
         for text, step, tip in (("◀", -1, "Previous animation (,)"), ("▶", 1, "Next animation (.)")):
             cycle = ttk.Button(buttons, text=text, width=3, style="Quiet.TButton",
                                command=lambda step=step: self.cycle_animation(step))
@@ -433,7 +439,7 @@ class SceneEditor(ttk.Frame):
         if self.model is None:
             return
         motion = self.asset_motion()
-        for asset, record in sorted(self.asset_source.records.items(), key=lambda pair: natural_key(pair[0].key)):
+        for asset, record in sorted(self.asset_source.records.items(), key=lambda pair: list_key(*pair)):
             if record["kind"] not in {"costume", "object"}:
                 continue
             name = self.app.preferences.annotation(asset).get("name") or record["semantics"].get("display_name") or asset.key
@@ -799,17 +805,66 @@ class SceneEditor(ttk.Frame):
 
     def cycle_animation(self, step, mode="animation"):
         """Move the active waypoint to the next or previous animation (or facing) at the playhead."""
+        self.end_preview()
         active = self.active_waypoint()
         if not active or active[1].locked or self.layer_locked(active[1]):
             return
         key, layer, point = active
-        role = layer_assets.step_role(self.active_options, point.role, step, mode)
+        options = next((own for _, own in self.phases if point.role in {value for _, value in own}), self.active_options)
+        self.switch_animation(layer_assets.step_role(options, point.role, step, mode))
+
+    def switch_animation(self, role):
+        """Give the layer ``role`` from the playhead on, and show it once when the scene is paused."""
+        self.end_preview()
+        key, layer, point = self.active_waypoint()
         if role != point.role:
             self.put_waypoint(key, replace(point, time=self.position, role=role,
                                            position=self.scene.motion[key].at(self.position),
                                            jump=point.jump and point.time == self.position, facing_override=True))
             labels = {r: label for label, r in self.active_options}
             self.app.status.set(f"{layer.name}: {labels.get(role, role)}")
+        self.preview_animation(key)
+
+    def choose_phase(self, event=None):
+        """A heading picked beside the animation box: list its animations and switch to the first."""
+        self.end_preview()
+        active, index = self.active_waypoint(), self.point_phase.current()
+        if not active or index < 0 or active[1].locked or self.layer_locked(active[1]):
+            return
+        role = active[2].role
+        own = self.phases[index][1]
+        if role not in {value for _, value in own}:
+            available = {value for _, value in self.active_options}.__contains__
+            facing = facing_of(role, available)
+            self.switch_animation((role_at(own[0][1], facing, available) if facing is not None else None) or own[0][1])
+
+    def choose_animation(self, event=None):
+        """An animation picked in the box starts at the playhead at once, unless other waypoint values were typed first."""
+        self.end_preview()
+        active, role = self.active_waypoint(), self.chosen_role()
+        if not active or role is None or active[1].locked or self.layer_locked(active[1]):
+            return
+        point = active[2]
+        if [var.get() for var in self.point_fields] == [str(value) for value in (point.time, *point.position)]:
+            self.switch_animation(role)
+
+    def preview_animation(self, key):
+        """Play from the playhead to the end of the layer's animation (a cycle runs twice), then return to the playhead."""
+        if self.playing or not self.scene:
+            return
+        state = self.scene.entity_state_at(next(row for row in self.scene.entities if row[0] == key), self.position)
+        if not isinstance(state[1], Sequence) or len(state[1].ends) < 2:
+            return
+        layer = self.model.layers[key]
+        cycle = layer_assets.repeats(self.binding_for(layer).record(layer.asset), self.active_waypoint()[2].role)
+        end = min(self.position + state[1].ends[-1] * (2 if cycle else 1), self.scene.duration_ms - 1)
+        if end > self.position:
+            self.toggle_play()
+            self.preview_span = self.position, end
+
+    def end_preview(self):
+        if self.preview_span:
+            self.stop()
 
     def show_asset_info(self, event=None):
         selection = self.assets.selection()
@@ -903,6 +958,8 @@ class SceneEditor(ttk.Frame):
                 var.set("")
             self.point_role.configure(values=())
             self.point_role.set("")
+            self.phases = []
+            self.point_phase.pack_forget()
             return
         layer = self.model.layers[key]
         for name, var in self.values.items():
@@ -916,8 +973,13 @@ class SceneEditor(ttk.Frame):
             f"{layer.asset.game} / {layer.asset.edition} · {layer.asset.key} · {binding.digest[:8]}")
         self.active_options = self.layer_options(layer.asset, binding)
         labels = {role: label for label, role in self.active_options}
+        self.phases = layer_assets.phases(binding.record(layer.asset), self.active_options)
+        self.point_phase.configure(values=tuple(name for name, _ in self.phases))
+        if self.phases:
+            self.point_phase.pack(side="left", padx=(4, 0), before=self.point_role)
+        else:
+            self.point_phase.pack_forget()
         self.role_choices = layer_assets.animation_choices(self.active_options)
-        self.point_role.configure(values=tuple(label for label, _ in self.role_choices))
         if any(len(roles) > 1 for _, roles in self.role_choices):
             self.fields["auto_face"].configure(state="normal")
         for point in layer.points:
@@ -944,6 +1006,7 @@ class SceneEditor(ttk.Frame):
         return (end, role) if end > point.time else None
 
     def add_follow_up(self):
+        self.end_preview()
         found = self.follow_up()
         if not found:
             return
@@ -964,9 +1027,9 @@ class SceneEditor(ttk.Frame):
             return None
         _, layer, point = active
         direction = DIRECTION.fullmatch(point.role)
-        if not direction:
-            return None
         binding = self.binding_for(layer)
+        if not direction:
+            return layer_assets.action(binding.record(layer.asset), self.active_options, point.role, kind)
         labels = animation_labels(binding.record(layer.asset), self.app.preferences.annotation(layer.asset))
         roles = [role for _, role in self.active_options if
                  (match := DIRECTION.fullmatch(role)) and match[2] == direction[2] and
@@ -974,8 +1037,11 @@ class SceneEditor(ttk.Frame):
         return roles[0] if roles else None
 
     def use_action(self, kind):
+        self.end_preview()
         role = self.action_role(kind)
-        if role:
+        if role and not DIRECTION.fullmatch(role):
+            self.switch_animation(role)
+        elif role:
             key, _, point = self.active_waypoint()
             self.put_waypoint(key, replace(point, time=self.position, role=role,
                                            position=self.scene.motion[key].at(self.position),
@@ -1010,6 +1076,7 @@ class SceneEditor(ttk.Frame):
         return facing_of(shown, {value for _, value in self.active_options}.__contains__)
 
     def change_facing(self, facing=None):
+        self.end_preview()
         active = self.active_waypoint()
         choices = self.refresh_facing()
         if not choices:
@@ -1030,6 +1097,13 @@ class SceneEditor(ttk.Frame):
     def load_waypoint(self, point):
         for var, value in zip(self.point_fields, (point.time, *point.position)):
             var.set(str(value))
+        phase = next((i for i, (_, own) in enumerate(self.phases) if point.role in {value for _, value in own}), None)
+        record = self.binding_for(self.model.layers[self.selected()]).record(self.model.layers[self.selected()].asset)
+        self.role_choices = layer_assets.animation_choices(self.active_options if phase is None else self.phases[phase][1])
+        self.point_role.configure(values=tuple(layer_assets.short_label(record, label, next(iter(roles.values())))
+                                               for label, roles in self.role_choices), width=40 if phase is None else 26)
+        if phase is not None:
+            self.point_phase.current(phase)
         self.point_role.current(next(i for i, (_, roles) in enumerate(self.role_choices)
                                      if point.role in roles.values()))
         self.draw_tracks()
@@ -1090,6 +1164,7 @@ class SceneEditor(ttk.Frame):
         self.update_model(replace(self.model, layers=dict(self.model.layers, **{key: layer})), key)
 
     def commit_field(self, name, widget=None):
+        self.end_preview()
         key = self.selected()
         if not key or (widget is not None and getattr(widget, "layer_key", None) != key):
             return "break"
@@ -1206,6 +1281,7 @@ class SceneEditor(ttk.Frame):
         self.replace_layer(key, replace(layer, points=[values[t] for t in sorted(values)]))
 
     def set_waypoint(self):
+        self.end_preview()
         key = self.selected()
         if key:
             time_ms, x, y = (int(var.get()) for var in self.point_fields)
@@ -1220,6 +1296,7 @@ class SceneEditor(ttk.Frame):
             self.seek(time_ms)
 
     def use_playhead(self):
+        self.end_preview()
         key = self.selected()
         if key:
             layer = self.model.layers[key]
@@ -1662,12 +1739,20 @@ class SceneEditor(ttk.Frame):
         audio_tracks.stop_audio(self)
         self.playing = False
         self.play_button.configure(text="Play")
+        span, self.preview_span = self.preview_span, None
+        if span:
+            self.seek(span[0])
 
     def tick(self):
         if self.playing:
             try:
                 elapsed = (time.monotonic() - self.play_start) * 1000
-                if self.loop_enabled.get():
+                if self.preview_span:
+                    if elapsed >= self.preview_span[1]:
+                        self.stop()
+                    else:
+                        self.seek(elapsed)
+                elif self.loop_enabled.get():
                     self.seek(self.loop_region.wrap(elapsed))
                 elif elapsed >= self.scene.duration_ms:
                     self.seek(self.scene.duration_ms - 1)

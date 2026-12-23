@@ -174,6 +174,9 @@ class RoleFacingTests(unittest.TestCase):
         self.assertEqual({role for _, role in rows[0][1]}, {"bundle_walk", "bundle_walk@270"})
         self.assertEqual(sorted(item for _, own in rows for item in own), sorted(self.options))
         self.assertEqual(layer_assets.phases(self.record, self.options), [])
+        full = {**record, "metadata": {**meta, "bundle_groups": [{"name": "All", "roles": ["bundle_walk", "bundle_wave"]}, {"name": "Rest", "roles": sorted({role for _, role in self.options} - {"bundle_walk", "bundle_wave", layer_assets.HIDDEN_ROLE})}]}}
+        names = [name for name, _ in layer_assets.phases(full, dict.fromkeys([*self.options, ("Hidden (state 0)", layer_assets.HIDDEN_ROLE)]))]
+        self.assertEqual(names[-1], "Hide")
         self.assertEqual((layer_assets.short_label(record, "long", "bundle_walk@270"), layer_assets.short_label(record, "long", "bundle_wave")), ("Walk  ↻", "long"))
         self.assertEqual((layer_assets.action(record, self.options, "bundle_wave", "Walking"), layer_assets.action(record, self.options, "bundle_wave", "Idle")),
                          ("bundle_walk@270", None))

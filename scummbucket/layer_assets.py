@@ -117,7 +117,7 @@ def _stated(record, field):
 def phases(record, options):
     """``[(name, options)]``: the animations of a bridge asset under the headings its catalogue gives (``metadata.bundle_groups``).
 
-    Empty without headings, or with only one. Roles outside every heading come last, as "Other"."""
+    Empty without headings, or with only one. Roles outside every heading come last, as "Other", or as "Hide" when only the hidden state is left."""
     rows = (record.get("metadata") or {}).get("bundle_groups")
     result, left = [], list(options)
     for row in rows if isinstance(rows, list) else ():
@@ -129,7 +129,7 @@ def phases(record, options):
             left = [item for item in left if item not in own]
     if len(result) < 2:
         return []
-    return result + ([("Other", left)] if left else [])
+    return result + ([("Hide" if all(role == HIDDEN_ROLE for _, role in left) else "Other", left)] if left else [])
 
 
 def short_label(record, label, role):

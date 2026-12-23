@@ -220,16 +220,17 @@ class SceneEditor(ttk.Frame):
         self.facing_field.bind("<<ComboboxSelected>>", lambda _: self.change_facing(int(self.facing_field.get()[:-1])))
         sizing = ttk.Frame(props)
         sizing.pack(anchor="w", pady=(4, 2))
-        ttk.Label(sizing, text="Size").pack(side="left", padx=(0, 4))
-        for text, action, tip in (("−", lambda: self.resize_layer(-1), "Smaller (next preset size)"),
+        ttk.Label(sizing, text="Size").grid(row=0, column=0)
+        for column, (text, action, tip) in enumerate((("−", lambda: self.resize_layer(-1), "Smaller (next preset size)"),
                                   ("+", lambda: self.resize_layer(1), "Larger (next preset size)"),
                                   ("100%", lambda: self.resize_layer(to=100), "Back to the asset's own size"),
                                   ("⇆ Flip", self.flip_layer, "Mirror left/right (X)"),
                                   ("Clear keys", self.clear_scale_keys,
-                                   "Remove size keys: the layer keeps its starting size")):
+                                   "Remove size keys: the layer keeps its starting size"))):
             button = ttk.Button(sizing, text=text, command=action, style="Quiet.TButton",
                                 width=9 if len(text) > 6 else 6 if len(text) > 2 else 3)
-            button.pack(side="left", padx=1)
+            wide = text == "Clear keys"         # on a row of its own, so the panel's usual width shows it whole
+            button.grid(row=int(wide), column=1 if wide else column + 1, columnspan=4 if wide else 1, sticky="w", padx=1, pady=(2, 0) if wide else 0)
             attach(button, tip)
         for label, key in (("Visible", "visible"), ("Flipped left/right", "flip"), ("Use room depth mask", "occlude"),
                            ("Face travel direction", "auto_face"), ("Locked", "locked")):
@@ -244,10 +245,10 @@ class SceneEditor(ttk.Frame):
         for kind in ("Walking", "Idle"):
             button = ttk.Button(actions, text=kind, state="disabled",
                                 command=lambda selected=kind: self.use_action(selected))
-            button.pack(side="left", padx=(0, 4))
+            button.grid(row=0, column=len(self.default_actions), padx=(0, 4))
             self.default_actions[kind] = button
         self.follow_button = ttk.Button(actions, text="Add follow-up", state="disabled", command=self.add_follow_up)
-        self.follow_button.pack(side="left")
+        self.follow_button.grid(row=1, column=0, columnspan=2, sticky="w", pady=(4, 0))
         props = bodies["camera"]
         camera = ttk.Frame(props)
         camera.pack(fill="x")
@@ -860,6 +861,7 @@ class SceneEditor(ttk.Frame):
         end = min(self.position + state[1].ends[-1] * (2 if cycle else 1), self.scene.duration_ms - 1)
         if end > self.position:
             self.toggle_play()
+            self.play_button.configure(text="Play")
             self.preview_span = self.position, end
 
     def end_preview(self):
@@ -1724,6 +1726,8 @@ class SceneEditor(ttk.Frame):
         self.draw_selection()
 
     def toggle_play(self):
+        if self.preview_span:           # Play means the scene, not the preview that is still running
+            self.end_preview()
         if self.playing:
             self.stop()
         elif self.scene:

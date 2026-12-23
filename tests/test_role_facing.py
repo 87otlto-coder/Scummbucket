@@ -154,6 +154,11 @@ class RoleFacingTests(unittest.TestCase):
         self.assertIsNone(follow("bundle_wave"), "a role the asset does not have is ignored")
         self.assertIsNone(follow("bundle_spark"))
 
+    def test_the_animation_after_a_turn_faces_the_other_side(self):
+        record = {**self.record, "metadata": {**self.record["metadata"], "bundle_turns": ["bundle_walk"]}}
+        follow = lambda role: layer_assets.follow_up(record, self.options, role)
+        self.assertEqual((follow("bundle_walk"), follow("bundle_walk@270")), ("bundle_wave", "bundle_wave@90"))
+
     def test_layer_can_turn_to_its_travel_direction(self):
         points = [Waypoint(0, (5, 2), "bundle_walk"), Waypoint(500, (25, 2), "bundle_walk"), Waypoint(1000, (5, 2), "bundle_walk")]
         scene = self.composition(points, auto_face=True)

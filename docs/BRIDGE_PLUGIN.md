@@ -40,7 +40,8 @@ the role `bundle_walk@270` (`role_facing.py`):
 
 `metadata.bundle_next` may name the animation that usually follows: `{"bundle_jump": "bundle_land"}`. Create's **Add
 follow-up** puts it at the moment the current animation has played once, facing the same way. It is a suggestion for authoring;
-nothing plays by itself.
+nothing plays by itself. `metadata.bundle_turns` may list the animations that end facing the other way, such as a turn around
+(`["bundle_turn"]`); their follow-up then faces the other side.
 
 ## Tested
 

@@ -92,15 +92,20 @@ def step_role(options, role, step, mode="animation"):
 
 
 def follow_up(record, options, role):
-    """The role the catalogue recommends after ``role`` (``metadata.bundle_next``), on the same side, or None.
+    """The role the catalogue recommends after ``role`` (``metadata.bundle_next``), or None.
+
+    It faces the way ``role`` ends: the same side, or the other side after an animation listed in ``metadata.bundle_turns``.
 
     It is a suggestion for authoring, for example the landing after a jump. Nothing plays it automatically."""
-    following = (record.get("metadata") or {}).get("bundle_next")
+    metadata = record.get("metadata") or {}
+    following, turns = metadata.get("bundle_next"), metadata.get("bundle_turns")
     target = following.get(drawn_role(role)) if isinstance(following, dict) else None
     available = {value for _, value in options}.__contains__
     if not isinstance(target, str) or not available(target):
         return None
     facing = facing_of(role, available)
+    if facing is not None and isinstance(turns, list) and drawn_role(role) in turns:
+        facing = (360 - facing) % 360
     return (role_at(target, facing, available) if facing is not None else None) or target
 
 

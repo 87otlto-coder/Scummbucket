@@ -216,9 +216,12 @@ def media_options(record, annotation=None, motion=None):
         else:
             continue
         options.append((label, role, suffix))
+    order = (record.get("metadata") or {}).get("bundle_order")
+    place = {role: index for index, role in enumerate(order)} if isinstance(order, list) else {}
     return sorted(options, key=lambda item: (
         item[1] not in {"room_layer", "atlas"}, item[2] not in {".zip", ".wav"},
-        "depth mask" in item[0], is_mirrored(item[1]), natural_key(item[0])))
+        "depth mask" in item[0], is_mirrored(item[1]),
+        place.get(drawn_role(item[1]), len(place)), natural_key(item[0])))
 
 
 HIDDEN_TAG = "hidden by default"

@@ -154,6 +154,17 @@ class RoleFacingTests(unittest.TestCase):
         self.assertIsNone(follow("bundle_wave"), "a role the asset does not have is ignored")
         self.assertIsNone(follow("bundle_spark"))
 
+    def test_the_animation_after_one_that_moves_its_origin_starts_from_there(self):
+        record = {**self.record, "metadata": {**self.record["metadata"], "bundle_shift": {"bundle_walk": [12, -2], "bundle_wave": "far"}}}
+        shift = lambda role, *more: layer_assets.follow_up_shift(record, role, *more)
+        self.assertEqual((shift("bundle_walk"), shift("bundle_walk@270"), shift("bundle_walk", 50, True)), ((12, -2), (-12, -2), (-6, -1)))
+        self.assertEqual((shift("bundle_wave"), layer_assets.follow_up_shift(self.record, "bundle_walk")), ((0, 0), (0, 0)))
+
+    def test_animations_keep_the_order_of_the_producer_when_it_gives_one(self):
+        ordered = {**self.record, "metadata": {**self.record["metadata"], "bundle_order": ["bundle_wave", "bundle_walk"]}}
+        roles = lambda record: [role for _, role, _ in media_options(record) if role in ("bundle_walk", "bundle_wave")]
+        self.assertEqual((roles(self.record), roles(ordered)), (["bundle_walk", "bundle_wave"], ["bundle_wave", "bundle_walk"]))
+
     def test_the_animation_after_a_turn_faces_the_other_side(self):
         record = {**self.record, "metadata": {**self.record["metadata"], "bundle_turns": ["bundle_walk"]}}
         follow = lambda role: layer_assets.follow_up(record, self.options, role)

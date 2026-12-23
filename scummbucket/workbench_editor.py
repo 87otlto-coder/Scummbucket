@@ -953,7 +953,9 @@ class SceneEditor(ttk.Frame):
         key, layer, point = self.active_waypoint()
         if any(point.time < other.time <= time_ms for other in layer.points):
             raise ValueError("Another waypoint comes before this animation ends. Move or remove it first.")
-        self.put_waypoint(key, Waypoint(time_ms, self.scene.motion[key].at(time_ms), role))
+        x, y = self.scene.motion[key].at(time_ms)
+        dx, dy = layer_assets.follow_up_shift(self.binding_for(layer).record(layer.asset), point.role, layer.scale, layer.flip)
+        self.put_waypoint(key, Waypoint(time_ms, (x + dx, y + dy), role, jump=bool(dx or dy)))
         self.seek(min(time_ms, self.scene.duration_ms - 1))
 
     def action_role(self, kind):

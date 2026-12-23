@@ -234,6 +234,15 @@ def pcm_wav(pcm, rate=RATE):
     return buffer.getvalue()
 
 
+def track_source(path, sidecar=read_sidecar):
+    """``{"source": …}`` when the cue sheet beside the file says where the sound comes from, else empty."""
+    try:
+        sheet = sidecar(path)
+    except (OSError, ValueError):
+        return {}
+    return {"source": sheet["provenance"]} if sheet and sheet.get("provenance") else {}
+
+
 def write_mix(output, entries, start_ms, end_ms, *, rate=RATE, provenance=None):
     """Write the mixed WAV (new file only) with cue chunks and a ``.cues.json`` sidecar."""
     from .extraction import _write_new_verified
@@ -249,7 +258,7 @@ def write_mix(output, entries, start_ms, end_ms, *, rate=RATE, provenance=None):
     _write_new_verified(staged, pcm_wav(pcm, rate))
     try:
         record = dict(provenance or {}, window_ms=[start_ms, end_ms],
-                      tracks=[dict(asdict(track), resolved=str(path)) for track, path in entries],
+                      tracks=[dict(asdict(track), resolved=str(path), **track_source(path)) for track, path in entries],
                       mix="plain sum, 16-bit clip, AUTHORED placement and gain")
         sheet = make_sheet(output.name, rate, len(pcm) // CHANNELS, cues, loops,
                            ["Track placement and gain are AUTHORED."] + notes, record, None)

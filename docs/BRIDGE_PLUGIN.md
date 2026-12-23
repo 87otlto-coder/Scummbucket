@@ -42,6 +42,17 @@ the role `bundle_walk@270` (`role_facing.py`):
 follow-up** puts it at the moment the current animation has played once, facing the same way. It is a suggestion for authoring;
 nothing plays by itself. `metadata.bundle_turns` may list the animations that end facing the other way, such as a turn around
 (`["bundle_turn"]`); their follow-up then faces the other side.
+`metadata.bundle_shift` may say how far an animation moves its own origin when it has played once, as drawn (`{"bundle_turn": [12, 0]}`).
+The follow-up starts from there, so the character does not jump.
+
+### Order of the animations
+
+`metadata.bundle_order` may list the animation roles in the producer's order. The animation lists follow it and the first one is shown first.
+Without it they are sorted by name.
+
+### Where a sound comes from
+
+A cue sheet beside a WAV (`<name>.wav.cues.json`) may hold `provenance`. Exports with sound repeat it for each track in the cue sheet of the mix.
 
 ## Tested
 

@@ -3,7 +3,7 @@ animation, size and flip. Pure functions; the editor only wires them to widgets.
 
 import re
 
-from .role_facing import drawn_role, facing_of, role_at
+from .role_facing import drawn_role, facing_of, is_mirrored, role_at
 from .workbench_assets import DIRECTION, animation_labels
 from .layer_scale import scale_at, scale_points, set_scale, validate_scale_keys  # noqa: F401
 from .workbench_composition import HIDDEN_ROLE
@@ -60,7 +60,7 @@ def summary(record, annotation, options, motion=None):
             lines.append(f"  {row['name']} (animation {row['number']}) · {how} · "
                          f"{len(row['facings'])} facing{'s' if len(row['facings']) != 1 else ''}")
         return badge, "\n".join(lines)
-    states = [role for _, role in options if role != HIDDEN_ROLE]
+    states = [role for _, role in options if role != HIDDEN_ROLE and not is_mirrored(role)]
     if kind == "object" and len(states) > 1:
         return f"◫ {len(states)} states", f"{len(states)} object states (key them over time to animate)"
     return "", ""
@@ -107,6 +107,18 @@ def follow_up(record, options, role):
     if facing is not None and isinstance(turns, list) and drawn_role(role) in turns:
         facing = (360 - facing) % 360
     return (role_at(target, facing, available) if facing is not None else None) or target
+
+
+def follow_up_shift(record, role, scale=100, flipped=False):
+    """How far ``role`` has moved its own origin when it has played once (``metadata.bundle_shift``), in scene pixels ``(x, y)``.
+
+    Stated as drawn; the horizontal part turns round with a mirrored view or a flipped layer."""
+    shifts = (record.get("metadata") or {}).get("bundle_shift")
+    shift = shifts.get(drawn_role(role)) if isinstance(shifts, dict) else None
+    if not isinstance(shift, list) or len(shift) != 2 or any(type(value) is not int for value in shift):
+        return 0, 0
+    x, y = (round(value * scale / 100) for value in shift)
+    return (-x if is_mirrored(role) != bool(flipped) else x), y
 
 
 def step_scale(current, direction):

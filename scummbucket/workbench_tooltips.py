@@ -50,7 +50,7 @@ HELP = {
     "Edit annotation": "Edit local names, descriptions and tags for the selected asset.",
     "Favourite": "Toggle the asset’s favourite status in local settings.",
     "Source record…": "Inspect technical source metadata and copy the original catalogue record.",
-    "Export media": "Copy the selected verified media or save the currently rendered preview.",
+    "Export media": "Copy the selected verified media or save the currently rendered preview. Sounds export as WAV, FLAC, OGG or MP3, with no scene needed.",
     "Frames per second": "Set the sampling rate for PNG and animated GIF exports from the active scene.",
     "PNG sequence…": "Write numbered frames and scene provenance using the authoritative renderer.",
     "Animated GIF…": "Render the active scene to an animated GIF at the requested frame rate.",

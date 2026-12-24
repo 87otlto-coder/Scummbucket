@@ -67,6 +67,7 @@ classification and so on) is tracked separately in
 | Same-named objects shown or hidden together in the typical view | `workbench_room_kit.named_sets` | ARCHIVE DECODED names; grouping rule AUTHORED | Implemented | Exposed | Generic names ("Scenery piece") are not grouped |
 | MI1 colour cycling in assembled rooms | `scene_compile` v4 palette timeline | ARCHIVE DECODED cycles; 90 ms cadence AUTHORED | Implemented | Exposed | Per-cycle delays are not used; slots with delay 0 are skipped as in ScummVM `initCycl` |
 | Export of the assembled view (current frame PNG, loop GIF) | `workbench.export_assembled` | — | Implemented | Exposed (Export media) | GIF export refuses to overwrite an existing file |
+| Crash log reported once, and only after a session that did not close normally | `workbench_crash_log`; tests incl. a handled Windows fault `0x80010012` | Unit-tested; AUTHORED UI | Not applicable | Exposed (error banner, Error details) | Windows sharing one settings file share one log; the last to close files it away |
 | Import progress and game-files-first import | `workbench_import` (`Step`, receipt `/7`) | — | Implemented | Exposed | — |
 | Owner costume reviews (MI1 and MI2) | `scummbucket/curated_semantics.json` | ACCEPTED (OWNER) with SCRIPT-STATIC ALIGNED support; unconfirmed ones `suggested` | Implemented | Exposed (Inspector, classification) | 30 owner reviews so far (25 MI1, 5 MI2) |
 

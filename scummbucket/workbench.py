@@ -3,7 +3,6 @@
 import argparse
 import ctypes
 from dataclasses import replace
-import faulthandler
 from fractions import Fraction
 from concurrent.futures import ThreadPoolExecutor
 import json
@@ -33,6 +32,7 @@ from .workbench_studio import audio_studio, checked_font, font_dialog, matching_
 from .scene_gif import export_scene_gif
 from .workbench_project import MULTI_SCHEMA, project_document, read_project, reference, resolve_project_package, restore_recipe, restore_view, write_project
 from .workbench_tooltips import tooltips
+from .workbench_crash_log import CrashLog
 from .workbench_errors import record_error
 from .workbench_music import MidiPlayer, MusicLibrary
 from . import workbench_native_audio as native_audio_ui
@@ -109,7 +109,7 @@ def scrollable_panel(dialog, *, padding=12, width=None):
 
 
 class Workbench:
-    def __init__(self, root, preferences, catalogues=()):
+    def __init__(self, root, preferences, catalogues=(), crash_log=None):
         self.root = root
         self.preferences = preferences
         self.music = MusicLibrary(preferences.path.parent / "music-labels",
@@ -140,6 +140,7 @@ class Workbench:
         self.jobs = []
         self.errors = []
         self.log_path = preferences.path.with_suffix(".errors.log")
+        self.crash_log = crash_log or CrashLog(preferences.path)
         self.generation = 0
         self.preview_future = None
         self.asset_id = None
@@ -178,12 +179,10 @@ class Workbench:
         if preferences.data["libraries"]:
             self.restore_libraries(tuple(preferences.data["libraries"].values()),
                                    preferences.data.get("active_library"))
-        crash_path = preferences.path.with_suffix(".crash.log")
-        try:
-            if crash_path.exists() and crash_path.stat().st_size:
-                self.show_error_banner(f"A previous ScummBucket crash was recorded. See {crash_path}")
-        except OSError as exc:
-            self.report_error(f"Check crash diagnostics at {crash_path}", exc)
+        if self.crash_log.error is not None:
+            self.report_error(f"File away the crash log {self.crash_log.path}", self.crash_log.error)
+        elif self.crash_log.notice():
+            self.show_error_banner(self.crash_log.notice())
         for path, exc in load_plugins(self, preferences.data.get("plugins", [])):
             self.report_error(f"Load plugin {path}", exc)
         self.poll_after = root.after(20, self.poll)
@@ -2669,7 +2668,11 @@ class Workbench:
         scroll.pack(side="right", fill="y")
         content.pack(fill="both", expand=True)
         content.insert("end", "\n".join(reversed(self.errors)))
-        crash_path = self.preferences.path.with_suffix(".crash.log")
+        for crash_path in filter(None, (self.crash_log.previous, self.crash_log.path)):
+            self.show_crash_log(content, crash_path)
+        content.configure(state="disabled")
+
+    def show_crash_log(self, content, crash_path):
         try:
             if crash_path.exists() and crash_path.stat().st_size:
                 # The on-disk log retains the full history. Bound the amount shown in Tk.
@@ -2680,7 +2683,6 @@ class Workbench:
         except OSError as exc:
             self.report_error(f"Read crash diagnostics at {crash_path}", exc)
             content.insert("end", f"\n{self.error_summary.get()}\n")
-        content.configure(state="disabled")
 
     def report_callback_exception(self, kind, value, traceback):
         operation = "Workbench interface"
@@ -2712,16 +2714,13 @@ def main():
     parser.add_argument("--settings", type=Path, default=Path(
         os.environ.get("LOCALAPPDATA", Path.home())) / "ScummBucket" / "workbench.json")
     args = parser.parse_args()
-    crash_path = args.settings.with_suffix(".crash.log")
-    crash_log = None
+    crash_log = CrashLog(args.settings)
     root = None
     try:
-        crash_path.parent.mkdir(parents=True, exist_ok=True)
-        crash_log = crash_path.open("a", encoding="utf-8")
-        faulthandler.enable(file=crash_log)
+        crash_log.start()
         root = tk.Tk()
         root.withdraw()
-        Workbench(root, Preferences(args.settings))
+        Workbench(root, Preferences(args.settings), crash_log=crash_log)
         root.deiconify()
         root.mainloop()
     except Exception as exc:
@@ -2733,9 +2732,7 @@ def main():
         ctypes.windll.user32.MessageBoxW(None, message, "ScummBucket stopped", 0x00040010)
         return 1
     finally:
-        if crash_log is not None:
-            faulthandler.disable()
-            crash_log.close()
+        crash_log.finish()
     return 0
 
 

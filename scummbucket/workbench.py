@@ -26,6 +26,7 @@ from .workbench_palette import NoVisiblePaletteChange, palette_scene
 from .workbench_room_config import (ACTOR_TRACK, ASSEMBLED_TRACKS, available_configurations,
                                     room_configuration_scene)
 from .workbench_plugins import load_plugins
+from . import bridge_link, workbench_bridge
 from .workbench_sources import SourceLibrary, resolve_project_source, verified_scene_sources
 from .workbench_studio import audio_studio, checked_font, font_dialog, matching_archive, room_evidence
 from .scene_gif import export_scene_gif
@@ -155,6 +156,7 @@ class Workbench:
         self.playing = False
         self.plugin_commands = []
         self.plugin_overlays = []
+        self.loaded_plugins = []
         self.rendered_ms = None
         root.title("ScummBucket")
         root.geometry(preferences.data.get("geometry", "1340x820"))
@@ -679,7 +681,8 @@ class Workbench:
         game, edition = identity
         label = next((key for key, value in self.paths.items() if value == path), None)
         if label is None:
-            kind = "Game files" if receipt else "Portable package"
+            bridged = bridge_link.library_name(path)
+            kind = "Game files" if receipt else f"{bridged} (bridge)" if bridged else "Portable package"
             base = f"{GAMES.get(game, game)} / {edition} · {kind}"
             label = base
             index = 2
@@ -774,6 +777,7 @@ class Workbench:
         menu = tk.Menu(self.root, tearoff=False)
         menu.add_command(label="Game folder…", command=self.choose_game_folder)
         menu.add_command(label="Game file, ZIP or SE .pak…", command=self.choose_game_archive)
+        menu.add_command(label=workbench_bridge.MENU_LABEL, command=lambda: workbench_bridge.open_window(self))
         menu.add_separator()
         advanced = tk.Menu(menu, tearoff=False)
         advanced.add_command(label="Register portable catalogue (exported package)…", command=self.register_portable)
@@ -851,6 +855,8 @@ class Workbench:
         self.records = dict(self.library.query(*identity)) if identity else {}
         receipt = self.import_info.get(label)
         self.status.set(f"Game files: {receipt['source']}" if receipt else
+                        f"Library made by ScummBucketBridge: {self.paths[label]}"
+                        if identity and bridge_link.library_name(self.paths[label]) else
                         f"Portable package {self.paths[label]} — an exported catalogue without the game-import "
                         "extras (decoded object names, room kits, costume motion). Import the game files for those."
                         if identity else "Import your original DOS VGA game files to begin.")
@@ -2722,6 +2728,7 @@ class Workbench:
             if callback is not None:
                 self.root.after_cancel(callback)
         self.executor.shutdown(wait=False, cancel_futures=True)
+        workbench_bridge.stop(self)
         native_audio_ui.stop(self)  # renders in progress finish; the rest resumes next time
         self.root.destroy()
 

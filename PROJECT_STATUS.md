@@ -100,6 +100,9 @@ Every other release, language and platform is untested. Special Edition media st
   no longer clips at narrow widths or 150 % scaling. Export mixed audio… writes WAV, FLAC, OGG or MP3
   (the last three through the external ffmpeg, with chapters and a `.cues.json`); the stitched
   sequence can also write one of those.
+- **Other games** (24 December 2026, draft pull request): Import game files… › Other games loads the separate
+  ScummBucketBridge folder and opens SMB3 and Mortal Kombat exports, or SMB3 from its ROM
+  ([docs/BRIDGE_PLUGIN.md](docs/BRIDGE_PLUGIN.md)). Not yet run on Windows by the owner.
 - **Owner reviews**: costume identifications in `scummbucket/curated_semantics.json`, 30 by the
   owner so far (25 MI1, 5 MI2), each with its script evidence.
 

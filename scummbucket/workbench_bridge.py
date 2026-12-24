@@ -93,7 +93,8 @@ class BridgeWindow:
         row = ttk.Frame(frame)
         row.pack(fill="x", pady=(0, 6))
         self.game_buttons += [button(row, "Load SMB3 from ROM…", self.browse_rom),
-                              button(row, "Load Mortal Kombat from game files…", self.browse_mk)]
+                              button(row, "Mortal Kombat from ZIP or program…", self.browse_mk),
+                              button(row, "Mortal Kombat from game folder…", self.browse_mk_folder)]
         listing = ttk.Frame(frame)
         listing.pack(fill="both", expand=True)
         self.tree = ttk.Treeview(listing, columns=[key for key, _, _ in COLUMNS], show="headings", height=6,
@@ -257,8 +258,15 @@ class BridgeWindow:
         source = filedialog.askopenfilename(parent=self.top, title="Mortal Kombat: MK1.EXE, MK2.EXE or a ZIP of the game (read only)",
                                             filetypes=[("Program file or ZIP", "MK1.EXE MK2.EXE MK3.EXE *.zip"),
                                                        ("All files", "*.*")])
-        if not source:
-            return
+        if source:
+            self.load_mk(source)
+
+    def browse_mk_folder(self):
+        source = filedialog.askdirectory(parent=self.top, title="Mortal Kombat 1 or 2 game folder (read only)")
+        if source:
+            self.load_mk(source)
+
+    def load_mk(self, source):
         preferences = self.workbench.preferences
         try:
             loader = bridge_link.mk_loader()

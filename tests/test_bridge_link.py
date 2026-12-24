@@ -327,6 +327,10 @@ class BridgeWindowTests(BridgeCase):
             self.wait(lambda: not window.busy)
         self.assertIn("finished catalogue", window.report.get("1.0", "end"))
         self.assertEqual(self.workbench.preferences.data[bridge_link.MK_EXTRACTOR], str(extractor))
+        with mock.patch(dialogs + "askdirectory", return_value=str(self.bundles.parent)):
+            with mock.patch.object(window, "load_mk") as load:
+                window.browse_mk_folder()
+        load.assert_called_once_with(str(self.bundles.parent))
         self.workbench.errors.clear()
         window.start(self.folder / "settings")
         self.wait(lambda: not window.busy)

@@ -12,8 +12,8 @@ Two small, opt-in hooks. With no `plugins` setting and no `bundle_` media, Scumm
   "Stop using the bridge" removes that entry and deletes nothing.
 - **The games**: the list shows exports in the bridge's output folder, those it built a catalogue from before, and those opened here
   before. "Browse for bundles folder…" takes any export (the export folder, its `bundles` folder, or one bundle in it). "Load SMB3 from
-  ROM…" hands the ROM to the bridge, which runs SpriteMine or reuses a finished export. "Load Mortal Kombat from game files…" takes
-  the game's program file or a ZIP of the game and hands it to the bridge's `mk_load`, which recognises the game and runs its exporter
+  ROM…" hands the ROM to the bridge, which runs SpriteMine or reuses a finished export. "Mortal Kombat from ZIP or program…" and
+  "Mortal Kombat from game folder…" take a ZIP of the game, its program file or its folder and hand it to the bridge's `mk_load`, which recognises the game and runs its exporter
   from mk-dos-archive with Node. MK1 (`MK1.EXE`) works with mk-dos-archive `main`. MK2 (`MK2.EXE`) **depends on the unmerged
   mk-dos-archive branch `claude/project-thread-lf1d4d`**. MK3 (`MK3.EXE`) has no exporter yet, and the window says so. It needs
   Node.js and an mk-dos-archive checkout with `npm install` done; the Workbench asks for that folder only when the bridge does not

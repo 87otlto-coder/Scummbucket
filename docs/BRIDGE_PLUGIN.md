@@ -26,7 +26,7 @@ Two small, opt-in hooks. With no `plugins` setting and no `bundle_` media, Scumm
   whether `classification.json` was missing, and any error in full. Progress is shown and a load can be cancelled.
 - **Catalogues** go to `catalogues` in the bridge's output folder, under the names its launcher uses, so a finished one is reused. When
   that output folder does not exist on this PC, `bridge` beside `workbench.json` is used. A rebuild is made beside the old catalogue and
-  swapped in only when it is complete; the old one is kept as `<name>.old-<time>`.
+  swapped in only when it is complete; the old one is then deleted.
 
 The Workbench calls `build_catalogue`, `launcher_state` and `load_bundles` in the bridge. It reads only the game name of a bundle for the
 list, and translates nothing. Mortal Kombat from game files needs a bridge copy that has `mk_load`;

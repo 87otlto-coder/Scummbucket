@@ -70,10 +70,19 @@ def load_bundles(rom, *, output, progress, cancel):
 MK_LOAD = '''
 from pathlib import Path
 EXTRACTORS = ()
-def is_extractor(folder):
+class Game:
+    def __init__(self, title, branch=None):
+        self.title, self.branch = title, branch
+def identify(source):
+    name = Path(source).name.upper()
+    return Game("Mortal Kombat 3") if name == "MK3.EXE" else Game("Mortal Kombat II", "stand-in-branch")
+def check_exportable(game):
+    if game.title == "Mortal Kombat 3":
+        raise RuntimeError("stand-in: no exporter yet")
+def is_extractor(folder, game):
     return (Path(folder) / "export.js").is_file()
-def find_extractor(chosen):
-    if not is_extractor(chosen):
+def find_extractor(chosen=None, game=None):
+    if not chosen or not is_extractor(chosen, game):
         raise RuntimeError("stand-in: not mk-dos-archive")
     return Path(chosen)
 def load_game(source, *, extractor, output, progress, cancel):
@@ -300,7 +309,15 @@ class BridgeWindowTests(BridgeCase):
         extractor = self.folder / "extractor"
         extractor.mkdir()
         dialogs = "scummbucket.workbench_bridge.filedialog."
+        with mock.patch(dialogs + "askopenfilename", return_value=str(self.bundles.parent / "MK3.EXE")):
+            with mock.patch(dialogs + "askdirectory") as ask:
+                window.browse_mk()                      # no exporter: said at once, without asking for a folder
+            ask.assert_not_called()
+            self.assertIn("no exporter yet", window.report.get("1.0", "end"))
         with mock.patch(dialogs + "askopenfilename", return_value=str(self.bundles.parent / "MK1.EXE")):
+            with mock.patch(dialogs + "askdirectory", return_value="") as ask:
+                window.browse_mk()
+            self.assertIn("stand-in-branch (not merged yet)", ask.call_args.kwargs["title"])
             with mock.patch(dialogs + "askdirectory", return_value=str(extractor)):
                 window.browse_mk()                      # a folder that is not the extractor is explained
             self.assertIn("not mk-dos-archive", window.report.get("1.0", "end"))

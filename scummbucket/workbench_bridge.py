@@ -13,8 +13,9 @@ MENU_LABEL = "Other games (SMB3, Mortal Kombat)…"
 INTRO = ("Super Mario Bros. 3 and Mortal Kombat assets come in through ScummBucketBridge, a separate program folder. "
          "Loading it runs the code in that folder, so choose only your own copy.")
 SOURCES = ("Load a game from its original files, or open an export from the list. SMB3 starts from the ROM through SpriteMine "
-           "(about 15 minutes the first time). Mortal Kombat starts from MK1.EXE or a ZIP of the game through mk-dos-archive "
-           "(about a minute). Your game files are only read.")
+           "(about 15 minutes the first time). Mortal Kombat starts from the game's program file or a ZIP of the game through "
+           "mk-dos-archive: MK1, and MK2 with the exporter branch that is not merged yet. MK3 has no exporter yet. "
+           "Your game files are only read.")
 COLUMNS = (("game", "Game", 150), ("export", "Export", 230), ("animations", "Pictures, animations", 170),
            ("sounds", "Sounds", 70), ("date", "Date", 150), ("state", "State", 90))
 
@@ -253,22 +254,28 @@ class BridgeWindow:
             self.start(Path(rom), lambda output, progress: bridge_link.load_rom(rom, output, progress, self.cancel))
 
     def browse_mk(self):
-        source = filedialog.askopenfilename(parent=self.top, title="Mortal Kombat: MK1.EXE or a ZIP of the game (read only)",
-                                            filetypes=[("MK1.EXE or ZIP", "MK1.EXE *.zip"), ("All files", "*.*")])
+        source = filedialog.askopenfilename(parent=self.top, title="Mortal Kombat: MK1.EXE, MK2.EXE or a ZIP of the game (read only)",
+                                            filetypes=[("Program file or ZIP", "MK1.EXE MK2.EXE MK3.EXE *.zip"),
+                                                       ("All files", "*.*")])
         if not source:
             return
         preferences = self.workbench.preferences
         try:
             loader = bridge_link.mk_loader()
+            game = loader.identify(source)
+            loader.check_exportable(game)
             saved = preferences.data.get(bridge_link.MK_EXTRACTOR)
             candidates = [path for path in ([Path(saved)] if saved else []) + list(loader.EXTRACTORS)
-                          if loader.is_extractor(path)]
+                          if loader.is_extractor(path, game)]
             extractor = candidates[0] if candidates else None
             if extractor is None:
-                folder = filedialog.askdirectory(parent=self.top, title="mk-dos-archive folder (the Mortal Kombat extractor)")
+                where = f", branch {game.branch} (not merged yet)" if game.branch else ""
+                folder = filedialog.askdirectory(parent=self.top,
+                                                 title=f"mk-dos-archive folder with the {game.title} exporter{where}")
                 if not folder:
+                    loader.find_extractor(game=game)        # says what is missing
                     return
-                extractor = loader.find_extractor(folder)
+                extractor = loader.find_extractor(folder, game=game)
                 preferences.save(dict(preferences.data, **{bridge_link.MK_EXTRACTOR: str(extractor)}))
         except Exception as exc:        # outside code, as in load_bridge
             self.fail("Read Mortal Kombat's game files", exc)

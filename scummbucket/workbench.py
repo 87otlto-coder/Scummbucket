@@ -19,6 +19,7 @@ from zipfile import BadZipFile, ZipFile
 
 from PIL import Image, ImageTk
 
+from . import __version__
 from .asset_library import AssetId, AssetLibrary, AudioDeliveryMismatch
 from .asset_media import digest_file
 from .asset_semantics import CLASSIFICATIONS, group_of
@@ -156,7 +157,7 @@ class Workbench:
         self.plugin_commands = []
         self.plugin_overlays = []
         self.rendered_ms = None
-        root.title("ScummBucket")
+        root.title(f"ScummBucket {__version__}")
         root.geometry(preferences.data.get("geometry", "1340x820"))
         root.minsize(1050, 650)
         try:
@@ -2711,6 +2712,7 @@ class Workbench:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--version", action="version", version=f"ScummBucket {__version__}")
     parser.add_argument("--settings", type=Path, default=Path(
         os.environ.get("LOCALAPPDATA", Path.home())) / "ScummBucket" / "workbench.json")
     args = parser.parse_args()

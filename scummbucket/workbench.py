@@ -457,10 +457,41 @@ class Workbench:
 
     def restore_libraries(self, rows, active):
         cache = self.import_cache.resolve()
+        opened = {self.editions[label]: path for label, path in self.paths.items()}
+        replaced = {}
 
         def prepare():
             verified, errors, rebuilt, locked = [], [], {}, []
+            # One bridge library per game: the open or last used one, else the newest that opens.
+            groups = bridge_link.saved_bridge_rows(rows)
+            in_use = bridge_link.scene_libraries(self) if groups else set()
+            grouped = {id(row) for group in groups.values() for row in group}
+            for identity, group in groups.items():
+                keep = [row for row in group if Path(row["path"]).resolve() in in_use]
+                rest = sorted((row for row in group if row not in keep), key=lambda row: row["path"] != active)
+                chosen = opened.get(identity)
+                failures = []
+                for row in keep + rest:
+                    path = Path(row["path"]).resolve()
+                    if path == chosen:
+                        continue
+                    if chosen is not None and row not in keep:
+                        replaced[str(path)] = list(identity)
+                        continue
+                    try:
+                        verified.append((path, None, self.prepare_library(path, row["edition"], verify=True)))
+                        if row not in keep:
+                            chosen = path
+                    except (ValueError, OSError, TypeError, KeyError, BadZipFile) as exc:
+                        failures.append((row, path, exc))
+                for row, path, exc in failures:
+                    if chosen is not None and row not in keep:
+                        replaced[str(path)] = list(identity)
+                    else:
+                        errors.append((row["path"], exc))
             for row in rows:
+                if id(row) in grouped:
+                    continue
                 try:
                     path = Path(row["path"]).resolve()
                     receipt = None
@@ -485,6 +516,8 @@ class Workbench:
                     locked.append(str(Path(row["path"]).resolve()))
                 except (ValueError, OSError, TypeError, KeyError, BadZipFile) as exc:
                     errors.append((row.get("path", "settings entry") if isinstance(row, dict) else "settings entry", exc))
+            order = {str(row.get("path")): place for place, row in enumerate(rows) if isinstance(row, dict)}
+            verified.sort(key=lambda item: order.get(str(item[0]), len(order)))
             return verified, errors, rebuilt, locked
 
         def complete(result):
@@ -503,6 +536,15 @@ class Workbench:
                 self.change_library()
             for path, error in errors:
                 self.report_error(f"Restore local library {path}", error)
+            if replaced:
+                # Off the list only. Their files are deleted when the game is next loaded under Other games.
+                libraries = {key: row for key, row in self.preferences.data["libraries"].items()
+                             if str(Path(row.get("path", "")).resolve()) not in replaced}
+                waiting = {**self.preferences.data.get(bridge_link.REPLACED, {}), **replaced}
+                self.preferences.save(dict(self.preferences.data, libraries=libraries, **{bridge_link.REPLACED: waiting}))
+                self.save_settings()
+                self.status.set(f"Took {len(replaced)} older bridge librar{'y' if len(replaced) == 1 else 'ies'} off the game "
+                                "list. The newest of each game stays, and any that a recent scene uses.")
             if rebuilt:
                 # Forget the outdated entries; the rebuilt libraries are saved in their place.
                 libraries = {key: row for key, row in self.preferences.data["libraries"].items()

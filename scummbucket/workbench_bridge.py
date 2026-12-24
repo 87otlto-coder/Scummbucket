@@ -298,26 +298,36 @@ class BridgeWindow:
         try:
             output = bridge_link.output_folder(workbench.preferences.path)
             identity = workbench.editions[workbench.game.get()]
+            in_use = bridge_link.scene_libraries(workbench)
             older = {label: path for label, path in workbench.paths.items()
-                     if path != current and workbench.editions[label] == identity
+                     if path != current and path not in in_use and workbench.editions[label] == identity
                      and bridge_link.is_bridge_library(path, output)}
-            if not older:
+            # Saved libraries that did not open, and those a start took off the list, are not in workbench.paths.
+            rows = bridge_link.saved_bridge_rows(workbench.preferences.data["libraries"].values()).get(identity, ())
+            unlisted = {Path(row["path"]).resolve() for row in rows}
+            waiting = workbench.preferences.data.get(bridge_link.REPLACED, {})
+            unlisted |= {Path(path).resolve() for path, game in waiting.items() if tuple(game) == identity}
+            unlisted -= {current, *in_use, *workbench.paths.values()}
+            replaced = {*older.values(), *unlisted}
+            if not replaced:
                 return []
             for label in older:
                 for table in (workbench.paths, workbench.libraries, workbench.editions, workbench.import_info):
                     table.pop(label, None)
             workbench.games.configure(values=tuple(workbench.editions))
-            gone = {str(path) for path in older.values()}
+            gone = {str(path) for path in replaced}
             libraries = {key: row for key, row in workbench.preferences.data["libraries"].items()
                          if str(Path(row.get("path", "")).resolve()) not in gone}
-            workbench.preferences.save(dict(workbench.preferences.data, libraries=libraries))
-            deleted, problems = bridge_link.purge(output, older.values(), workbench.paths.values())
+            waiting = {path: game for path, game in waiting.items() if str(Path(path).resolve()) not in gone}
+            workbench.preferences.save(dict(workbench.preferences.data, libraries=libraries,
+                                            **{bridge_link.REPLACED: waiting}))
+            deleted, problems = bridge_link.purge(output, sorted(replaced), {*workbench.paths.values(), *in_use})
         except Exception as exc:        # the new library is open either way
             workbench.report_error("Replace the older library of this game", exc)
             return [f"Older libraries of this game could not be replaced: {exc}"]
         if problems:
             workbench.report_error("Delete replaced bridge files", OSError("; ".join(problems)))
-        return [f"Replaced {len(older)} older librar{'y' if len(older) == 1 else 'ies'} of this game.",
+        return [f"Replaced {len(replaced)} older librar{'y' if len(replaced) == 1 else 'ies'} of this game.",
                 *[f"Deleted: {folder}" for folder in deleted], *[f"Could not delete: {line}" for line in problems]]
 
     def cancel_load(self):

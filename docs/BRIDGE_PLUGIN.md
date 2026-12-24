@@ -22,6 +22,10 @@ Two small, opt-in hooks. With no `plugins` setting and no `bundle_` media, Scumm
   generated for them: their folders under `catalogues` and `roms` in the bridge's output folder. Folders that a remaining library still
   needs, exports anywhere else, and game files are never deleted. The window lists what was deleted. A rebuilt catalogue also replaces
   its earlier copy. The newest export of each game is kept, so loading it again is quick.
+  A start tidies the list as well: per game it keeps the library used last, or else the newest that opens, and takes the others off,
+  including those that no longer open. A start deletes nothing; those files go when that game is next loaded here. A library that an
+  open, recent or recoverable scene uses always stays, because a scene opens only with the exact library it was made with. Scenes that
+  are no longer among the ten recent ones are not known to the Workbench and are not protected.
 - **What it shows**: the bridge's own report (assets, uses, evidence labels as the bridge states them, everything it could not translate),
   whether `classification.json` was missing, and any error in full. Progress is shown and a load can be cancelled.
 - **Catalogues** go to `catalogues` in the bridge's output folder, under the names its launcher uses, so a finished one is reused. When

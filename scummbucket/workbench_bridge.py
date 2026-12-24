@@ -12,9 +12,9 @@ from .workbench_import import Step
 MENU_LABEL = "Other games (SMB3, Mortal Kombat)…"
 INTRO = ("Super Mario Bros. 3 and Mortal Kombat assets come in through ScummBucketBridge, a separate program folder. "
          "Loading it runs the code in that folder, so choose only your own copy.")
-SOURCES = ("Open an export from the list, or browse for one. SMB3 can also start from the original ROM: the bridge then runs "
-           "SpriteMine, about 15 minutes the first time. The bridge cannot read Mortal Kombat's original game files; "
-           "export its bundles with mk-dos-archive first.")
+SOURCES = ("Load a game from its original files, or open an export from the list. SMB3 starts from the ROM through SpriteMine "
+           "(about 15 minutes the first time). Mortal Kombat starts from MK1.EXE or a ZIP of the game through mk-dos-archive "
+           "(about a minute). Your game files are only read.")
 COLUMNS = (("game", "Game", 150), ("export", "Export", 230), ("animations", "Pictures, animations", 170),
            ("sounds", "Sounds", 70), ("date", "Date", 150), ("state", "State", 90))
 
@@ -88,8 +88,11 @@ class BridgeWindow:
         row.pack(fill="x", pady=(0, 6))
         self.open_button = button(row, "Open selected", self.open_selected, "Accent.TButton")
         self.game_buttons = [button(row, "Browse for bundles folder…", self.browse_bundles),
-                             button(row, "Load SMB3 from ROM…", self.browse_rom),
                              button(row, "Refresh list", self.refresh)]
+        row = ttk.Frame(frame)
+        row.pack(fill="x", pady=(0, 6))
+        self.game_buttons += [button(row, "Load SMB3 from ROM…", self.browse_rom),
+                              button(row, "Load Mortal Kombat from game files…", self.browse_mk)]
         listing = ttk.Frame(frame)
         listing.pack(fill="both", expand=True)
         self.tree = ttk.Treeview(listing, columns=[key for key, _, _ in COLUMNS], show="headings", height=6,
@@ -247,14 +250,39 @@ class BridgeWindow:
         rom = filedialog.askopenfilename(parent=self.top, title="Original SMB3 ROM (read only, never changed)",
                                          filetypes=[("NES ROM or ZIP", "*.zip *.nes"), ("All files", "*.*")])
         if rom:
-            self.start(Path(rom), rom=True)
+            self.start(Path(rom), lambda output, progress: bridge_link.load_rom(rom, output, progress, self.cancel))
+
+    def browse_mk(self):
+        source = filedialog.askopenfilename(parent=self.top, title="Mortal Kombat: MK1.EXE or a ZIP of the game (read only)",
+                                            filetypes=[("MK1.EXE or ZIP", "MK1.EXE *.zip"), ("All files", "*.*")])
+        if not source:
+            return
+        preferences = self.workbench.preferences
+        try:
+            loader = bridge_link.mk_loader()
+            saved = preferences.data.get(bridge_link.MK_EXTRACTOR)
+            candidates = [path for path in ([Path(saved)] if saved else []) + list(loader.EXTRACTORS)
+                          if loader.is_extractor(path)]
+            extractor = candidates[0] if candidates else None
+            if extractor is None:
+                folder = filedialog.askdirectory(parent=self.top, title="mk-dos-archive folder (the Mortal Kombat extractor)")
+                if not folder:
+                    return
+                extractor = loader.find_extractor(folder)
+                preferences.save(dict(preferences.data, **{bridge_link.MK_EXTRACTOR: str(extractor)}))
+        except Exception as exc:        # outside code, as in load_bridge
+            self.fail("Read Mortal Kombat's game files", exc)
+            return
+        self.start(Path(source), lambda output, progress: bridge_link.load_mk(source, output, progress, self.cancel,
+                                                                              extractor))
 
     def cancel_load(self):
         self.cancel.set()
         self.cancel_button.configure(state="disabled")
         self.workbench.status.set("Cancelling…")
 
-    def start(self, source, rom=False):
+    def start(self, source, convert=None):
+        """Open ``source``: a bundles folder, or game files that ``convert(output, progress)`` turns into one first."""
         workbench = self.workbench
         self.cancel.clear()
         self.busy = True
@@ -270,8 +298,8 @@ class BridgeWindow:
         def work():
             try:
                 output = bridge_link.output_folder(workbench.preferences.path)
-                folder = bridge_link.load_rom(source, output, progress(0, 0.8), self.cancel) if rom else source
-                loaded = bridge_link.load_export(folder, output, progress(0.8 if rom else 0, 0.95), self.cancel)
+                folder = convert(output, progress(0, 0.6)) if convert else source
+                loaded = bridge_link.load_export(folder, output, progress(0.6 if convert else 0, 0.95), self.cancel)
                 if self.cancel.is_set():
                     return None
                 progress(0.95, 1)("Checking the catalogue's files…", 0)

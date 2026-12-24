@@ -26,6 +26,7 @@ MODULES = {"catalogue": ("build_catalogue",),
            "rom_load": ("load_bundles", "spritemine_python", "Cancelled", "BRIDGE_OUTPUT")}
 REPORT = "bridge-report.json"
 RECENT = "bridge_bundle_folders"
+MK_EXTRACTOR = "bridge_mk_extractor"
 
 Export = namedtuple("Export", "folder name game animations sounds modified problem")
 Loaded = namedtuple("Loaded", "catalogue reused notes")
@@ -157,7 +158,8 @@ def exports(output, recent=()):
     for parent in (output, output / "roms"):
         if parent.is_dir():
             candidates += [path for path in parent.iterdir()
-                           if path.is_dir() and path.name not in ("catalogues", "roms", "spritemine-cache")]
+                           if path.is_dir() and path.name not in ("catalogues", "roms", "spritemine-cache")
+                           and ".building-" not in path.name]
     rows = {}
     for path in candidates:
         try:
@@ -234,6 +236,22 @@ def load_rom(rom, output, progress=lambda text, fraction: None, cancel=None):
             raise
         raise ValueError(f"The bridge needs SpriteMine to read a ROM, and {python} does not exist. "
                          "Open an exported bundles folder instead.") from exc
+
+
+def mk_loader():
+    """The bridge's Mortal Kombat loader. Older copies of the bridge do not have one."""
+    try:
+        return importlib.import_module(f"{PACKAGE}.mk_load")
+    except ModuleNotFoundError as exc:
+        if exc.name != f"{PACKAGE}.mk_load":
+            raise
+        raise ValueError(f"This {FOLDER_NAME} cannot read Mortal Kombat's game files yet. Update it and restart.") from exc
+
+
+def load_mk(source, output, progress=lambda text, fraction: None, cancel=None, extractor=None):
+    """The bundles folder for the original Mortal Kombat files. The bridge runs mk-dos-archive, or reuses an export."""
+    return mk_loader().load_game(source, extractor=extractor, output=Path(output), cancel=cancel,
+                                 progress=lambda fraction, text: progress(text, fraction))
 
 
 def report_lines(catalogue):

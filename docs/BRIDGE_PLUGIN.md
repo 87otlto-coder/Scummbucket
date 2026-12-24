@@ -12,7 +12,9 @@ Two small, opt-in hooks. With no `plugins` setting and no `bundle_` media, Scumm
   "Stop using the bridge" removes that entry and deletes nothing.
 - **The games**: the list shows exports in the bridge's output folder, those it built a catalogue from before, and those opened here
   before. "Browse for bundles folder…" takes any export (the export folder, its `bundles` folder, or one bundle in it). "Load SMB3 from
-  ROM…" hands the ROM to the bridge, which runs SpriteMine or reuses a finished export.
+  ROM…" hands the ROM to the bridge, which runs SpriteMine or reuses a finished export. "Load Mortal Kombat from game files…" takes
+  `MK1.EXE` or a ZIP of the game and hands it to the bridge's `mk_load`, which runs mk-dos-archive with Node. It needs Node.js and an
+  mk-dos-archive checkout with `npm install` done; the Workbench asks for that folder only when the bridge does not find it, and remembers it.
 - **What it shows**: the bridge's own report (assets, uses, evidence labels as the bridge states them, everything it could not translate),
   whether `classification.json` was missing, and any error in full. Progress is shown and a load can be cancelled.
 - **Catalogues** go to `catalogues` in the bridge's output folder, under the names its launcher uses, so a finished one is reused. When
@@ -20,10 +22,11 @@ Two small, opt-in hooks. With no `plugins` setting and no `bundle_` media, Scumm
   swapped in only when it is complete; the old one is kept as `<name>.old-<time>`.
 
 The Workbench calls `build_catalogue`, `launcher_state` and `load_bundles` in the bridge. It reads only the game name of a bundle for the
-list, and translates nothing. Not possible yet: starting from Mortal Kombat's original game files, because the bridge has no function for it.
+list, and translates nothing. Mortal Kombat from game files needs a bridge copy that has `mk_load`;
+with an older one the window says to update it.
 
 Tested: `tests/test_bridge_link.py` (stand-in bridge, synthetic data). Checked by hand on Linux with the real bridge (`a5cb1d0`) and a few
-real SMB3 and Kano bundles. Not checked: Windows, whole exports, a real SpriteMine run from a ROM.
+real SMB3 and Kano bundles, and with the owner's `mk1.zip` from start to open library (whole game, 370 assets, 45 seconds). Not checked: Windows, a whole SMB3 export, a real SpriteMine run from a ROM.
 
 ## Plugin loader (`workbench_plugins.py`)
 

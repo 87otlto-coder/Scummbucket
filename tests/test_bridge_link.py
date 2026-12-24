@@ -67,13 +67,29 @@ def load_bundles(rom, *, output, progress, cancel):
 '''
 
 
+MK_LOAD = '''
+from pathlib import Path
+EXTRACTORS = ()
+def is_extractor(folder):
+    return (Path(folder) / "export.js").is_file()
+def find_extractor(chosen):
+    if not is_extractor(chosen):
+        raise RuntimeError("stand-in: not mk-dos-archive")
+    return Path(chosen)
+def load_game(source, *, extractor, output, progress, cancel):
+    progress(0.5, "Exporting")
+    return Path(source).parent / "bundles"
+'''
+
+
 def make_bridge(folder, plugin=PLUGIN):
     folder = Path(folder)
     package = folder / "src" / "scummbucket_bridge"
     package.mkdir(parents=True)
     (folder / "plugin").mkdir()
     (folder / bridge_link.PLUGIN).write_text(plugin)
-    for name, text in (("__init__", ""), ("catalogue", CATALOGUE), ("launcher_state", LAUNCHER), ("rom_load", ROM_LOAD)):
+    for name, text in (("__init__", ""), ("catalogue", CATALOGUE), ("launcher_state", LAUNCHER), ("rom_load", ROM_LOAD),
+                       ("mk_load", MK_LOAD)):
         (package / f"{name}.py").write_text(text)
     return folder
 
@@ -216,6 +232,15 @@ class BundleTests(BridgeCase):
         cached = make_export(self.output / "roms" / "cached")
         self.assertEqual(bridge_link.load_rom("game.nes", self.output), cached)
 
+    def test_mortal_kombat_uses_the_bridge_and_an_older_bridge_says_so(self):
+        seen = []
+        folder = bridge_link.load_mk(self.output / "kano" / "MK1.EXE", self.output, lambda *step: seen.append(step))
+        self.assertEqual((folder, seen), (self.bundles, [("Exporting", 0.5)]))
+        (self.bridge / "src" / "scummbucket_bridge" / "mk_load.py").unlink()
+        self.unload()
+        with self.assertRaisesRegex(ValueError, "cannot read Mortal Kombat"):
+            bridge_link.load_mk("MK1.EXE", self.output)
+
     def test_the_report_repeats_evidence_labels_and_problems(self):
         catalogue = bridge_link.load_export(self.bundles, self.output).catalogue
         lines = "\n".join(bridge_link.report_lines(catalogue))
@@ -272,6 +297,20 @@ class BridgeWindowTests(BridgeCase):
         saved = json.loads(self.workbench.preferences.path.read_text(encoding="utf-8"))
         self.assertEqual(saved[bridge_link.RECENT], [str(self.bundles)])
         self.assertTrue(saved["libraries"])
+        extractor = self.folder / "extractor"
+        extractor.mkdir()
+        dialogs = "scummbucket.workbench_bridge.filedialog."
+        with mock.patch(dialogs + "askopenfilename", return_value=str(self.bundles.parent / "MK1.EXE")):
+            with mock.patch(dialogs + "askdirectory", return_value=str(extractor)):
+                window.browse_mk()                      # a folder that is not the extractor is explained
+            self.assertIn("not mk-dos-archive", window.report.get("1.0", "end"))
+            (extractor / "export.js").touch()
+            with mock.patch(dialogs + "askdirectory", return_value=str(extractor)):
+                window.browse_mk()
+            self.wait(lambda: not window.busy)
+        self.assertIn("finished catalogue", window.report.get("1.0", "end"))
+        self.assertEqual(self.workbench.preferences.data[bridge_link.MK_EXTRACTOR], str(extractor))
+        self.workbench.errors.clear()
         window.start(self.folder / "settings")
         self.wait(lambda: not window.busy)
         self.assertIn("No bundles in", window.report.get("1.0", "end"))

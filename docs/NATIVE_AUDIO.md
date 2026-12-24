@@ -87,7 +87,11 @@ Play-once pieces (102, 110, 117, 152, 160, 167 and the four 9 s jingles 104-107 
 
 ## Exporting music
 
-**Export media** on a MIDI preview explains that a `.mid` holds only the notes. It cannot carry
+**Export audio…** (the button beside the version list, or right-click the sound) saves the sound directly,
+with no Create scene: choose the version, WAV, FLAC, OGG or MP3 (the last three need ffmpeg), and for
+MI1 music that loops in the game, the render as it is or one seamless loop.
+
+**Export audio…** on a MIDI preview explains that a `.mid` holds only the notes. It cannot carry
 AdLib FM instrument settings or MT-32 sounds. The dialog offers the native WAV instead: the
 version with the real instruments, as one standalone pass.
 

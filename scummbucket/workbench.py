@@ -9,7 +9,6 @@ import json
 import os
 from pathlib import Path
 from queue import Empty, SimpleQueue
-import shutil
 import time
 import tkinter as tk
 from tkinter import simpledialog, filedialog, messagebox, ttk
@@ -49,6 +48,7 @@ from .workbench_phases import apply_phase, default_phase, phase_options, restart
 from .workbench_room_overrides import apply_actor_overrides, filter_runs, room_camera, room_override
 from . import room_kit_assembly
 from . import workbench_export
+from .workbench_audio_export import export_sound_dialog, sound_versions
 from .workbench_text_source import KIND as FONT_PACKAGE_KIND, resolve_font_package
 from .workbench_room_kit import (ARRANGEMENTS, DEFAULT_ARRANGEMENT, KIT_ROLE, click_areas, hidden_by_default,
                                  room_actors,
@@ -323,6 +323,7 @@ class Workbench:
         self.tree.pack(fill="both", expand=True)
         self.tree.bind("<<TreeviewSelect>>", self.select)
         self.tree.bind("<Double-1>", self.activate_row)
+        self.tree.bind("<Button-3>", self.sound_row_menu)
 
         self.title = ttk.Label(center, text="Select an asset", font=("Segoe UI Semibold", 17))
         self.title.pack(anchor="w", padx=8, pady=(0, 6))
@@ -1111,6 +1112,23 @@ class Workbench:
         self.start_autoplay()
         return "break"
 
+    def sound_row_menu(self, event):
+        """Right-click a sound: export it without waiting for its preview or making a scene."""
+        iid = self.tree.identify_row(event.y)
+        asset = self.visible.get(iid) if iid else None
+        if asset is None or self.records[asset]["kind"] != "sound":
+            return None
+        self.tree.selection_set(iid)
+        ready = bool(sound_versions(self, asset))
+        menu = tk.Menu(self.root, tearoff=False)
+        menu.add_command(label="Export audio…" if ready else "Export audio… (no audio rendered yet)",
+                         state="normal" if ready else "disabled", command=lambda: export_sound_dialog(self, asset))
+        try:
+            menu.tk_popup(event.x_root, event.y_root)
+        finally:
+            menu.grab_release()
+        return "break"
+
     def start_autoplay(self):
         if (getattr(self, "autoplay", None) is None or self.autoplay != self.asset_id
                 or not (self.audio or self.scene) or not self.play.instate(["!disabled"])):
@@ -1277,6 +1295,7 @@ class Workbench:
         studio = {"font": "Font Studio…", "sound": "Audio Studio…"}
         if asset_id and asset_id.game == "monkey2":
             studio.update(room="Environmental evidence…", object="Environmental evidence…")
+        self.export.configure(text="Export audio…" if kind == "sound" else "Export media")
         self.studio.configure(text=studio.get(kind, "Studio…"),
                               state="normal" if kind in studio else "disabled")
         if asset_id:
@@ -2610,13 +2629,11 @@ class Workbench:
             if role is None:
                 return
             suffix = ".mid" if role.startswith("music_midi_") else ".wav"
+        if self.records[asset_id]["kind"] == "sound" and suffix == ".wav":
+            export_sound_dialog(self, asset_id, role)
+            return
         output = filedialog.asksaveasfilename(parent=self.root, defaultextension=suffix,
                                              initialfile=asset_id.key.replace(":", "-") + "-" + role + suffix)
-        if output and soundfonts.handles(role):
-            source = self.audio
-            self.submit(f"Export media to {output}", lambda: shutil.copyfile(source, output),
-                        lambda _: self.status.set(f"Media saved to {output}"))
-            return
         if output:
             library = self.library
             if role.startswith("music_midi_"):

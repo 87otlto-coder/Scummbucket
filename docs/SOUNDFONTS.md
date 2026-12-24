@@ -12,7 +12,7 @@ Every sound that has a MIDI version (the music-labels output) then lists
   No synthesizer code is part of ScummBucket, and no game audio or SoundFont is stored in the repo.
 * Renders are cached under `%LOCALAPPDATA%\ScummBucket\soundfont-renders\`, keyed by the SoundFont
   (path, size, modified time), the MIDI file and the settings.
-* "Export media" on a soundfont preview saves the rendered WAV.
+* "Export audio…" on a soundfont preview saves the render as WAV, FLAC, OGG or MP3.
 
 ## Piano roll
 For a sound with a MIDI version, the preview area shows its notes (one colour per channel) with a

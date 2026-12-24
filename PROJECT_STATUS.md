@@ -53,6 +53,9 @@ Every other release, language and platform is untested. Special Edition media st
   rooms). The 24 pieces the game loops (12 AdLib, 12 MT-32) play as seamless loops, with the loop points
   derived from the game data and checked against the renders. The 6 effects nothing starts and the 15
   empty sound slots are hidden by default (Tools › Show unused sounds and empty slots).
+- **Export audio from Explore** (24 December 2026): Export audio… on the selected sound, or right-click it,
+  writes WAV, FLAC, OGG or MP3 with no Create scene. MI1 pieces with known loop points can be exported as
+  one seamless loop. Not yet tried on Windows by the owner.
 - **Explorer layout** (11 December 2026): opens maximized; rarely used commands (Validate library,
   Coverage, Native audio, Link room ZIP, Costume palette, Studio, Review classifications) are in one
   **Tools ▾** menu; Room layers and Soundfonts open as closeable side panels; sort by name, type or

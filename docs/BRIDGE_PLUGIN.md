@@ -2,6 +2,29 @@
 
 Two small, opt-in hooks. With no `plugins` setting and no `bundle_` media, ScummBucket behaves exactly as before.
 
+## The "Other games" window (`bridge_link.py`, `workbench_bridge.py`)
+
+**Import game files… › Other games (SMB3, Mortal Kombat)…** loads ScummBucketBridge and opens what it can translate. Editing
+`workbench.json` or starting from the bridge's own launcher is no longer needed; both still work.
+
+- **The bridge** stays a separate folder. A `ScummBucketBridge` folder beside this checkout is offered; otherwise browse for it once.
+  It loads at once, without a restart, and is remembered as its plugin path in `"plugins"`. A second copy takes effect at the next start.
+  "Stop using the bridge" removes that entry and deletes nothing.
+- **The games**: the list shows exports in the bridge's output folder, those it built a catalogue from before, and those opened here
+  before. "Browse for bundles folder…" takes any export (the export folder, its `bundles` folder, or one bundle in it). "Load SMB3 from
+  ROM…" hands the ROM to the bridge, which runs SpriteMine or reuses a finished export.
+- **What it shows**: the bridge's own report (assets, uses, evidence labels as the bridge states them, everything it could not translate),
+  whether `classification.json` was missing, and any error in full. Progress is shown and a load can be cancelled.
+- **Catalogues** go to `catalogues` in the bridge's output folder, under the names its launcher uses, so a finished one is reused. When
+  that output folder does not exist on this PC, `bridge` beside `workbench.json` is used. A rebuild is made beside the old catalogue and
+  swapped in only when it is complete; the old one is kept as `<name>.old-<time>`.
+
+The Workbench calls `build_catalogue`, `launcher_state` and `load_bundles` in the bridge. It reads only the game name of a bundle for the
+list, and translates nothing. Not possible yet: starting from Mortal Kombat's original game files, because the bridge has no function for it.
+
+Tested: `tests/test_bridge_link.py` (stand-in bridge, synthetic data). Checked by hand on Linux with the real bridge (`a5cb1d0`) and a few
+real SMB3 and Kano bundles. Not checked: Windows, whole exports, a real SpriteMine run from a ROM.
+
 ## Plugin loader (`workbench_plugins.py`)
 
 `workbench.json` (in `%LOCALAPPDATA%\ScummBucket`) may contain `"plugins": ["C:\\path\\plugin.py"]`. At start each file is

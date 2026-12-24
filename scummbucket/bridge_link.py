@@ -186,6 +186,46 @@ def library_name(catalogue):
     return catalogue.parent.name if catalogue.with_name(REPORT).is_file() else None
 
 
+# --- replacing ------------------------------------------------------------------------------------------------------
+
+def is_bridge_library(catalogue, output):
+    """Whether the bridge made this catalogue: it left a report or a source note, or it is in the bridge's catalogues."""
+    catalogue = Path(catalogue)
+    return (library_name(catalogue) is not None or source_of(catalogue) is not None
+            or catalogue.resolve().parent.parent == (Path(output) / "catalogues").resolve())
+
+
+def purge(output, replaced, kept):
+    """Delete what the bridge generated for the ``replaced`` catalogues and no ``kept`` catalogue still needs.
+
+    Only folders directly inside ``output``'s ``catalogues`` and ``roms`` can go. Exports anywhere else, and the game files,
+    are never touched. Returns ``(deleted folders, problems)``."""
+    output = Path(output)
+    catalogues, roms = (output / "catalogues").resolve(), (output / "roms").resolve()
+
+    def made(catalogue):
+        folders = [Path(catalogue).resolve().parent]
+        source = source_of(catalogue)
+        if source is not None:
+            folders.append(source.resolve().parent)         # roms/<name>/bundles
+        return folders
+
+    needed = {folder for catalogue in kept for folder in made(catalogue)}
+    doomed = []
+    for catalogue in replaced:
+        for folder in made(catalogue):
+            if folder.parent in (catalogues, roms) and folder not in needed and folder not in doomed and folder.is_dir():
+                doomed.append(folder)
+    deleted, problems = [], []
+    for folder in doomed:
+        try:
+            shutil.rmtree(folder)
+            deleted.append(folder)
+        except OSError as exc:
+            problems.append(f"{folder}: {type(exc).__name__}: {exc}")
+    return deleted, problems
+
+
 # --- building ------------------------------------------------------------------------------------------------------
 
 def load_export(folder, output, progress=lambda text, fraction: None, cancel=None):
@@ -213,11 +253,17 @@ def load_export(folder, output, progress=lambda text, fraction: None, cancel=Non
     try:
         bridge["catalogue"].build_catalogue(animations, building, progress=step, sound_folders=sounds)
         state.mark_source(building, folder)
+        old = None
         if target.exists():
             old = target.with_name(f"{target.name}.old-{stamp}")
             target.rename(old)
-            notes.append(f"The earlier catalogue was rebuilt because {why}. It is kept as {old.name}.")
         building.rename(target)
+        if old is not None:
+            notes.append(f"The earlier catalogue was rebuilt because {why}, and replaced.")
+            try:
+                shutil.rmtree(old)
+            except OSError as exc:
+                notes.append(f"The earlier copy could not be deleted: {old}: {exc}")
     except BaseException:
         shutil.rmtree(building, ignore_errors=True)
         raise

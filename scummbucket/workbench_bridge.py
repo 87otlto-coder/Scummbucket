@@ -291,6 +291,35 @@ class BridgeWindow:
         self.start(Path(source), lambda output, progress: bridge_link.load_mk(source, output, progress, self.cancel,
                                                                               extractor))
 
+    def replace_older(self, catalogue):
+        """One bridge library per game: take older ones of the same game off the list and delete what was made for them."""
+        workbench = self.workbench
+        current = Path(catalogue).resolve()
+        try:
+            output = bridge_link.output_folder(workbench.preferences.path)
+            identity = workbench.editions[workbench.game.get()]
+            older = {label: path for label, path in workbench.paths.items()
+                     if path != current and workbench.editions[label] == identity
+                     and bridge_link.is_bridge_library(path, output)}
+            if not older:
+                return []
+            for label in older:
+                for table in (workbench.paths, workbench.libraries, workbench.editions, workbench.import_info):
+                    table.pop(label, None)
+            workbench.games.configure(values=tuple(workbench.editions))
+            gone = {str(path) for path in older.values()}
+            libraries = {key: row for key, row in workbench.preferences.data["libraries"].items()
+                         if str(Path(row.get("path", "")).resolve()) not in gone}
+            workbench.preferences.save(dict(workbench.preferences.data, libraries=libraries))
+            deleted, problems = bridge_link.purge(output, older.values(), workbench.paths.values())
+        except Exception as exc:        # the new library is open either way
+            workbench.report_error("Replace the older library of this game", exc)
+            return [f"Older libraries of this game could not be replaced: {exc}"]
+        if problems:
+            workbench.report_error("Delete replaced bridge files", OSError("; ".join(problems)))
+        return [f"Replaced {len(older)} older librar{'y' if len(older) == 1 else 'ies'} of this game.",
+                *[f"Deleted: {folder}" for folder in deleted], *[f"Could not delete: {line}" for line in problems]]
+
     def cancel_load(self):
         self.cancel.set()
         self.cancel_button.configure(state="disabled")
@@ -332,12 +361,14 @@ class BridgeWindow:
             loaded, prepared = result
             workbench.game.set(workbench.mount(loaded.catalogue, prepared=prepared))
             workbench.change_library()
+            replaced = self.replace_older(loaded.catalogue)
             self.remember(bridge_link.source_of(loaded.catalogue))
             workbench.save_settings()
             label = workbench.game.get()
             workbench.status.set(f"Opened {label}: {len(workbench.records):,} assets.")
             self.show([f"{'Opened the finished catalogue' if loaded.reused else 'Built and opened a new catalogue'}: {label}",
-                       *bridge_link.report_lines(loaded.catalogue), *loaded.notes, f"Catalogue: {loaded.catalogue}"])
+                       *replaced, *bridge_link.report_lines(loaded.catalogue), *loaded.notes,
+                       f"Catalogue: {loaded.catalogue}"])
             self.finish()
 
         def failed(exc):

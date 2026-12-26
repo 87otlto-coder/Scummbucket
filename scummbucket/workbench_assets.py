@@ -16,7 +16,8 @@ from .role_facing import (  # DIRECTION is also imported from here by the other 
 )
 from .workbench_costume_state import recovery_options
 
-GAMES = {"monkey": "The Secret of Monkey Island", "monkey2": "Monkey Island 2"}
+GAMES = {"monkey": "The Secret of Monkey Island", "monkey2": "Monkey Island 2", "super-mario-bros-3": "Super Mario Bros. 3",
+         "mortal-kombat": "Mortal Kombat", "mortal-kombat-ii": "Mortal Kombat II", "mortal-kombat-3": "Mortal Kombat 3"}
 EDITIONS = {"dos-vga": "DOS VGA", "dos-vga-floppy": "DOS VGA floppy"}
 CATEGORIES = {
     "Unclassified": "unclassified", "Rooms": "room", "Objects": "object", "Fonts": "font", "Audio": "sound",

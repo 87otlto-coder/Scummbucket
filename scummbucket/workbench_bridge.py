@@ -13,8 +13,8 @@ from .workbench_import import Step
 MENU_LABEL = "Other games (SMB3, Mortal Kombat)…"
 INTRO = ("Super Mario Bros. 3 and Mortal Kombat assets come in through ScummBucketBridge, a separate program folder. "
          "Loading it runs the code in that folder, so choose only your own copy.")
-SOURCES = ("Load a game from its original files, which are only read. SMB3 starts from the ROM through SpriteMine (about 15 minutes "
-           "the first time). Mortal Kombat starts from the game's folder, its program file or a ZIP of it, through mk-dos-archive. "
+SOURCES = ("Load a game from its original files, which are only read. SMB3 starts from the ROM through SpriteMine (about 30 minutes "
+           "the first time; without the moving level rooms, which SpriteMine's ROM build does not make yet). Mortal Kombat starts from the game's folder, its program file or a ZIP of it, through mk-dos-archive. "
            "The list shows the games loaded so far. \"Load selected\" reads its files again; when neither they nor the extractor "
            "changed, the finished result opens at once.")
 COLUMNS = (("game", "Game", 190), ("files", "Original game files", 380), ("date", "Last loaded", 140), ("state", "State", 170))

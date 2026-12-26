@@ -40,8 +40,10 @@ nothing itself. Mortal Kombat from game files needs a bridge copy that has `mk_l
 with an older one the window says to update it.
 
 Tested: `tests/test_bridge_link.py` (stand-in bridge, synthetic data). Checked by hand on Linux with the real bridge (`a5cb1d0`) and a few
-real SMB3 and Kano bundles, and with the owner's `mk1.zip` from start to open library (whole game, 370 assets, 45 seconds). On Windows, 26 December 2026, with the owner's
-files through the window's buttons: MK1, MK2 and MK3 (each from ZIP, MK3 also from its folder and `MK3.EXE`). Not checked: a whole SMB3 export, a real SpriteMine run from a ROM.
+real SMB3 and Kano bundles, and with the owner's `mk1.zip` from start to open library (whole game, 370 assets, 45 seconds). On Windows, 26 December 2026, with the
+owner's files: MK1, MK2 and MK3 from their game folders (80, 205 and 101 objects; 93, 298 and 379 seconds), all back after a restart without
+errors, and a second load of MK1 from the finished result in 5 seconds. SMB3's ROM build was run in SpriteMine itself (29 minutes); it lacks
+the composed and animated level rooms and 32 objects of the owner's combined export. Not checked: that build started from this window.
 
 ## Plugin loader (`workbench_plugins.py`)
 

@@ -142,9 +142,11 @@ def restore_recipe(data, base):
             position = point["position"]
             if (type(point["time"]) is not int or not isinstance(position, list) or len(position) != 2
                     or any(type(n) is not int for n in position) or not isinstance(point["role"], str)
-                    or type(point.get("jump", False)) is not bool):
+                    or type(point.get("jump", False)) is not bool
+                    or point.get("facing") not in (None, 0, 90, 180, 270)):
                 raise ValueError("Invalid waypoint in project")
-            points.append(Waypoint(point["time"], tuple(position), point["role"], point.get("jump", False), point.get("facing_override", False)))
+            points.append(Waypoint(point["time"], tuple(position), point["role"], point.get("jump", False), point.get("facing_override", False),
+                                   point.get("facing")))
         if type(row["scale"]) is not int or not 1 <= row["scale"] <= 400:
             raise ValueError("Invalid layer scale in project")
         if type(row.get("flip", False)) is not bool or not (row.get("group") is None or isinstance(row["group"], str)):

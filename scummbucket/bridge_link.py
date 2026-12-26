@@ -332,6 +332,27 @@ def mk_loader():
         raise ValueError(f"This {FOLDER_NAME} cannot read Mortal Kombat's game files yet. Update it and restart.") from exc
 
 
+def mk_games():
+    """``[(title, program file, problem)]`` as the bridge lists them; ``problem`` says why a game cannot be loaded, or is None."""
+    loader = mk_loader()
+    rows = []
+    for game in loader.GAMES:
+        try:
+            loader.check_exportable(game)
+            problem = f"its exporter is only on the unmerged branch {game.branch}" if game.branch else None
+        except Exception as exc:        # outside code, which has its own error type
+            problem = str(exc)
+        rows.append((game.title, game.program, problem))
+    return rows
+
+
+def mk_note(games):
+    """One sentence or more on what the bridge can load, for the window."""
+    ready = [f"{title} ({program})" for title, program, problem in games if not problem]
+    text = f"This bridge loads {', '.join(ready)}." if ready else "This bridge loads none of the games."
+    return " ".join([text, *(f"{title}: {problem.rstrip('.')}." for title, _, problem in games if problem)])
+
+
 def load_mk(source, output, progress=lambda text, fraction: None, cancel=None, extractor=None):
     """The bundles folder for the original Mortal Kombat files. The bridge runs mk-dos-archive, or reuses an export."""
     return mk_loader().load_game(source, extractor=extractor, output=Path(output), cancel=cancel,

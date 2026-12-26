@@ -14,8 +14,7 @@ INTRO = ("Super Mario Bros. 3 and Mortal Kombat assets come in through ScummBuck
          "Loading it runs the code in that folder, so choose only your own copy.")
 SOURCES = ("Load a game from its original files, or open an export from the list. SMB3 starts from the ROM through SpriteMine "
            "(about 15 minutes the first time). Mortal Kombat starts from the game's program file or a ZIP of the game through "
-           "mk-dos-archive: MK1, and MK2 with the exporter branch that is not merged yet. MK3 has no exporter yet. "
-           "Your game files are only read.")
+           "mk-dos-archive. Your game files are only read.")
 COLUMNS = (("game", "Game", 150), ("export", "Export", 230), ("animations", "Pictures, animations", 170),
            ("sounds", "Sounds", 70), ("date", "Date", 150), ("state", "State", 90))
 
@@ -85,6 +84,8 @@ class BridgeWindow:
 
         heading("2. The games")
         note(SOURCES)
+        self.mk_state = tk.StringVar()
+        note(variable=self.mk_state)
         row = ttk.Frame(frame)
         row.pack(fill="x", pady=(0, 6))
         self.open_button = button(row, "Open selected", self.open_selected, "Accent.TButton")
@@ -160,6 +161,8 @@ class BridgeWindow:
         else:
             text = "Not found beside ScummBucket. Browse for the ScummBucketBridge folder."
         self.bridge_state.set(text)
+        self.mk_state.set(self.mk_text() if running is not None else
+                          "Which Mortal Kombat games can be loaded is shown here once the bridge is loaded.")
         self.found = found
         self.forgettable = saved is not None
         self.update_buttons()
@@ -176,6 +179,12 @@ class BridgeWindow:
 
         self.workbench.submit("List exported games", look, self.fill, current=self.top.winfo_exists,
                               failed=lambda exc: self.show([f"The list of exports could not be read: {exc}"]))
+
+    def mk_text(self):
+        try:
+            return bridge_link.mk_note(bridge_link.mk_games())
+        except Exception as exc:        # outside code: an older bridge has no loader
+            return str(exc)
 
     def fill(self, result):
         rows, problems = result
@@ -255,14 +264,19 @@ class BridgeWindow:
             self.start(Path(rom), lambda output, progress: bridge_link.load_rom(rom, output, progress, self.cancel))
 
     def browse_mk(self):
-        source = filedialog.askopenfilename(parent=self.top, title="Mortal Kombat: MK1.EXE, MK2.EXE or a ZIP of the game (read only)",
-                                            filetypes=[("Program file or ZIP", "MK1.EXE MK2.EXE MK3.EXE *.zip"),
+        try:
+            programs = [program for _, program, _ in bridge_link.mk_games()]
+        except Exception as exc:        # outside code, as in load_bridge
+            self.fail("Read Mortal Kombat's game files", exc)
+            return
+        source = filedialog.askopenfilename(parent=self.top, title=f"Mortal Kombat: {', '.join(programs)} or a ZIP of the game (read only)",
+                                            filetypes=[("Program file or ZIP", " ".join([*programs, "*.zip"])),
                                                        ("All files", "*.*")])
         if source:
             self.load_mk(source)
 
     def browse_mk_folder(self):
-        source = filedialog.askdirectory(parent=self.top, title="Mortal Kombat 1 or 2 game folder (read only)")
+        source = filedialog.askdirectory(parent=self.top, title="Mortal Kombat game folder (read only)")
         if source:
             self.load_mk(source)
 

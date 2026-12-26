@@ -812,7 +812,15 @@ class SceneEditor(ttk.Frame):
             return
         key, layer, point = active
         options = next((own for _, own in self.phases if point.role in {value for _, value in own}), self.active_options)
-        self.switch_animation(layer_assets.step_role(options, point.role, step, mode))
+        self.switch_animation(self.as_faced(layer, point, layer_assets.step_role(options, point.role, step, mode)))
+
+    def as_faced(self, layer, point, role):
+        """``role`` at the side the layer had before it was hidden; unchanged when the animation at ``point`` has a side of its own."""
+        available = {value for _, value in self.active_options}.__contains__
+        if role is None or facing_of(point.role, available) is not None:
+            return role
+        facing = layer_assets.kept_facing(layer.points, point.time, self.active_options)
+        return (role_at(role, facing, available) if facing is not None else None) or role
 
     def switch_animation(self, role):
         """Give the layer ``role`` from the playhead on, and show it once when the scene is paused."""
@@ -837,7 +845,8 @@ class SceneEditor(ttk.Frame):
         if role not in {value for _, value in own}:
             available = {value for _, value in self.active_options}.__contains__
             facing = facing_of(role, available)
-            self.switch_animation((role_at(own[0][1], facing, available) if facing is not None else None) or own[0][1])
+            wanted = (role_at(own[0][1], facing, available) if facing is not None else None) or own[0][1]
+            self.switch_animation(self.as_faced(active[1], active[2], wanted))
 
     def choose_animation(self, event=None):
         """An animation picked in the box starts at the playhead at once, unless other waypoint values were typed first."""
@@ -1031,7 +1040,7 @@ class SceneEditor(ttk.Frame):
         direction = DIRECTION.fullmatch(point.role)
         binding = self.binding_for(layer)
         if not direction:
-            return layer_assets.action(binding.record(layer.asset), self.active_options, point.role, kind)
+            return self.as_faced(layer, point, layer_assets.action(binding.record(layer.asset), self.active_options, point.role, kind))
         labels = animation_labels(binding.record(layer.asset), self.app.preferences.annotation(layer.asset))
         roles = [role for _, role in self.active_options if
                  (match := DIRECTION.fullmatch(role)) and match[2] == direction[2] and
@@ -1274,11 +1283,16 @@ class SceneEditor(ttk.Frame):
         if index < 0:
             return None
         facing = self.facing_field.get().removesuffix("°")
-        return layer_assets.role_for_choice(self.role_choices[index][1], int(facing) if facing.isdigit() else None)
+        role = layer_assets.role_for_choice(self.role_choices[index][1], int(facing) if facing.isdigit() else None)
+        active = self.active_waypoint()
+        return self.as_faced(active[1], active[2], role) if active else role
 
     def put_waypoint(self, key, point):
         layer = self.model.layers[key]
         values = {item.time: item for item in layer.points}
+        # A role without a side, such as hidden, remembers the one the layer had, also when it takes the place of that waypoint.
+        point = replace(point, facing=layer_assets.kept_facing(layer.points, point.time, self.active_options)
+                        if facing_of(point.role, {value for _, value in self.active_options}.__contains__) is None else None)
         values[point.time] = point
         self.replace_layer(key, replace(layer, points=[values[t] for t in sorted(values)]))
 

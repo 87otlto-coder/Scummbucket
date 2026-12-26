@@ -14,8 +14,8 @@ Two small, opt-in hooks. With no `plugins` setting and no `bundle_` media, Scumm
   before. "Browse for bundles folder…" takes any export (the export folder, its `bundles` folder, or one bundle in it). "Load SMB3 from
   ROM…" hands the ROM to the bridge, which runs SpriteMine or reuses a finished export. "Mortal Kombat from ZIP or program…" and
   "Mortal Kombat from game folder…" take a ZIP of the game, its program file or its folder and hand it to the bridge's `mk_load`, which recognises the game and runs its exporter
-  from mk-dos-archive with Node. MK1 (`MK1.EXE`) works with mk-dos-archive `main`. MK2 (`MK2.EXE`) **depends on the unmerged
-  mk-dos-archive branch `claude/project-thread-lf1d4d`**. MK3 (`MK3.EXE`) has no exporter yet, and the window says so. It needs
+  from mk-dos-archive with Node. Which games can be loaded, their program files and what is still missing come from the bridge's own
+  list (`mk_load.GAMES`), so a bridge that learns another game needs no change here. It needs
   Node.js and an mk-dos-archive checkout with `npm install` done; the Workbench asks for that folder only when the bridge does not
   find one with the right exporter, and remembers it.
 - **One library per game**: opening a game here takes the older bridge libraries of that game off the list and deletes what the bridge
@@ -37,8 +37,8 @@ list, and translates nothing. Mortal Kombat from game files needs a bridge copy 
 with an older one the window says to update it.
 
 Tested: `tests/test_bridge_link.py` (stand-in bridge, synthetic data). Checked by hand on Linux with the real bridge (`a5cb1d0`) and a few
-real SMB3 and Kano bundles, and with the owner's `mk1.zip` from start to open library (whole game, 370 assets, 45 seconds). Not checked: Windows, a whole SMB3 export, a real SpriteMine run from a ROM, MK2 from its real game files
-(tested against a stand-in only).
+real SMB3 and Kano bundles, and with the owner's `mk1.zip` from start to open library (whole game, 370 assets, 45 seconds). On Windows, 26 December 2026, with the owner's
+files through the window's buttons: MK1, MK2 and MK3 (each from ZIP, MK3 also from its folder and `MK3.EXE`). Not checked: a whole SMB3 export, a real SpriteMine run from a ROM.
 
 ## Plugin loader (`workbench_plugins.py`)
 

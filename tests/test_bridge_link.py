@@ -72,13 +72,13 @@ MK_LOAD = '''
 from pathlib import Path
 EXTRACTORS = ()
 class Game:
-    def __init__(self, title, branch=None):
-        self.title, self.branch = title, branch
+    def __init__(self, title, program, branch=None):
+        self.title, self.program, self.branch = title, program, branch
+GAMES = (Game("Game One", "ONE.EXE"), Game("Game Two", "TWO.EXE", "stand-in-branch"), Game("Game Three", "THREE.EXE"))
 def identify(source):
-    name = Path(source).name.upper()
-    return Game("Mortal Kombat 3") if name == "MK3.EXE" else Game("Mortal Kombat II", "stand-in-branch")
+    return next(game for game in GAMES if game.program == Path(source).name.upper())
 def check_exportable(game):
-    if game.title == "Mortal Kombat 3":
+    if game.title == "Game Three":
         raise RuntimeError("stand-in: no exporter yet")
 def is_extractor(folder, game):
     return (Path(folder) / "export.js").is_file()
@@ -256,12 +256,21 @@ class BundleTests(BridgeCase):
 
     def test_mortal_kombat_uses_the_bridge_and_an_older_bridge_says_so(self):
         seen = []
-        folder = bridge_link.load_mk(self.output / "kano" / "MK1.EXE", self.output, lambda *step: seen.append(step))
+        folder = bridge_link.load_mk(self.output / "kano" / "ONE.EXE", self.output, lambda *step: seen.append(step))
         self.assertEqual((folder, seen), (self.bundles, [("Exporting", 0.5)]))
         (self.bridge / "src" / "scummbucket_bridge" / "mk_load.py").unlink()
         self.unload()
         with self.assertRaisesRegex(ValueError, "cannot read Mortal Kombat"):
-            bridge_link.load_mk("MK1.EXE", self.output)
+            bridge_link.load_mk("ONE.EXE", self.output)
+
+    def test_the_games_and_what_is_missing_come_from_the_bridge(self):
+        self.assertEqual(bridge_link.mk_games(), [("Game One", "ONE.EXE", None),
+                                                  ("Game Two", "TWO.EXE", "its exporter is only on the unmerged branch stand-in-branch"),
+                                                  ("Game Three", "THREE.EXE", "stand-in: no exporter yet")])
+        self.assertEqual(bridge_link.mk_note(bridge_link.mk_games()),
+                         "This bridge loads Game One (ONE.EXE). Game Two: its exporter is only on the unmerged branch stand-in-branch. "
+                         "Game Three: stand-in: no exporter yet.")
+        self.assertIn("none of the games", bridge_link.mk_note([]))
 
     def test_the_report_repeats_evidence_labels_and_problems(self):
         catalogue = bridge_link.load_export(self.bundles, self.output).catalogue
@@ -322,12 +331,17 @@ class BridgeWindowTests(BridgeCase):
         extractor = self.folder / "extractor"
         extractor.mkdir()
         dialogs = "scummbucket.workbench_bridge.filedialog."
-        with mock.patch(dialogs + "askopenfilename", return_value=str(self.bundles.parent / "MK3.EXE")):
+        self.assertIn("This bridge loads Game One (ONE.EXE).", window.mk_state.get())
+        with mock.patch(dialogs + "askopenfilename", return_value="") as ask:
+            window.browse_mk()
+        self.assertIn("ONE.EXE, TWO.EXE, THREE.EXE", ask.call_args.kwargs["title"])
+        self.assertEqual(ask.call_args.kwargs["filetypes"][0][1], "ONE.EXE TWO.EXE THREE.EXE *.zip")
+        with mock.patch(dialogs + "askopenfilename", return_value=str(self.bundles.parent / "THREE.EXE")):
             with mock.patch(dialogs + "askdirectory") as ask:
                 window.browse_mk()                      # no exporter: said at once, without asking for a folder
             ask.assert_not_called()
             self.assertIn("no exporter yet", window.report.get("1.0", "end"))
-        with mock.patch(dialogs + "askopenfilename", return_value=str(self.bundles.parent / "MK1.EXE")):
+        with mock.patch(dialogs + "askopenfilename", return_value=str(self.bundles.parent / "TWO.EXE")):
             with mock.patch(dialogs + "askdirectory", return_value="") as ask:
                 window.browse_mk()
             self.assertIn("stand-in-branch (not merged yet)", ask.call_args.kwargs["title"])

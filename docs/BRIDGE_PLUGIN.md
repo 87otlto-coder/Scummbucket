@@ -43,7 +43,7 @@ Tested: `tests/test_bridge_link.py` (stand-in bridge, synthetic data). Checked b
 real SMB3 and Kano bundles, and with the owner's `mk1.zip` from start to open library (whole game, 370 assets, 45 seconds). On Windows, 26 December 2026, with the
 owner's files: MK1, MK2 and MK3 from their game folders (80, 205 and 101 objects; 93, 298 and 379 seconds), all back after a restart without
 errors, and a second load of MK1 from the finished result in 5 seconds. SMB3's ROM build was run in SpriteMine itself (29 minutes); it lacks
-the composed and animated level rooms and 32 objects of the owner's combined export. Not checked: that build started from this window.
+the composed and animated level rooms and 32 objects of the owner's combined export. That build also ran through this window (26 minutes, no errors).
 
 ## Plugin loader (`workbench_plugins.py`)
 

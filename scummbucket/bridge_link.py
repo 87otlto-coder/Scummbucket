@@ -1,8 +1,9 @@
 """Find, load and call the separate ScummBucketBridge checkout (no Tk in here).
 
-ScummBucketBridge turns animation and sound bundles from other extractors into ScummBucket catalogues. It is not part of
-ScummBucket: this module only locates its folder, loads its plugin through the ordinary plugin loader, and calls its own
-functions. No bundle is read, translated or labelled here.
+ScummBucketBridge turns the original files of other games into ScummBucket catalogues. It runs an extractor on them; the folders
+that writes ("bundles") are an intermediate step that nobody has to open. The bridge is not part of ScummBucket: this module only
+locates its folder, loads its plugin through the ordinary plugin loader, and calls its own functions. No bundle is read, translated
+or labelled here.
 
 The chosen folder is remembered as the bridge's plugin path in the ``"plugins"`` list of the Workbench settings, which is
 the same entry the bridge's own launcher writes.
@@ -25,11 +26,12 @@ MODULES = {"catalogue": ("build_catalogue",),
            "launcher_state": ("catalogue_folder", "stale_reason", "mark_source", "SOURCE_MARKER"),
            "rom_load": ("load_bundles", "spritemine_python", "Cancelled", "BRIDGE_OUTPUT")}
 REPORT = "bridge-report.json"
-RECENT = "bridge_bundle_folders"
+GAME_FILES = "bridge_game_files"    # the original files each game was last loaded from
+OLD_RECENT = "bridge_bundle_folders"        # no longer used; dropped from the settings at the next load
 REPLACED = "bridge_replaced"        # libraries taken off the list at a start; their files go at the next load of the game
 MK_EXTRACTOR = "bridge_mk_extractor"
 
-Export = namedtuple("Export", "folder name game animations sounds modified problem")
+GameRow = namedtuple("GameRow", "game source loader loaded state")
 Loaded = namedtuple("Loaded", "catalogue reused notes")
 
 
@@ -109,7 +111,7 @@ def modules():
     return found
 
 
-# --- bundles --------------------------------------------------------------------------------------------------------
+# --- libraries --------------------------------------------------------------------------------------------------------
 
 def output_folder(settings_path):
     """Where the bridge keeps exports and catalogues; a folder beside the settings when its own does not exist here."""
@@ -118,59 +120,13 @@ def output_folder(settings_path):
 
 
 def bundle_folders(folder):
-    """``(bundles folder, animation folders, sound folders)`` for an export, its ``bundles`` folder or one bundle in it."""
+    """``(animation folders, sound folders)`` of a bundles folder the bridge's loaders returned."""
     folder = Path(folder)
-    choices = [folder, folder / "bundles"]
-    if (folder / "bundle.json").is_file() or (folder / "sound.json").is_file():
-        choices = [folder.parent]
-    for choice in choices:
-        animations = sorted(path.parent for path in choice.glob("*/bundle.json"))
-        sounds = sorted(path.parent for path in choice.glob("*/sound.json"))
-        if animations or sounds:
-            return choice, animations, sounds
-    raise ValueError(f"No bundles in {folder}. Choose the folder that holds one subfolder per animation or sound, "
-                     "each with a bundle.json or sound.json (usually named \"bundles\").")
-
-
-def describe(folder):
-    """One row for the list of exports. A damaged export is listed with its problem, not left out."""
-    folder, animations, sounds = bundle_folders(folder)
-    name = folder.parent.name if folder.name.casefold() == "bundles" else folder.name
-    first = animations[0] / "bundle.json" if animations else sounds[0] / "sound.json"
-    game, problem = "?", ""
-    try:
-        game = str(json.loads(first.read_text(encoding="utf-8"))["source"]["game"])
-    except (OSError, ValueError, KeyError, TypeError) as exc:
-        problem = f"{first.parent.name}/{first.name} cannot be read: {type(exc).__name__}: {exc}"
-    return Export(folder, name, game, len(animations), len(sounds), folder.stat().st_mtime, problem)
-
-
-def exports(output, recent=()):
-    """``(exports newest first, problems)``: exports in the bridge's output folder, those it built a catalogue from
-    before, and those opened here before."""
-    marker = modules()["launcher_state"].SOURCE_MARKER
-    output, problems = Path(output), []
-    candidates = [Path(path) for path in recent if isinstance(path, str)]
-    for path in sorted((output / "catalogues").glob(f"*/{marker}")):
-        try:
-            candidates.append(Path(path.read_text(encoding="utf-8").strip()))
-        except (OSError, ValueError) as exc:
-            problems.append(f"{path}: {exc}")
-    for parent in (output, output / "roms"):
-        if parent.is_dir():
-            candidates += [path for path in parent.iterdir()
-                           if path.is_dir() and path.name not in ("catalogues", "roms", "spritemine-cache")
-                           and ".building-" not in path.name]
-    rows = {}
-    for path in candidates:
-        try:
-            row = describe(path)
-            rows[os.path.normcase(row.folder.resolve())] = row
-        except ValueError:
-            continue        # an ordinary folder, or an export that is no longer there
-        except OSError as exc:
-            problems.append(f"{path}: {exc}")
-    return sorted(rows.values(), key=lambda row: -row.modified), problems
+    animations = sorted(path.parent for path in folder.glob("*/bundle.json"))
+    sounds = sorted(path.parent for path in folder.glob("*/sound.json"))
+    if not animations and not sounds:
+        raise ValueError(f"The extractor wrote nothing that can be opened in {folder}.")
+    return animations, sounds
 
 
 def source_of(catalogue):
@@ -179,6 +135,37 @@ def source_of(catalogue):
         return Path(Path(catalogue).with_name("bundles_path.txt").read_text(encoding="utf-8").strip())
     except (OSError, ValueError):
         return None
+
+
+def from_game_files(catalogue):
+    """Whether a bridge catalogue came from original game files: the loaders keep what they make in ``roms/<name>/bundles``."""
+    source = source_of(catalogue)
+    return source is not None and [part.casefold() for part in source.parts[-3::2]] == ["roms", "bundles"]
+
+
+def remembered(settings, identity, source, loader):
+    """Settings that name these original files as the ones ``identity`` (game, edition) was last loaded from."""
+    games = [row for row in settings.get(GAME_FILES, []) if [row["game"], row["edition"]] != list(identity)]
+    games.append({"game": identity[0], "edition": identity[1], "source": str(source), "loader": loader, "loaded": time.time()})
+    return dict({key: value for key, value in settings.items() if key != OLD_RECENT}, **{GAME_FILES: games})
+
+
+def game_rows(settings, libraries):
+    """The games loaded from their files before, and open bridge libraries that were not. ``libraries``: ``[(identity, catalogue)]``."""
+    from_files, exports = set(), set()
+    for identity, catalogue in libraries:
+        (from_files if from_game_files(catalogue) else exports).add(tuple(identity))
+    rows = []
+    for row in settings.get(GAME_FILES, []):
+        identity = (row["game"], row["edition"])
+        state = ("Files not found" if not Path(row["source"]).exists() else "Open" if identity in from_files
+                 else "Open from an old export" if identity in exports else "")
+        rows.append(GameRow(row["game"], row["source"], row["loader"], row["loaded"], state))
+    listed = {(row["game"], row["edition"]) for row in settings.get(GAME_FILES, [])}
+    rows += [GameRow(game, "Load it once with a button above", None, None, "Open") for game, edition in sorted(from_files - listed)]
+    rows += [GameRow(game, "Not from game files: load it with a button above", None, None, "Open from an old export")
+             for game, edition in sorted(exports - from_files - listed)]
+    return sorted(rows, key=lambda row: row.game.casefold())
 
 
 def library_name(catalogue):
@@ -267,23 +254,24 @@ def purge(output, replaced, kept):
 # --- building ------------------------------------------------------------------------------------------------------
 
 def load_export(folder, output, progress=lambda text, fraction: None, cancel=None):
-    """Have the bridge build a catalogue for an export, or reuse the one it built from the same files."""
+    """Have the bridge build a catalogue from the bundles a loader returned, or reuse the one it built from the same files."""
     bridge = modules()
     state, cancelled = bridge["launcher_state"], bridge["rom_load"].Cancelled
-    folder, animations, sounds = bundle_folders(folder)
+    folder = Path(folder)
+    animations, sounds = bundle_folders(folder)
     target = state.catalogue_folder(Path(output) / "catalogues", folder)
     notes = []
     if not (folder / "classification.json").is_file():
-        notes.append("This export has no classification.json, so its assets keep their names but stay Unclassified.")
+        notes.append("The extractor wrote no classification.json, so its assets keep their names but stay Unclassified.")
     why = state.stale_reason(target, folder)
     if why is None:
         return Loaded(target / "catalogue.json", True, notes)
-    progress(f"Reading {len(animations) + len(sounds):,} bundles…", 0.0)
+    progress(f"Reading {len(animations) + len(sounds):,} animations, pictures and sounds…", 0.0)
 
     def step(done, total):
         if cancel is not None and cancel.is_set():
             raise cancelled("Cancelled")
-        progress(f"Building the catalogue: {done:,} of {total:,} bundles", done / total)
+        progress(f"Building the catalogue: {done:,} of {total:,}", done / total)
 
     stamp = time.strftime("%Y%m%d-%H%M%S")
     # Built beside the final name, so a failed or cancelled build never costs the catalogue that was there.
@@ -319,7 +307,7 @@ def load_rom(rom, output, progress=lambda text, fraction: None, cancel=None):
         if python.is_file():
             raise
         raise ValueError(f"The bridge needs SpriteMine to read a ROM, and {python} does not exist. "
-                         "Open an exported bundles folder instead.") from exc
+                         "Install SpriteMine there, then load the ROM again.") from exc
 
 
 def mk_loader():

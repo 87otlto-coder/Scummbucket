@@ -462,13 +462,14 @@ class Workbench:
 
         def prepare():
             verified, errors, rebuilt, locked = [], [], {}, []
-            # One bridge library per game: the open or last used one, else the newest that opens.
+            # One bridge library per game: the open one, else one made from game files, else the last used or newest that opens.
             groups = bridge_link.saved_bridge_rows(rows)
             in_use = bridge_link.scene_libraries(self) if groups else set()
             grouped = {id(row) for group in groups.values() for row in group}
             for identity, group in groups.items():
                 keep = [row for row in group if Path(row["path"]).resolve() in in_use]
-                rest = sorted((row for row in group if row not in keep), key=lambda row: row["path"] != active)
+                rest = sorted((row for row in group if row not in keep),
+                              key=lambda row: (not bridge_link.from_game_files(row["path"]), row["path"] != active))
                 chosen = opened.get(identity)
                 failures = []
                 for row in keep + rest:
@@ -724,7 +725,8 @@ class Workbench:
         label = next((key for key, value in self.paths.items() if value == path), None)
         if label is None:
             bridged = bridge_link.library_name(path)
-            kind = "Game files" if receipt else f"{bridged} (bridge)" if bridged else "Portable package"
+            kind = ("Game files" if receipt or bridged and bridge_link.from_game_files(path)
+                    else f"{bridged} (old export)" if bridged else "Portable package")
             base = f"{GAMES.get(game, game)} / {edition} · {kind}"
             label = base
             index = 2

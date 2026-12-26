@@ -25,6 +25,7 @@ class Waypoint:
     role: str
     jump: bool = False
     facing_override: bool = False
+    facing: int | None = None       # the side to come back to while ``role`` shows none, such as a hidden layer
 
 
 @dataclass

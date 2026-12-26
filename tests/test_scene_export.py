@@ -2,12 +2,14 @@
 
 from dataclasses import replace
 from fractions import Fraction
+from io import BytesIO
 import json
 from pathlib import Path
 import shutil
 import subprocess
 import tempfile
 import unittest
+from unittest import mock
 from zipfile import ZipFile
 
 from PIL import Image
@@ -150,7 +152,7 @@ class FileExportTests(unittest.TestCase):
         self.assertTrue(result["loop"])
         with Image.open(output) as gif:
             self.assertIn("transparency", gif.info)
-        data = json.loads((self.root / "solo.scene-provenance.json").read_text())
+        data = json.loads((self.root / "solo.gif.scene-provenance.json").read_text())
         self.assertIn("one-bit", data["transparency_note"])
 
     def test_sprite_sheet(self):
@@ -165,10 +167,50 @@ class FileExportTests(unittest.TestCase):
         with Image.open(output) as sheet:
             self.assertEqual(sheet.size, (83, 22))
             self.assertEqual(sheet.getpixel((0, 0))[3], 0)
-        self.assertTrue((self.root / "sheet.scene-provenance.json").is_file())
+        self.assertTrue((self.root / "sheet.png.scene-provenance.json").is_file())
         self.assertEqual(scene_export.sheet_layout(5, (4, 4), "column", padding=0)[:3], (1, 5, (4, 20)))
         with self.assertRaisesRegex(ValueError, "largest side"):
             scene_export.sheet_layout(5000, (100, 100), "row")
+
+    def stand_in_mp4(self, output):
+        """An MP4 export with a stand-in encoder, so that it runs without ffmpeg."""
+        def run(command, **_):
+            Path(command[-1]).write_bytes(b"video")
+            return mock.Mock(stdin=BytesIO(), stderr=BytesIO(), wait=lambda: 0)
+        encoder = self.root / "ffmpeg.exe"
+        encoder.touch()
+        return scene_export.export_mp4(sample_scene(), output, et.ExportOptions(fps=Fraction(10)), encoder, run=run)
+
+    def test_formats_with_the_same_name_do_not_collide(self):
+        options = et.ExportOptions(fps=Fraction(10))
+        for first, second in (("mp4", "gif"), ("gif", "mp4")):
+            name = f"{first}-first"
+            for kind in (first, second):
+                output = self.root / f"{name}.{kind}"
+                self.stand_in_mp4(output) if kind == "mp4" else scene_export.export_gif(sample_scene(), output, options)
+        scene_export.export_sprite_sheet(sample_scene(), self.root / "mp4-first.png", options)
+        for kind, stated in (("mp4", "mp4"), ("gif", "gif"), ("png", "sprite-sheet")):
+            data = json.loads((self.root / f"mp4-first.{kind}.scene-provenance.json").read_text())
+            self.assertEqual(data["export"], stated)
+
+    def test_the_same_format_never_replaces_its_own_files(self):
+        options = et.ExportOptions(fps=Fraction(10))
+        exporters = {"gif": lambda output: scene_export.export_gif(sample_scene(), output, options),
+                     "png": lambda output: scene_export.export_sprite_sheet(sample_scene(), output, options),
+                     "mp4": self.stand_in_mp4}
+        for kind, export in exporters.items():
+            output = self.root / f"clip.{kind}"
+            export(output)
+            before = {path.name: path.read_bytes() for path in self.root.iterdir()}
+            with self.assertRaisesRegex(FileExistsError, "already exists; choose a new name"):
+                export(output)
+            output.unlink()                     # its provenance is still there: refused before anything is written
+            with self.assertRaisesRegex(FileExistsError, r"clip\.(json|\w+\.scene-provenance\.json) already exists"):
+                export(output)
+            self.assertFalse(output.exists())
+            after = {path.name: path.read_bytes() for path in self.root.iterdir()}
+            before.pop(output.name)
+            self.assertEqual(after, before)
 
     def test_missing_ffmpeg_is_reported(self):
         with self.assertRaisesRegex(ValueError, "needs ffmpeg"):
@@ -204,7 +246,7 @@ class FileExportTests(unittest.TestCase):
                          ("h264", "yuv420p", 20, 10))
         self.assertTrue(any(s["codec_type"] == "audio" for s in probe["streams"]))
         self.assertFalse((self.root / "scene.partial.mp4").exists())
-        self.assertTrue((self.root / "scene.scene-provenance.json").is_file())
+        self.assertTrue((self.root / "scene.mp4.scene-provenance.json").is_file())
 
 
 class CompiledZipV5Tests(unittest.TestCase):

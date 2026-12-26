@@ -2,7 +2,8 @@
 
 The scene and ``ExportOptions`` come from the Create Export tab. Every export writes new files only
 (never replaces an existing one) and records ``scene-provenance.json``: inside the PNG folder, inside
-the ZIP, and next to a single-file export as ``<name>.scene-provenance.json``.
+the ZIP, and next to a single-file export as ``<file name>.scene-provenance.json`` (``clip.gif`` and ``clip.mp4``
+each have their own).
 
 MP4 is encoded by an external ffmpeg chosen by the user (preference ``ffmpeg_path``, else ``ffmpeg``
 on PATH). No encoder code lives in this project.
@@ -42,8 +43,14 @@ def json_bytes(data):
 
 def sidecar(output):
     output = Path(output)
-    return output.with_name(output.name + ".scene-provenance.json") if output.suffix == "" else \
-        output.with_name(output.stem + ".scene-provenance.json")
+    return output.with_name(output.name + ".scene-provenance.json")
+
+
+def require_new(*paths):
+    """Refuse before anything is written when a file of this export is already there."""
+    for path in paths:
+        if Path(path).exists():
+            raise FileExistsError(f"{path} already exists; choose a new name")
 
 
 def write_sidecar(output, data):
@@ -66,6 +73,7 @@ def export_png(scene, output, options):
 def export_gif(scene, output, options, *, loop=False):
     from .scene_gif import export_scene_gif
 
+    require_new(output, sidecar(output))
     scene, times, size = prepared(scene, options, "gif")
     result = export_scene_gif(TransformedScene(scene, options.crop, options.upscale), output, options.fps, loop=loop)
     note = ("GIF has one-bit transparency: each pixel is fully shown or fully clear."
@@ -105,6 +113,7 @@ def export_sprite_sheet(scene, output, options, *, layout="grid", columns=8, pad
 
     if type(frame_step) is not int or frame_step < 1:
         raise ValueError("Frame step must be a whole number of 1 or more")
+    require_new(output, Path(output).with_suffix(".json"), sidecar(output))
     scene, times, size = prepared(scene, options, "sheet")
     picked = times[::frame_step]
     columns, rows, sheet_size, places = sheet_layout(len(picked), size, layout, columns, padding)
@@ -188,8 +197,7 @@ def export_mp4(scene, output, options, ffmpeg, *, audio=None, silent_audio=False
         silent_audio = False
     scene, times, size = prepared(scene, options, "mp4")
     output = Path(output)
-    if output.exists():
-        raise FileExistsError(f"{output} already exists; choose a new name")
+    require_new(output, sidecar(output))
     padded = even_size(size)
     partial = output.with_name(output.stem + ".partial.mp4")
     partial.unlink(missing_ok=True)

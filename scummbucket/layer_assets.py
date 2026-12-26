@@ -168,6 +168,19 @@ def follow_up_shift(record, role, scale=100, flipped=False):
     return (-x if is_mirrored(role) != bool(flipped) else x), y
 
 
+def kept_facing(points, time, options):
+    """The side a layer has at ``time``: that of its animation, or the last one it had when nothing with a side is shown (hidden)."""
+    available = {value for _, value in options}.__contains__
+    for point in sorted(points, key=lambda point: point.time, reverse=True):
+        if point.time <= time:
+            facing = facing_of(point.role, available)
+            if facing is None:
+                facing = point.facing
+            if facing is not None:
+                return facing
+    return None
+
+
 def step_scale(current, direction):
     """The next preset size above (``direction`` > 0) or below, clamped to the allowed range."""
     if direction > 0:

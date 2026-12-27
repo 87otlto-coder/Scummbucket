@@ -50,10 +50,22 @@ def capture_kind(evidence):
     return "default_path_preview"
 
 
+def same_archives(first, second):
+    """True when two provenance lists describe the same original files, wherever each copy lies."""
+    from .asset_library import source_fingerprints
+
+    if first == second:
+        return True
+    try:
+        return source_fingerprints(first) == source_fingerprints(second)
+    except ValueError:
+        return False
+
+
 def verified_capture(directory, sources, *, evidence_only=False):
     directory = Path(directory).resolve()
     manifest = json.loads((directory / "manifest.json").read_bytes())
-    if manifest["archive_sources"] != sources:
+    if not same_archives(manifest["archive_sources"], sources):
         raise ValueError("Audio capture and catalogue archive provenance differ")
     renderer = manifest["renderer_sha256"]
     if not DIGEST.fullmatch(renderer):

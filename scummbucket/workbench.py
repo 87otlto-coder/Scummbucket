@@ -688,7 +688,8 @@ class Workbench:
         if Path(path).resolve().is_relative_to(self.import_cache.resolve()):
             # Native audio rendered from these game files (Native audio › Render…) attaches itself.
             folder = native_audio_ui.native_audio.library_folder(
-                self.preferences.path.parent, *identity, library.catalogue_digest(*identity))
+                self.preferences.path.parent, *identity, library.catalogue_digest(*identity),
+                library.archive_sources(*identity))
             problem = native_audio_ui.attach_rendered(library, folder)
             if problem:
                 self.audio_problems.append(problem)

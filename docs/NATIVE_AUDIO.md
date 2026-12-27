@@ -19,11 +19,14 @@ the owner's PC each game takes roughly 15–45 minutes. If you close the Workben
 **Stop rendering**, renders already finished are kept, and the next **Render native audio** carries
 on from there. The renders are attached every time the library opens.
 
-**Native audio ▾ › Render this sound** renders only the selected sound.
+**Native audio ▾ › Render this sound** renders only the selected sound. Earlier renders of other sounds stay.
 
 ## Where the files go
 
 `%LOCALAPPDATA%\ScummBucket\native-audio\<game>-<edition>-<first 16 hex digits of the catalogue SHA-256>\`
+
+Another import of the same original files uses the same folder (the one with the most renders), so a
+game imported again from another place keeps its renders.
 
 - `game\`: a copy of the archive members, only when you imported from a ZIP. It is extracted once
   and checked against the imported files' SHA-256. The original ZIP is only read.

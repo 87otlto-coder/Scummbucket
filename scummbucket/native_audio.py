@@ -21,6 +21,7 @@ Nothing from ScummVM is copied here: a sound the renderer cannot produce is repo
 """
 
 from collections import Counter
+from functools import lru_cache
 from hashlib import sha256
 import json
 import sys
@@ -29,7 +30,7 @@ import shutil
 import struct
 from zipfile import ZipFile
 
-from .audio_media import json_payload
+from .audio_media import json_payload, same_archives
 
 SCHEMA = "scummbucket-native-audio/1"
 HARDWARE = {"ADL ": "adlib", "ROL ": "mt32", "SPK ": "pcspk"}
@@ -39,9 +40,30 @@ TAIL_SECONDS = 3
 MAX_SECONDS = 600
 
 
-def library_folder(settings_root, game, edition, catalogue_sha256):
-    """Per-library native audio folder under the Workbench settings folder."""
-    return Path(settings_root) / "native-audio" / f"{game}-{edition}-{catalogue_sha256[:16]}"
+def library_folder(settings_root, game, edition, catalogue_sha256, sources=()):
+    """Native audio folder of a game-files library, under the Workbench settings folder.
+
+    The renders depend on the original files, not on where they were imported from. So a library uses
+    the folder with the most renders made from the same files (``sources``), even when another import
+    made it. A folder of its own is named only when there is none.
+    """
+    own = Path(settings_root) / "native-audio" / f"{game}-{edition}-{catalogue_sha256[:16]}"
+    best, most = own, 0
+    for path in sorted(own.parent.glob(f"{game}-{edition}-*/renders/media.json")) if sources else ():
+        found, count = _rendered(path, path.stat().st_mtime_ns)
+        if same_archives(found, list(sources)) and (count > most or count == most and path.parents[1] == own):
+            best, most = path.parents[1], count
+    return best
+
+
+@lru_cache(maxsize=32)
+def _rendered(path, modified):
+    """(original files, number of entries) of a ``media.json``; nothing when it cannot be read."""
+    try:
+        document = json.loads(path.read_bytes())
+        return document["sources"], len(document["media"])
+    except (KeyError, OSError, TypeError, ValueError):
+        return None, 0
 
 
 def _basename(label):

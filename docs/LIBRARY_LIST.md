@@ -13,5 +13,8 @@ package or the bridge.
   bridge's `catalogues` and `roms`. A library that a known scene uses stays. Known scenes are the open, recent and recoverable ones, and
   every `.scummscene` in the folders of the recent ones. Other scenes are not known; one of those can lose its library.
 - **Never deleted**: game files, portable packages, exports made elsewhere. A start and registering a package delete nothing.
+- **Native audio**: renders belong to the original files, not to one import of them. Whichever library stays uses the folder under
+  `native-audio` with the most renders made from the same files (size and SHA-256), and new renders go there too. Rendering one sound
+  keeps the others.
 
-Tested: `tests/test_library_list.py` and `tests/test_bridge_link.py` (synthetic catalogues).
+Tested: `tests/test_library_list.py`, `tests/test_bridge_link.py` and `tests/test_native_audio.py` (synthetic catalogues).

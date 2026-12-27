@@ -12,7 +12,7 @@ import wave
 
 from .asset_catalogue import validate_catalogue
 from .asset_media import digest_file, media_rows
-from .audio_media import capture_kind, export_audio_manifest, json_payload, verified_capture
+from .audio_media import capture_kind, export_audio_manifest, json_payload, same_archives, verified_capture
 from .mi2_audio_render import DRIVERS, RATE, render
 
 CAPTURE_ERRORS = (EOFError, KeyError, OSError, TypeError, ValueError, wave.Error)
@@ -27,6 +27,17 @@ def replace_json(path, payload):
             staged.replace(path)
         finally:
             staged.unlink(missing_ok=True)
+
+
+def published_media(output, sources):
+    """Rows an earlier run published in ``output`` for the same original files, by (key, role)."""
+    try:
+        document = json.loads((output / "media.json").read_bytes())
+        if not same_archives(document["sources"], sources):
+            return {}
+        return {(row["key"], row["role"]): row for row in document["media"] if (output / row["path"]).is_file()}
+    except (KeyError, OSError, TypeError, ValueError):
+        return {}
 
 
 def parse_sounds(text):
@@ -66,6 +77,7 @@ def run(game, renderer, catalogue, checklist, output, *, existing=(), runtime_bi
     ``progress(done, total, result)`` is called after each finished rendition; when
     ``cancelled()`` returns true, renditions not yet started are cancelled. A checklist row with
     ``"recovery": true`` is rendered with the MI1 bounded-prefix recovery the catalogue records.
+    Renditions that an earlier run published and this one does not cover stay in ``media.json``.
     """
     validate_catalogue(catalogue)
     if checklist["schema"] != "scummbucket-audio-capture-checklist/1" or checklist["sources"] != catalogue["sources"]:
@@ -98,7 +110,9 @@ def run(game, renderer, catalogue, checklist, output, *, existing=(), runtime_bi
         except CAPTURE_ERRORS as exc:
             report["rejected_captures"].append({"capture": str(path.parent), "reason": str(exc)})
 
-    media = {}
+    covered = {(f"sound:{sound}", hardware) for sound, hardware in jobs}
+    media = {(key, role): row for (key, role), row in published_media(output, catalogue["sources"]).items()
+             if (key, role.removeprefix("audio_").removeprefix("evidence_").partition("_")[0]) not in covered}
     attempts = 0
     finished = 0
 

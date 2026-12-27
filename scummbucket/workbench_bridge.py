@@ -7,16 +7,19 @@ import tkinter as tk
 from tkinter import filedialog, ttk
 
 from . import bridge_link
+from .library_list import replace_older
+from .workbench_assets import GAMES
 from .workbench_import import Step
 
 MENU_LABEL = "Other games (SMB3, Mortal Kombat)…"
 INTRO = ("Super Mario Bros. 3 and Mortal Kombat assets come in through ScummBucketBridge, a separate program folder. "
          "Loading it runs the code in that folder, so choose only your own copy.")
-SOURCES = ("Load a game from its original files, or open an export from the list. SMB3 starts from the ROM through SpriteMine "
-           "(about 15 minutes the first time). Mortal Kombat starts from the game's program file or a ZIP of the game through "
-           "mk-dos-archive. Your game files are only read.")
-COLUMNS = (("game", "Game", 150), ("export", "Export", 230), ("animations", "Pictures, animations", 170),
-           ("sounds", "Sounds", 70), ("date", "Date", 150), ("state", "State", 90))
+SOURCES = ("Load a game from its original files, which are only read. SMB3 starts from the ROM through SpriteMine (about 30 minutes "
+           "the first time; without the moving level rooms and some objects, which SpriteMine's ROM build does not make yet). "
+           "Mortal Kombat starts from the game's folder, its program file or a ZIP of it, through mk-dos-archive. "
+           "The list shows the games loaded so far. \"Load selected\" reads its files again; when neither they nor the extractor "
+           "changed, the finished result opens at once.")
+COLUMNS = (("game", "Game", 190), ("files", "Original game files", 380), ("date", "Last loaded", 140), ("state", "State", 170))
 
 
 def open_window(workbench):
@@ -88,21 +91,17 @@ class BridgeWindow:
         note(variable=self.mk_state)
         row = ttk.Frame(frame)
         row.pack(fill="x", pady=(0, 6))
-        self.open_button = button(row, "Open selected", self.open_selected, "Accent.TButton")
-        self.game_buttons = [button(row, "Browse for bundles folder…", self.browse_bundles),
-                             button(row, "Refresh list", self.refresh)]
-        row = ttk.Frame(frame)
-        row.pack(fill="x", pady=(0, 6))
-        self.game_buttons += [button(row, "Load SMB3 from ROM…", self.browse_rom),
-                              button(row, "Mortal Kombat from ZIP or program…", self.browse_mk),
-                              button(row, "Mortal Kombat from game folder…", self.browse_mk_folder)]
+        self.game_buttons = [button(row, "Load SMB3 from ROM…", self.browse_rom),
+                             button(row, "Mortal Kombat from game folder…", self.browse_mk_folder),
+                             button(row, "Mortal Kombat from ZIP or program…", self.browse_mk)]
+        self.open_button = button(row, "Load selected", self.open_selected, "Accent.TButton")
         listing = ttk.Frame(frame)
         listing.pack(fill="both", expand=True)
         self.tree = ttk.Treeview(listing, columns=[key for key, _, _ in COLUMNS], show="headings", height=6,
                                  selectmode="browse")
         for key, text, width in COLUMNS:
             self.tree.heading(key, text=text, anchor="w")
-            self.tree.column(key, width=width, anchor="w", stretch=key == "export")
+            self.tree.column(key, width=width, anchor="w", stretch=key == "files")
         scroll = ttk.Scrollbar(listing, command=self.tree.yview)
         scroll.pack(side="right", fill="y")
         self.tree.configure(yscrollcommand=scroll.set)
@@ -165,20 +164,7 @@ class BridgeWindow:
                           "Which Mortal Kombat games can be loaded is shown here once the bridge is loaded.")
         self.found = found
         self.forgettable = saved is not None
-        self.update_buttons()
-        if running is None:
-            self.tree.delete(*self.tree.get_children())
-            self.rows = {}
-            return
-
-        settings = self.workbench.preferences
-
-        def look():
-            return bridge_link.exports(bridge_link.output_folder(settings.path),
-                                       settings.data.get(bridge_link.RECENT, ()))
-
-        self.workbench.submit("List exported games", look, self.fill, current=self.top.winfo_exists,
-                              failed=lambda exc: self.show([f"The list of exports could not be read: {exc}"]))
+        self.fill(running is not None)
 
     def mk_text(self):
         try:
@@ -186,22 +172,26 @@ class BridgeWindow:
         except Exception as exc:        # outside code: an older bridge has no loader
             return str(exc)
 
-    def fill(self, result):
-        rows, problems = result
+    def fill(self, running):
         chosen = self.selected()
-        opened = {bridge_link.source_of(path) for path in self.workbench.paths.values()} - {None}
         self.tree.delete(*self.tree.get_children())
         self.rows = {}
-        for export in rows:
-            state = "Damaged" if export.problem else "Open" if export.folder.resolve() in opened else ""
-            item = self.tree.insert("", "end", values=(
-                export.game, export.name, f"{export.animations:,}", f"{export.sounds:,}",
-                time.strftime("%d %b %Y %H:%M", time.localtime(export.modified)), state))
-            self.rows[item] = export
-            if chosen is not None and export.folder == chosen.folder:
-                self.tree.selection_set(item)
-        if problems:
-            self.show(["Some folders could not be read:", *problems])
+        if running:
+            workbench = self.workbench
+            try:
+                output = bridge_link.output_folder(workbench.preferences.path)
+                rows = bridge_link.game_rows(workbench.preferences.data, [
+                    (workbench.editions[label], path) for label, path in workbench.paths.items()
+                    if bridge_link.is_bridge_library(path, output)])
+            except (KeyError, TypeError, AttributeError) as exc:        # the settings entry itself is damaged
+                self.fail("Read the list of loaded games", ValueError(f"The \"{bridge_link.GAME_FILES}\" setting is damaged: {exc!r}"))
+                rows = []
+            for row in rows:
+                date = time.strftime("%d %b %Y %H:%M", time.localtime(row.loaded)) if row.loaded else ""
+                item = self.tree.insert("", "end", values=(GAMES.get(row.game, row.game), row.source, date, row.state))
+                self.rows[item] = row
+                if chosen is not None and (row.game, row.source) == (chosen.game, chosen.source):
+                    self.tree.selection_set(item)
         self.update_buttons()
 
     def selected(self):
@@ -216,7 +206,8 @@ class BridgeWindow:
         enable(self.forget_button, self.forgettable and not self.busy)
         for widget in self.game_buttons:
             enable(widget, running and not self.busy)
-        enable(self.open_button, running and not self.busy and self.selected() is not None)
+        chosen = self.selected()
+        enable(self.open_button, running and not self.busy and chosen is not None and chosen.loader is not None)
         enable(self.cancel_button, self.busy)
 
     # --- the bridge ------------------------------------------------------------------------------------------------
@@ -248,20 +239,18 @@ class BridgeWindow:
     # --- the games -------------------------------------------------------------------------------------------------
 
     def open_selected(self):
-        export = self.selected()
-        if export is not None and not self.busy:
-            self.start(export.folder)
-
-    def browse_bundles(self):
-        folder = filedialog.askdirectory(parent=self.top, title="Folder with exported bundles")
-        if folder:
-            self.start(Path(folder))
+        row = self.selected()
+        if row is not None and row.loader is not None and not self.busy:
+            {"rom": self.load_rom, "mk": self.load_mk}[row.loader](row.source)
 
     def browse_rom(self):
         rom = filedialog.askopenfilename(parent=self.top, title="Original SMB3 ROM (read only, never changed)",
                                          filetypes=[("NES ROM or ZIP", "*.zip *.nes"), ("All files", "*.*")])
         if rom:
-            self.start(Path(rom), lambda output, progress: bridge_link.load_rom(rom, output, progress, self.cancel))
+            self.load_rom(rom)
+
+    def load_rom(self, rom):
+        self.start(rom, "rom", lambda output, progress: bridge_link.load_rom(rom, output, progress, self.cancel))
 
     def browse_mk(self):
         try:
@@ -302,55 +291,15 @@ class BridgeWindow:
         except Exception as exc:        # outside code, as in load_bridge
             self.fail("Read Mortal Kombat's game files", exc)
             return
-        self.start(Path(source), lambda output, progress: bridge_link.load_mk(source, output, progress, self.cancel,
-                                                                              extractor))
-
-    def replace_older(self, catalogue):
-        """One bridge library per game: take older ones of the same game off the list and delete what was made for them."""
-        workbench = self.workbench
-        current = Path(catalogue).resolve()
-        try:
-            output = bridge_link.output_folder(workbench.preferences.path)
-            identity = workbench.editions[workbench.game.get()]
-            in_use = bridge_link.scene_libraries(workbench)
-            older = {label: path for label, path in workbench.paths.items()
-                     if path != current and path not in in_use and workbench.editions[label] == identity
-                     and bridge_link.is_bridge_library(path, output)}
-            # Saved libraries that did not open, and those a start took off the list, are not in workbench.paths.
-            rows = bridge_link.saved_bridge_rows(workbench.preferences.data["libraries"].values()).get(identity, ())
-            unlisted = {Path(row["path"]).resolve() for row in rows}
-            waiting = workbench.preferences.data.get(bridge_link.REPLACED, {})
-            unlisted |= {Path(path).resolve() for path, game in waiting.items() if tuple(game) == identity}
-            unlisted -= {current, *in_use, *workbench.paths.values()}
-            replaced = {*older.values(), *unlisted}
-            if not replaced:
-                return []
-            for label in older:
-                for table in (workbench.paths, workbench.libraries, workbench.editions, workbench.import_info):
-                    table.pop(label, None)
-            workbench.games.configure(values=tuple(workbench.editions))
-            gone = {str(path) for path in replaced}
-            libraries = {key: row for key, row in workbench.preferences.data["libraries"].items()
-                         if str(Path(row.get("path", "")).resolve()) not in gone}
-            waiting = {path: game for path, game in waiting.items() if str(Path(path).resolve()) not in gone}
-            workbench.preferences.save(dict(workbench.preferences.data, libraries=libraries,
-                                            **{bridge_link.REPLACED: waiting}))
-            deleted, problems = bridge_link.purge(output, sorted(replaced), {*workbench.paths.values(), *in_use})
-        except Exception as exc:        # the new library is open either way
-            workbench.report_error("Replace the older library of this game", exc)
-            return [f"Older libraries of this game could not be replaced: {exc}"]
-        if problems:
-            workbench.report_error("Delete replaced bridge files", OSError("; ".join(problems)))
-        return [f"Replaced {len(replaced)} older librar{'y' if len(replaced) == 1 else 'ies'} of this game.",
-                *[f"Deleted: {folder}" for folder in deleted], *[f"Could not delete: {line}" for line in problems]]
+        self.start(source, "mk", lambda output, progress: bridge_link.load_mk(source, output, progress, self.cancel, extractor))
 
     def cancel_load(self):
         self.cancel.set()
         self.cancel_button.configure(state="disabled")
         self.workbench.status.set("Cancelling…")
 
-    def start(self, source, convert=None):
-        """Open ``source``: a bundles folder, or game files that ``convert(output, progress)`` turns into one first."""
+    def start(self, source, loader, convert):
+        """Open the original game files ``source``. ``convert(output, progress)`` has the bridge run ``loader``'s extractor on them."""
         workbench = self.workbench
         self.cancel.clear()
         self.busy = True
@@ -366,8 +315,8 @@ class BridgeWindow:
         def work():
             try:
                 output = bridge_link.output_folder(workbench.preferences.path)
-                folder = convert(output, progress(0, 0.6)) if convert else source
-                loaded = bridge_link.load_export(folder, output, progress(0.6 if convert else 0, 0.95), self.cancel)
+                folder = convert(output, progress(0, 0.6))
+                loaded = bridge_link.load_export(folder, output, progress(0.6, 0.95), self.cancel)
                 if self.cancel.is_set():
                     return None
                 progress(0.95, 1)("Checking the catalogue's files…", 0)
@@ -385,12 +334,14 @@ class BridgeWindow:
             loaded, prepared = result
             workbench.game.set(workbench.mount(loaded.catalogue, prepared=prepared))
             workbench.change_library()
-            replaced = self.replace_older(loaded.catalogue)
-            self.remember(bridge_link.source_of(loaded.catalogue))
-            workbench.save_settings()
+            replaced = replace_older(workbench, loaded.catalogue, delete=True)
             label = workbench.game.get()
+            preferences = workbench.preferences
+            preferences.save(bridge_link.remembered(preferences.data, workbench.editions[label], Path(source).resolve(), loader))
+            workbench.save_settings()
             workbench.status.set(f"Opened {label}: {len(workbench.records):,} assets.")
-            self.show([f"{'Opened the finished catalogue' if loaded.reused else 'Built and opened a new catalogue'}: {label}",
+            self.show([f"{'Opened the finished library' if loaded.reused else 'Built and opened a new library'}: {label}",
+                       f"Game files: {source}",
                        *replaced, *bridge_link.report_lines(loaded.catalogue), *loaded.notes,
                        f"Catalogue: {loaded.catalogue}"])
             self.finish()
@@ -407,10 +358,3 @@ class BridgeWindow:
     def finish(self):
         if self.top.winfo_exists():
             self.refresh()
-
-    def remember(self, folder):
-        if folder is None:
-            return
-        preferences = self.workbench.preferences
-        recent = [path for path in preferences.data.get(bridge_link.RECENT, []) if path != str(folder)]
-        preferences.save(dict(preferences.data, **{bridge_link.RECENT: [str(folder), *recent][:20]}))

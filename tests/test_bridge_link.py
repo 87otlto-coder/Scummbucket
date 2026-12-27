@@ -11,7 +11,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from scummbucket import bridge_link
+from scummbucket import bridge_link, library_list
 
 ROM = "ab" * 32
 PLUGIN = '''
@@ -88,7 +88,7 @@ def find_extractor(chosen=None, game=None):
     return Path(chosen)
 def load_game(source, *, extractor, output, progress, cancel):
     progress(0.5, "Exporting")
-    return Path(source).parent / "bundles"
+    return Path(output) / "roms" / Path(source).parent.name / "bundles"
 '''
 
 
@@ -186,26 +186,27 @@ class BundleTests(BridgeCase):
         super().setUp()
         bridge_link.load(self.host(), self.bridge)
         self.output = self.folder / "output"
-        self.bundles = make_export(self.output / "kano")
+        self.bundles = make_export(self.output / "roms" / "kano")
 
-    def test_an_export_its_bundles_folder_or_one_bundle_all_name_the_same_export(self):
-        for picked in (self.bundles.parent, self.bundles, self.bundles / "a0"):
-            folder, animations, sounds = bridge_link.bundle_folders(picked)
-            self.assertEqual((folder, len(animations), len(sounds)), (self.bundles, 2, 1))
-        with self.assertRaisesRegex(ValueError, "No bundles in"):
-            bridge_link.bundle_folders(self.folder / "ScummBucketBridge")
+    def test_an_extractor_that_wrote_nothing_is_an_error(self):
+        with self.assertRaisesRegex(ValueError, "wrote nothing that can be opened"):
+            bridge_link.load_export(self.bundles.parent, self.output)
 
-    def test_the_list_holds_known_and_recent_exports_once_and_shows_damage(self):
-        make_export(self.output / "roms" / "rom-a")
-        elsewhere = make_export(self.folder / "elsewhere")
-        damaged = make_export(self.output / "damaged")
-        (damaged / "a0" / "bundle.json").write_text("{")
-        bridge_link.load_export(elsewhere, self.output)
-        rows, problems = bridge_link.exports(self.output, [str(elsewhere), str(self.folder / "gone")])
-        self.assertEqual(sorted(row.name for row in rows), ["damaged", "elsewhere", "kano", "rom-a"])
-        self.assertEqual([row.name for row in rows if row.problem], ["damaged"])
-        self.assertEqual({row.game for row in rows}, {"Stand-in Game", "?"})
-        self.assertEqual(problems, [])
+    def test_the_list_names_game_files_and_says_which_libraries_did_not_come_from_them(self):
+        old = bridge_link.load_export(make_export(self.output / "hand-made"), self.output).catalogue
+        new = bridge_link.load_export(self.bundles, self.output).catalogue
+        self.assertEqual([bridge_link.from_game_files(path) for path in (old, new, self.folder / "catalogue.json")], [False, True, False])
+        (self.folder / "ONE.EXE").touch()
+        settings = {bridge_link.OLD_RECENT: ["x"], "other": 1}
+        for edition, source in (("a", "ONE.EXE"), ("b", "gone.nes"), ("a", "ONE.EXE")):
+            settings = bridge_link.remembered(settings, ("game", edition), self.folder / source, "mk")
+        self.assertEqual((len(settings[bridge_link.GAME_FILES]), bridge_link.OLD_RECENT in settings, settings["other"]), (2, False, 1))
+        rows = lambda *libraries: [(row.game, row.loader, row.state) for row in bridge_link.game_rows(settings, libraries)]
+        self.assertEqual(rows(), [("game", "mk", "Files not found"), ("game", "mk", "")])
+        self.assertEqual(rows((("game", "a"), new), (("z", "a"), old), (("y", "a"), new)),
+                         [("game", "mk", "Files not found"), ("game", "mk", "Open"), ("y", None, "Open"),
+                          ("z", None, "Open from an old export")])
+        self.assertEqual(rows((("game", "a"), old))[1][2], "Open from an old export")
 
     def test_a_catalogue_is_built_once_then_reused(self):
         seen = []
@@ -243,7 +244,7 @@ class BundleTests(BridgeCase):
         build = lambda folder: bridge_link.load_export(folder, self.output).catalogue
         replaced = [build(rom), build(hand)]
         kept = build(shared)
-        deleted, problems = bridge_link.purge(self.output, [*replaced, kept], [kept])
+        deleted, problems = library_list.purge([self.output / "catalogues", self.output / "roms"], [*replaced, kept], [kept])
         self.assertEqual(problems, [])
         self.assertEqual(sorted(path.name for path in deleted), ["hand-made-c1", "old", "old-c1"])
         self.assertTrue(hand.is_dir() and shared.is_dir() and kept.is_file())
@@ -256,7 +257,7 @@ class BundleTests(BridgeCase):
 
     def test_mortal_kombat_uses_the_bridge_and_an_older_bridge_says_so(self):
         seen = []
-        folder = bridge_link.load_mk(self.output / "kano" / "ONE.EXE", self.output, lambda *step: seen.append(step))
+        folder = bridge_link.load_mk(self.folder / "kano" / "ONE.EXE", self.output, lambda *step: seen.append(step))
         self.assertEqual((folder, seen), (self.bundles, [("Exporting", 0.5)]))
         (self.bridge / "src" / "scummbucket_bridge" / "mk_load.py").unlink()
         self.unload()
@@ -296,7 +297,12 @@ class BridgeWindowTests(BridgeCase):
         from scummbucket.workbench_assets import Preferences
 
         settings = self.folder / "settings" / "workbench.json"
-        self.bundles = make_export(settings.parent / "bridge" / "kano")
+        self.output = settings.parent / "bridge"
+        self.bundles = make_export(self.output / "roms" / "kano")
+        self.games = {name: self.folder / name / "ONE.EXE" for name in ("kano", "newer")}
+        for game in self.games.values():
+            game.parent.mkdir()
+            game.touch()
         with mock.patch.object(tk.Tk, "state", lambda *args: "normal"):
             self.workbench = Workbench(self.root, Preferences(settings))
         self.addCleanup(lambda: self.workbench.close())
@@ -308,9 +314,12 @@ class BridgeWindowTests(BridgeCase):
             self.root.update()
             time.sleep(0.01)
 
-    def test_load_the_bridge_open_a_game_and_show_an_error(self):
+    def test_load_the_bridge_open_a_game_from_its_files_and_show_an_error(self):
         from scummbucket import workbench_bridge
 
+        extractor = self.folder / "extractor"
+        extractor.mkdir()
+        dialogs = "scummbucket.workbench_bridge.filedialog."
         with mock.patch.object(bridge_link, "nearby_root", return_value=self.bridge):
             window = workbench_bridge.open_window(self.workbench)
             self.assertIs(workbench_bridge.open_window(self.workbench), window)
@@ -318,65 +327,66 @@ class BridgeWindowTests(BridgeCase):
             self.assertEqual(str(window.game_buttons[0].cget("state")), "disabled")
             window.load_button.invoke()
             self.assertIn("Loaded from", window.bridge_state.get())
-            self.wait(lambda: window.rows)
-            window.tree.selection_set(window.tree.get_children()[0])
-            window.open_selected()
-            self.assertEqual(str(window.cancel_button.cget("state")), "normal")
-            self.wait(lambda: not window.busy)
-        self.assertEqual(list(self.workbench.editions), ["stand-in / test · kano-c1 (bridge)"])
-        self.assertIn("ARCHIVE DECODED", window.report.get("1.0", "end"))
-        saved = json.loads(self.workbench.preferences.path.read_text(encoding="utf-8"))
-        self.assertEqual(saved[bridge_link.RECENT], [str(self.bundles)])
-        self.assertTrue(saved["libraries"])
-        extractor = self.folder / "extractor"
-        extractor.mkdir()
-        dialogs = "scummbucket.workbench_bridge.filedialog."
+        self.assertEqual(window.rows, {})                   # an export on disk is not offered; only game files are
         self.assertIn("This bridge loads Game One (ONE.EXE).", window.mk_state.get())
         with mock.patch(dialogs + "askopenfilename", return_value="") as ask:
             window.browse_mk()
         self.assertIn("ONE.EXE, TWO.EXE, THREE.EXE", ask.call_args.kwargs["title"])
         self.assertEqual(ask.call_args.kwargs["filetypes"][0][1], "ONE.EXE TWO.EXE THREE.EXE *.zip")
-        with mock.patch(dialogs + "askopenfilename", return_value=str(self.bundles.parent / "THREE.EXE")):
+        with mock.patch(dialogs + "askopenfilename", return_value=str(self.folder / "kano" / "THREE.EXE")):
             with mock.patch(dialogs + "askdirectory") as ask:
                 window.browse_mk()                      # no exporter: said at once, without asking for a folder
             ask.assert_not_called()
             self.assertIn("no exporter yet", window.report.get("1.0", "end"))
-        with mock.patch(dialogs + "askopenfilename", return_value=str(self.bundles.parent / "TWO.EXE")):
+        with mock.patch(dialogs + "askopenfilename", return_value=str(self.folder / "kano" / "TWO.EXE")):
             with mock.patch(dialogs + "askdirectory", return_value="") as ask:
                 window.browse_mk()
             self.assertIn("stand-in-branch (not merged yet)", ask.call_args.kwargs["title"])
             with mock.patch(dialogs + "askdirectory", return_value=str(extractor)):
                 window.browse_mk()                      # a folder that is not the extractor is explained
             self.assertIn("not mk-dos-archive", window.report.get("1.0", "end"))
-            (extractor / "export.js").touch()
+        (extractor / "export.js").touch()
+        with mock.patch(dialogs + "askopenfilename", return_value=str(self.games["kano"])):
             with mock.patch(dialogs + "askdirectory", return_value=str(extractor)):
                 window.browse_mk()
-            self.wait(lambda: not window.busy)
-        self.assertIn("finished catalogue", window.report.get("1.0", "end"))
+        self.assertEqual(str(window.cancel_button.cget("state")), "normal")
+        self.wait(lambda: not window.busy)
         self.assertEqual(self.workbench.preferences.data[bridge_link.MK_EXTRACTOR], str(extractor))
-        with mock.patch(dialogs + "askdirectory", return_value=str(self.bundles.parent)):
+        self.assertEqual(list(self.workbench.editions), ["stand-in / test · Game files"])
+        self.assertIn("ARCHIVE DECODED", window.report.get("1.0", "end"))
+        self.assertIn(f"Game files: {self.games['kano']}", window.report.get("1.0", "end"))
+        saved = json.loads(self.workbench.preferences.path.read_text(encoding="utf-8"))
+        self.assertEqual([(row["source"], row["loader"]) for row in saved[bridge_link.GAME_FILES]], [(str(self.games["kano"]), "mk")])
+        self.assertTrue(saved["libraries"])
+        (item,), (row,) = window.tree.get_children(), window.rows.values()
+        self.assertEqual((row.source, row.state), (str(self.games["kano"]), "Open"))
+        window.tree.selection_set(item)
+        window.open_selected()                          # the same files again: the finished library is reused
+        self.wait(lambda: not window.busy)
+        self.assertIn("finished library", window.report.get("1.0", "end"))
+        with mock.patch(dialogs + "askdirectory", return_value=str(self.games["kano"].parent)):
             with mock.patch.object(window, "load_mk") as load:
                 window.browse_mk_folder()
-        load.assert_called_once_with(str(self.bundles.parent))
+        load.assert_called_once_with(str(self.games["kano"].parent))
         self.workbench.errors.clear()
-        window.start(self.folder / "settings")
+        window.load_mk(self.games["newer"])             # its extractor writes nothing
         self.wait(lambda: not window.busy)
-        self.assertIn("No bundles in", window.report.get("1.0", "end"))
+        self.assertIn("wrote nothing", window.report.get("1.0", "end"))
         self.assertEqual(len(self.workbench.errors), 1)
-        window.start(self.bundles)
+        window.load_mk(self.games["kano"])
         window.top.destroy()                    # closing the window does not lose the load in progress
         self.wait(lambda: not window.busy)
         self.assertEqual(len(self.workbench.errors), 1)
-        newer = make_export(self.workbench.preferences.path.parent / "bridge" / "roms" / "newer")
+        newer = make_export(self.output / "roms" / "newer")
         window = workbench_bridge.open_window(self.workbench)
-        for bundles in (newer, self.bundles):   # one library per game: each load replaces the one before
-            window.start(bundles)
-            self.wait(lambda: not window.busy)
-            self.assertEqual(len(self.workbench.editions), 1)
-            self.assertEqual(len(self.workbench.preferences.data["libraries"]), 1)
+        window.load_mk(self.games["newer"])     # one library per game: each load replaces the one before
+        self.wait(lambda: not window.busy)
+        self.assertEqual(len(self.workbench.editions), 1)
+        self.assertEqual(len(self.workbench.preferences.data["libraries"]), 1)
+        self.assertEqual([row.source for row in window.rows.values()], [str(self.games["newer"])])
         self.assertIn("Replaced 1 older library", window.report.get("1.0", "end"))
-        self.assertFalse(newer.parent.exists())         # generated by the bridge, and nothing uses it now
-        self.assertTrue(self.bundles.is_dir())          # an export outside roms is never deleted
+        self.assertFalse(self.bundles.parent.exists())  # generated by the bridge, and nothing uses it now
+        self.assertTrue(newer.is_dir() and self.games["kano"].is_file())
 
     def restart(self, preferences):
         from scummbucket.workbench import Workbench
@@ -388,6 +398,19 @@ class BridgeWindowTests(BridgeCase):
             self.workbench = Workbench(self.root, preferences)
         self.wait(lambda: self.workbench.restore_future is None)
         return self.workbench
+
+    def test_a_start_prefers_the_library_made_from_game_files(self):
+        from scummbucket.workbench_assets import Preferences
+
+        bridge_link.load(self.workbench, self.bridge)
+        old, new = (bridge_link.load_export(folder, self.output).catalogue.resolve()
+                    for folder in (make_export(self.output / "hand-made"), self.bundles))
+        os.utime(new, (1, 1))                           # older, and not the one used last
+        rows = {str(path): {"path": str(path), "edition": "test", "origin": "portable"} for path in (old, new)}
+        self.workbench.preferences.save(dict(self.workbench.preferences.data, libraries=rows, active_library=str(old)))
+        workbench = self.restart(Preferences(self.workbench.preferences.path))
+        self.assertEqual(list(workbench.paths.values()), [new])
+        self.assertTrue(old.is_file())
 
     def test_a_start_keeps_one_library_per_game_and_the_next_load_deletes_the_rest(self):
         from scummbucket import workbench_bridge
@@ -409,18 +432,21 @@ class BridgeWindowTests(BridgeCase):
         self.workbench.preferences.save(dict(self.workbench.preferences.data, libraries=rows, recent_projects=[str(scene)],
                                              active_library=""))
         workbench = self.restart(Preferences(self.workbench.preferences.path))
-        self.assertEqual(set(workbench.paths.values()), {made["newest"], made["in-scene"]})
+        self.assertEqual(set(workbench.paths.values()), {made["newest"]})
         self.assertEqual(workbench.errors, [])
-        self.assertEqual(set(workbench.preferences.data["libraries"]), {str(made["newest"]), str(made["in-scene"])})
-        self.assertEqual(set(workbench.preferences.data[bridge_link.REPLACED]), {str(made["broken"]), str(made["older"])})
+        self.assertEqual(set(workbench.preferences.data["libraries"]), {str(made["newest"])})
+        self.assertEqual(set(workbench.preferences.data[library_list.SET_ASIDE]), {str(made["broken"]), str(made["older"]), str(made["in-scene"])})
         self.assertTrue(all(path.is_file() for path in made.values()))      # a start deletes nothing
         window = workbench_bridge.open_window(workbench)
-        window.start(self.bundles)
+        self.assertEqual([row.state for row in window.rows.values()], ["Open from an old export"])
+        (self.folder / "export.js").touch()
+        workbench.preferences.save(dict(workbench.preferences.data, **{bridge_link.MK_EXTRACTOR: str(self.folder)}))
+        window.load_mk(self.games["kano"])
         self.wait(lambda: not window.busy)
-        self.assertIn("Replaced 3 older libraries", window.report.get("1.0", "end"))
+        self.assertIn("Replaced 1 older library", window.report.get("1.0", "end"))
         self.assertEqual({name for name, path in made.items() if path.is_file()}, {"in-scene"})
         self.assertTrue(all((output / name / "bundles").is_dir() for name in made))
-        self.assertEqual(workbench.preferences.data[bridge_link.REPLACED], {})
+        self.assertEqual(set(workbench.preferences.data[library_list.SET_ASIDE]), {str(made["in-scene"])})
 
 
 if __name__ == "__main__":

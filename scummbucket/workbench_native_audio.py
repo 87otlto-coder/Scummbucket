@@ -79,8 +79,9 @@ def folder_for(workbench, label):
     if label not in workbench.import_info or label not in workbench.editions:
         return None
     game, edition = workbench.editions[label]
-    digest = workbench.libraries[label].catalogue_digest(game, edition)
-    return native_audio.library_folder(workbench.preferences.path.parent, game, edition, digest)
+    library = workbench.libraries[label]
+    return native_audio.library_folder(workbench.preferences.path.parent, game, edition,
+                                       library.catalogue_digest(game, edition), library.archive_sources(game, edition))
 
 
 def attach_rendered(library, folder):

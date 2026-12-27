@@ -238,6 +238,74 @@ class BatchHookTests(unittest.TestCase):
         render.assert_not_called()
 
 
+class SharedFolderTests(unittest.TestCase):
+    """Renders belong to the original files, so every import of the same files uses the same ones."""
+
+    FIRST = [{"label": "old.zip!GAME.000", "size": 5, "sha256": "a" * 64}]
+    SECOND = [{"label": "elsewhere/GAME.000", "size": 5, "sha256": "a" * 64}]
+
+    def published(self, folder, sources, count):
+        renders = folder / "renders"
+        (renders / "links").mkdir(parents=True)
+        rows = []
+        for number in range(1, count + 1):
+            (renders / "links" / f"{number}.wav").write_bytes(b"x")
+            rows.append({"key": f"sound:{number}", "role": "audio_adlib_old", "sha256": "0" * 64,
+                         "path": f"links/{number}.wav"})
+        (renders / "media.json").write_text(json.dumps({"sources": sources, "media": rows}), encoding="utf-8")
+        return renders
+
+    def test_folder_with_most_renders_of_the_same_files_is_used(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            name = lambda digest: root / "native-audio" / f"monkey2-dos-vga-{digest * 16}"
+            find = lambda sources: native_audio.library_folder(root, "monkey2", "dos-vga", "2" * 64, sources)
+            self.assertEqual(find(self.SECOND), name("2"))
+            self.published(name("1"), self.FIRST, 3)
+            self.published(name("3"), [dict(self.FIRST[0], sha256="b" * 64)], 9)
+            self.assertEqual(find(self.SECOND), name("1"))
+            self.published(name("2"), self.SECOND, 1)
+            self.assertEqual(find(self.SECOND), name("1"))
+            self.published(name("4"), self.FIRST, 4)
+            (name("4") / "renders" / "media.json").write_text("{", encoding="utf-8")
+            self.assertEqual(find(self.SECOND), name("1"))
+
+    def test_rendering_one_sound_from_another_copy_keeps_the_other_renders(self):
+        def export(catalogue, captures, destination):
+            destination.mkdir(parents=True)
+            (destination / "new.wav").write_bytes(b"new")
+            (destination / "media.json").write_text(json.dumps({"schema": "scummbucket-media-input/1", "media": [
+                {"key": "sound:2", "role": "audio_adlib_new", "path": "new.wav",
+                 "sha256": sha256(b"new").hexdigest()}]}), encoding="utf-8")
+
+        checklist = {"schema": "scummbucket-audio-capture-checklist/1", "sources": self.SECOND,
+                     "pending": [{"sound": 2, "hardware": "adlib", "tag": "ADL "}]}
+        evidence = {"natural_end_verified": False, "trailing_zero_pcm_frames": 0, "loop_traversals": 0}
+        with TemporaryDirectory() as temp:
+            output = self.published(Path(temp), self.FIRST, 3)
+            with mock.patch.multiple(audio_batch, render=mock.DEFAULT, validate_catalogue=mock.DEFAULT,
+                                     export_audio_manifest=export, media_rows=lambda manifest, _: manifest["media"],
+                                     verified_capture=lambda *_: (evidence, None, None)):
+                report = audio_batch.run(output, output / "r.exe", {"sources": self.SECOND}, checklist, output,
+                                         default_seconds=5)
+            self.assertEqual([row["status"] for row in report["renditions"]], ["rendered"], report)
+            rows = json.loads((output / "media.json").read_bytes())["media"]
+            self.assertEqual([(row["key"], row["role"]) for row in rows], [
+                ("sound:1", "audio_adlib_old"), ("sound:2", "audio_adlib_new"), ("sound:3", "audio_adlib_old")])
+
+    def test_capture_of_another_copy_is_accepted_and_of_other_files_refused(self):
+        from scummbucket import audio_media
+
+        with TemporaryDirectory() as temp, mock.patch.object(audio_media, "audit_capture", return_value={}):
+            folder = Path(temp)
+            (folder / "console.log").write_text("", encoding="utf-8")
+            (folder / "manifest.json").write_text(json.dumps({"archive_sources": self.FIRST, "mode": "trace-only",
+                                                              "renderer_sha256": "c" * 64}), encoding="utf-8")
+            audio_media.verified_capture(folder, self.SECOND)
+            with self.assertRaisesRegex(ValueError, "provenance differ"):
+                audio_media.verified_capture(folder, [dict(self.SECOND[0], sha256="b" * 64)])
+
+
 class GameFileNameTests(unittest.TestCase):
     def test_default_view_drops_special_edition_names_and_keeps_game_file_facts(self):
         document = {

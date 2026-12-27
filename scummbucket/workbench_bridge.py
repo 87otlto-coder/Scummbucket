@@ -11,11 +11,11 @@ from .library_list import replace_older
 from .workbench_assets import GAMES
 from .workbench_import import Step
 
-MENU_LABEL = "Other games (SMB3, Mortal Kombat)…"
-INTRO = ("Super Mario Bros. 3 and Mortal Kombat assets come in through ScummBucketBridge, a separate program folder. "
+MENU_LABEL = "Other games (Mario, Tetris, Mortal Kombat)…"
+INTRO = ("Super Mario Bros. 1 and 3, Tetris (Tengen) and Mortal Kombat assets come in through ScummBucketBridge, a separate program folder. "
          "Loading it runs the code in that folder, so choose only your own copy.")
-SOURCES = ("Load a game from its original files, which are only read. SMB3 starts from the ROM through SpriteMine (about 30 minutes "
-           "the first time; without the moving level rooms and some objects, which SpriteMine's ROM build does not make yet). "
+SOURCES = ("Load a game from its original files, which are only read. The NES games start from the ROM or a ZIP of it, through "
+           "SpriteMine. The first load of Super Mario Bros. 3 takes more than an hour. "
            "Mortal Kombat starts from the game's folder, its program file or a ZIP of it, through mk-dos-archive. "
            "The list shows the games loaded so far. \"Load selected\" reads its files again; when neither they nor the extractor "
            "changed, the finished result opens at once.")
@@ -91,7 +91,7 @@ class BridgeWindow:
         note(variable=self.mk_state)
         row = ttk.Frame(frame)
         row.pack(fill="x", pady=(0, 6))
-        self.game_buttons = [button(row, "Load SMB3 from ROM…", self.browse_rom),
+        self.game_buttons = [button(row, "Load NES game from ROM…", self.browse_rom),
                              button(row, "Mortal Kombat from game folder…", self.browse_mk_folder),
                              button(row, "Mortal Kombat from ZIP or program…", self.browse_mk)]
         self.open_button = button(row, "Load selected", self.open_selected, "Accent.TButton")
@@ -244,7 +244,7 @@ class BridgeWindow:
             {"rom": self.load_rom, "mk": self.load_mk}[row.loader](row.source)
 
     def browse_rom(self):
-        rom = filedialog.askopenfilename(parent=self.top, title="Original SMB3 ROM (read only, never changed)",
+        rom = filedialog.askopenfilename(parent=self.top, title="Original NES ROM: Super Mario Bros. 1 or 3, or Tetris (Tengen) (read only, never changed)",
                                          filetypes=[("NES ROM or ZIP", "*.zip *.nes"), ("All files", "*.*")])
         if rom:
             self.load_rom(rom)

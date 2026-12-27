@@ -101,7 +101,7 @@ Every other release, language and platform is untested. Special Edition media st
   (the last three through the external ffmpeg, with chapters and a `.cues.json`); the stitched
   sequence can also write one of those.
 - **Other games** (24 December 2026, game files only since 26 December): Import game files… › Other games loads the
-  separate ScummBucketBridge folder and opens Mortal Kombat 1, 2 and 3 and SMB3 from their original files
+  separate ScummBucketBridge folder and opens Mortal Kombat 1, 2 and 3, Super Mario Bros., Super Mario Bros. 3 and Tetris (Tengen) from their original files
   ([docs/BRIDGE_PLUGIN.md](docs/BRIDGE_PLUGIN.md)).
 - **One entry per game** (27 December 2026): importing a game again replaces its entry in the game list; scenes still
   open with the library they were made with ([docs/LIBRARY_LIST.md](docs/LIBRARY_LIST.md)).

@@ -7,6 +7,7 @@ import tkinter as tk
 from tkinter import filedialog, ttk
 
 from . import bridge_link
+from .library_list import replace_older
 from .workbench_assets import GAMES
 from .workbench_import import Step
 
@@ -14,7 +15,8 @@ MENU_LABEL = "Other games (SMB3, Mortal Kombat)…"
 INTRO = ("Super Mario Bros. 3 and Mortal Kombat assets come in through ScummBucketBridge, a separate program folder. "
          "Loading it runs the code in that folder, so choose only your own copy.")
 SOURCES = ("Load a game from its original files, which are only read. SMB3 starts from the ROM through SpriteMine (about 30 minutes "
-           "the first time; without the moving level rooms and some objects, which SpriteMine's ROM build does not make yet). Mortal Kombat starts from the game's folder, its program file or a ZIP of it, through mk-dos-archive. "
+           "the first time; without the moving level rooms and some objects, which SpriteMine's ROM build does not make yet). "
+           "Mortal Kombat starts from the game's folder, its program file or a ZIP of it, through mk-dos-archive. "
            "The list shows the games loaded so far. \"Load selected\" reads its files again; when neither they nor the extractor "
            "changed, the finished result opens at once.")
 COLUMNS = (("game", "Game", 190), ("files", "Original game files", 380), ("date", "Last loaded", 140), ("state", "State", 170))
@@ -291,45 +293,6 @@ class BridgeWindow:
             return
         self.start(source, "mk", lambda output, progress: bridge_link.load_mk(source, output, progress, self.cancel, extractor))
 
-    def replace_older(self, catalogue):
-        """One bridge library per game: take older ones of the same game off the list and delete what was made for them."""
-        workbench = self.workbench
-        current = Path(catalogue).resolve()
-        try:
-            output = bridge_link.output_folder(workbench.preferences.path)
-            identity = workbench.editions[workbench.game.get()]
-            in_use = bridge_link.scene_libraries(workbench)
-            older = {label: path for label, path in workbench.paths.items()
-                     if path != current and path not in in_use and workbench.editions[label] == identity
-                     and bridge_link.is_bridge_library(path, output)}
-            # Saved libraries that did not open, and those a start took off the list, are not in workbench.paths.
-            rows = bridge_link.saved_bridge_rows(workbench.preferences.data["libraries"].values()).get(identity, ())
-            unlisted = {Path(row["path"]).resolve() for row in rows}
-            waiting = workbench.preferences.data.get(bridge_link.REPLACED, {})
-            unlisted |= {Path(path).resolve() for path, game in waiting.items() if tuple(game) == identity}
-            unlisted -= {current, *in_use, *workbench.paths.values()}
-            replaced = {*older.values(), *unlisted}
-            if not replaced:
-                return []
-            for label in older:
-                for table in (workbench.paths, workbench.libraries, workbench.editions, workbench.import_info):
-                    table.pop(label, None)
-            workbench.games.configure(values=tuple(workbench.editions))
-            gone = {str(path) for path in replaced}
-            libraries = {key: row for key, row in workbench.preferences.data["libraries"].items()
-                         if str(Path(row.get("path", "")).resolve()) not in gone}
-            waiting = {path: game for path, game in waiting.items() if str(Path(path).resolve()) not in gone}
-            workbench.preferences.save(dict(workbench.preferences.data, libraries=libraries,
-                                            **{bridge_link.REPLACED: waiting}))
-            deleted, problems = bridge_link.purge(output, sorted(replaced), {*workbench.paths.values(), *in_use})
-        except Exception as exc:        # the new library is open either way
-            workbench.report_error("Replace the older library of this game", exc)
-            return [f"Older libraries of this game could not be replaced: {exc}"]
-        if problems:
-            workbench.report_error("Delete replaced bridge files", OSError("; ".join(problems)))
-        return [f"Replaced {len(replaced)} older librar{'y' if len(replaced) == 1 else 'ies'} of this game.",
-                *[f"Deleted: {folder}" for folder in deleted], *[f"Could not delete: {line}" for line in problems]]
-
     def cancel_load(self):
         self.cancel.set()
         self.cancel_button.configure(state="disabled")
@@ -371,7 +334,7 @@ class BridgeWindow:
             loaded, prepared = result
             workbench.game.set(workbench.mount(loaded.catalogue, prepared=prepared))
             workbench.change_library()
-            replaced = self.replace_older(loaded.catalogue)
+            replaced = replace_older(workbench, loaded.catalogue, delete=True)
             label = workbench.game.get()
             preferences = workbench.preferences
             preferences.save(bridge_link.remembered(preferences.data, workbench.editions[label], Path(source).resolve(), loader))

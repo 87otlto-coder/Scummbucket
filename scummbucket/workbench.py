@@ -26,7 +26,7 @@ from .workbench_palette import NoVisiblePaletteChange, palette_scene
 from .workbench_room_config import (ACTOR_TRACK, ASSEMBLED_TRACKS, available_configurations,
                                     room_configuration_scene)
 from .workbench_plugins import load_plugins
-from . import bridge_link, workbench_bridge
+from . import bridge_link, library_list, workbench_bridge
 from .workbench_sources import SourceLibrary, resolve_project_source, verified_scene_sources
 from .workbench_studio import audio_studio, checked_font, font_dialog, matching_archive, room_evidence
 from .scene_gif import export_scene_gif
@@ -458,94 +458,90 @@ class Workbench:
     def restore_libraries(self, rows, active):
         cache = self.import_cache.resolve()
         opened = {self.editions[label]: path for label, path in self.paths.items()}
-        replaced = {}
+        replaced, rebuilt = {}, {}
+
+        def open_row(row):
+            path = Path(row["path"]).resolve()
+            receipt = None
+            if row.get("origin") == "game-files":
+                if not path.is_relative_to(cache):
+                    raise ValueError("Imported catalogue is outside the local game-library cache")
+                try:
+                    receipt = import_receipt(path)
+                except OutdatedImport as outdated:
+                    # Rebuild once from the recorded original game files.
+                    new_path, receipt = build_import(outdated.source, cache, self.import_progress.put)
+                    rebuilt[str(path)] = new_path = Path(new_path).resolve()
+                    path = new_path
+            return path, receipt, self.prepare_library(path, row["edition"], verify=receipt is None)
 
         def prepare():
-            verified, errors, rebuilt, locked = [], [], {}, []
-            # One bridge library per game: the open one, else one made from game files, else the last used or newest that opens.
-            groups = bridge_link.saved_bridge_rows(rows)
-            in_use = bridge_link.scene_libraries(self) if groups else set()
-            grouped = {id(row) for group in groups.values() for row in group}
+            verified, errors, locked = [], [], []
+
+            def attempt(row, failures):
+                try:
+                    verified.append(open_row(row))
+                    return verified[-1][0]
+                except (ValueError, OSError, TypeError, KeyError, BadZipFile) as exc:
+                    if isinstance(exc, PermissionError) and row.get("origin") == "game-files":
+                        # An import folder another Windows identity created (see workbench_import.
+                        # staging_directory). It is left on disk; importing again builds beside it.
+                        locked.append(str(Path(row["path"]).resolve()))
+                    else:
+                        failures.append((row, exc))
+                return None
+
+            # One library per game: the open one, else the best saved one that opens. The others are set aside.
+            groups = library_list.saved_groups(rows, active)
             for identity, group in groups.items():
-                keep = [row for row in group if Path(row["path"]).resolve() in in_use]
-                rest = sorted((row for row in group if row not in keep),
-                              key=lambda row: (not bridge_link.from_game_files(row["path"]), row["path"] != active))
-                chosen = opened.get(identity)
-                failures = []
-                for row in keep + rest:
+                chosen, failures = opened.get(identity), []
+                for row in group:
                     path = Path(row["path"]).resolve()
-                    if path == chosen:
-                        continue
-                    if chosen is not None and row not in keep:
+                    if chosen is None:
+                        chosen = attempt(row, failures)
+                        if chosen not in (None, path):
+                            replaced[str(path)] = list(identity)        # rebuilt; scenes may still need the old one
+                    elif path != chosen:
                         replaced[str(path)] = list(identity)
-                        continue
-                    try:
-                        verified.append((path, None, self.prepare_library(path, row["edition"], verify=True)))
-                        if row not in keep:
-                            chosen = path
-                    except (ValueError, OSError, TypeError, KeyError, BadZipFile) as exc:
-                        failures.append((row, path, exc))
-                for row, path, exc in failures:
-                    if chosen is not None and row not in keep:
-                        replaced[str(path)] = list(identity)
+                for row, exc in failures:
+                    if chosen is not None:
+                        replaced[str(Path(row["path"]).resolve())] = list(identity)
                     else:
                         errors.append((row["path"], exc))
+            grouped = {id(row) for group in groups.values() for row in group}
+            failures = []
             for row in rows:
-                if id(row) in grouped:
-                    continue
-                try:
-                    path = Path(row["path"]).resolve()
-                    receipt = None
-                    if row.get("origin") == "game-files":
-                        if not path.is_relative_to(cache):
-                            raise ValueError("Imported catalogue is outside the local game-library cache")
-                        try:
-                            receipt = import_receipt(path)
-                        except OutdatedImport as outdated:
-                            # Rebuild once from the recorded original game files.
-                            new_path, receipt = build_import(outdated.source, cache, self.import_progress.put)
-                            rebuilt[str(path)] = new_path = Path(new_path).resolve()
-                            path = new_path
-                    prepared = self.prepare_library(path, row["edition"], verify=receipt is None)
-                    verified.append((path, receipt, prepared))
-                except PermissionError as exc:
-                    if row.get("origin") != "game-files":
-                        errors.append((row.get("path", "settings entry"), exc))
-                        continue
-                    # An import folder another Windows identity created (see workbench_import.
-                    # staging_directory). It is left on disk; importing again builds beside it.
-                    locked.append(str(Path(row["path"]).resolve()))
-                except (ValueError, OSError, TypeError, KeyError, BadZipFile) as exc:
-                    errors.append((row.get("path", "settings entry") if isinstance(row, dict) else "settings entry", exc))
+                if id(row) not in grouped:
+                    attempt(row, failures)
+            errors += [(row.get("path", "settings entry") if isinstance(row, dict) else "settings entry", exc)
+                       for row, exc in failures]
             order = {str(row.get("path")): place for place, row in enumerate(rows) if isinstance(row, dict)}
             verified.sort(key=lambda item: order.get(str(item[0]), len(order)))
-            return verified, errors, rebuilt, locked
+            return verified, errors, locked
 
         def complete(result):
             self.restore_future = None
-            verified, errors, rebuilt, locked = result
+            verified, errors, locked = result
             prior = self.paths.get(self.game.get())
             for path, receipt, prepared in verified:
                 if path not in self.paths.values():
                     self.mount(path, receipt=receipt, prepared=prepared)
             chosen = str(rebuilt.get(active, active)) if active else active
             preferred = prior or (Path(chosen).resolve() if chosen else None)
+            game = tuple(replaced.get(str(preferred), ()))
             label = next((label for label, path in self.paths.items() if path == preferred),
-                         next(iter(self.editions), ""))
+                         next((label for label, identity in self.editions.items() if identity == game),
+                              next(iter(self.editions), "")))
             if self.game.get() != label:
                 self.game.set(label)
                 self.change_library()
             for path, error in errors:
                 self.report_error(f"Restore local library {path}", error)
             if replaced:
-                # Off the list only. Their files are deleted when the game is next loaded under Other games.
-                libraries = {key: row for key, row in self.preferences.data["libraries"].items()
-                             if str(Path(row.get("path", "")).resolve()) not in replaced}
-                waiting = {**self.preferences.data.get(bridge_link.REPLACED, {}), **replaced}
-                self.preferences.save(dict(self.preferences.data, libraries=libraries, **{bridge_link.REPLACED: waiting}))
+                self.preferences.save(library_list.set_aside(self.preferences.data, replaced))
                 self.save_settings()
-                self.status.set(f"Took {len(replaced)} older bridge librar{'y' if len(replaced) == 1 else 'ies'} off the game "
-                                "list. The newest of each game stays, and any that a recent scene uses.")
+                self.status.set(f"Each game is listed once: {len(replaced)} older librar{'y' if len(replaced) == 1 else 'ies'} "
+                                "set aside. Scenes made with one still open.")
             if rebuilt:
                 # Forget the outdated entries; the rebuilt libraries are saved in their place.
                 libraries = {key: row for key, row in self.preferences.data["libraries"].items()
@@ -753,6 +749,7 @@ class Workbench:
         def complete(prepared):
             self.game.set(self.mount(path, prepared=prepared))
             self.change_library()
+            library_list.replace_older(self, path, delete=False)
             self.save_settings()
 
         self.submit(f"Register local catalogue {path}",
@@ -803,7 +800,8 @@ class Workbench:
         def prepare():
             background = reference(path)
             asset, scene = library.open_scene_package(*identity, path)
-            sources = verified_scene_sources(scene, available)
+            sources = verified_scene_sources(scene, library_list.with_set_aside(
+                self, available, library_list.scene_references(scene)))
             if digest_file(Path(path)) != background["sha256"]:
                 raise ValueError("Compiled scene changed during validation")
             return asset, scene, load_room_mask(library, asset, scene, "zp01"), background, sources
@@ -861,6 +859,7 @@ class Workbench:
             try:
                 self.game.set(self.mount(catalogue, receipt=receipt))
                 self.change_library()
+                replaced = library_list.replace_older(self, catalogue, delete=True)
                 self.save_settings()
             finally:
                 self.import_button.configure(state="normal")
@@ -872,7 +871,8 @@ class Workbench:
                 + f" · {receipt['decode_failures']:,} media issues, "
                 f"{receipt['unavailable_costume_selections']:,} unavailable costume selections. See Coverage."
                 + (f" Skipped {len(receipt['inaccessible_cache_folders'])} earlier import folder(s) Windows "
-                   "would not let this account open." if receipt.get("inaccessible_cache_folders") else ""))
+                   "would not let this account open." if receipt.get("inaccessible_cache_folders") else "")
+                + (f" {replaced[0]}" if replaced else ""))
 
         self.submit(f"Import original DOS game from {path}",
                     lambda: build_import(path, self.import_cache, self.import_progress.put),
@@ -2293,10 +2293,11 @@ class Workbench:
                                                    filetypes=[("ScummBucket project", "*.scummscene")])
         if not path:
             return
-        available = self.registered_sources()
+        registered = self.registered_sources()
 
         def prepare():
             document = read_project(path)
+            available = library_list.with_set_aside(self, registered, library_list.project_references(document))
             asset = AssetId(**document["room"])
             identity = asset.game, asset.edition
             primary = resolve_project_source(document["library"], identity, available)
@@ -2327,7 +2328,8 @@ class Workbench:
                 document["background"] = dict(bg, package=str(media))
                 if matched != asset:
                     raise ValueError("Compiled package belongs to a different room")
-                bindings.update(verified_scene_sources(base, available))
+                bindings.update(verified_scene_sources(base, library_list.with_set_aside(
+                    self, available, library_list.scene_references(base))))
             else:
                 media = library.media_path(asset, bg["role"])
                 if digest_file(media) != bg["sha256"]:
@@ -2488,7 +2490,8 @@ class Workbench:
                 raise ValueError("Linked room package changed after preview validation")
             if preview_scene is not None and role != "room_layer":
                 return (preview_scene, load_room_mask(library, asset, preview_scene, mask), library, path, bg,
-                        verified_scene_sources(preview_scene, available))
+                        verified_scene_sources(preview_scene, library_list.with_set_aside(
+                            self, available, library_list.scene_references(preview_scene))))
             return (*load_room(library, asset, role, mask), library, path, bg)
 
         kit = self.room_variants.get(role) if role == KIT_ROLE else None

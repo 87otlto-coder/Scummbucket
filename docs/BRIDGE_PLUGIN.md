@@ -21,14 +21,10 @@ Two small, opt-in hooks. With no `plugins` setting and no `bundle_` media, Scumm
   this needs a bridge of 26 December 2026 or later). A library that did not come from game files is marked "Open from an old export", and its
   name in the game list ends in "(old export)". Folders of exported bundles are not listed and cannot be opened here; for work on an
   extractor the bridge's own launcher takes one (`--bundles`).
-- **One library per game**: opening a game here takes the older bridge libraries of that game off the list and deletes what the bridge
-  generated for them: their folders under `catalogues` and `roms` in the bridge's output folder. Folders that a remaining library still
-  needs, exports anywhere else, and game files are never deleted. The window lists what was deleted. A rebuilt catalogue also replaces
-  its earlier copy. The newest export of each game is kept, so loading it again is quick.
-  A start tidies the list as well: per game it keeps a library made from game files, else the one used last, or else the newest that
-  opens, and takes the others off, including those that no longer open. A start deletes nothing; those files go when that game is next loaded here. A library that an
-  open, recent or recoverable scene uses always stays, because a scene opens only with the exact library it was made with. Scenes that
-  are no longer among the ten recent ones are not known to the Workbench and are not protected.
+- **One entry per game**: opening a game here replaces its earlier entry, as for every game (see [One entry per game](LIBRARY_LIST.md)).
+  What the bridge generated for the replaced one, its folders under `catalogues` and `roms` in the bridge's output folder, is deleted
+  unless a known scene or a remaining library uses it. The window lists what was deleted. A rebuilt catalogue also replaces its earlier
+  copy. The newest export of each game is kept, so loading it again is quick.
 - **What it shows**: the bridge's own report (assets, uses, evidence labels as the bridge states them, everything it could not translate),
   whether `classification.json` was missing, and any error in full. Progress is shown and a load can be cancelled.
 - **Catalogues** go to `catalogues` in the bridge's output folder, under the names its launcher uses, so a finished one is reused. When

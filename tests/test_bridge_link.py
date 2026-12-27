@@ -11,7 +11,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from scummbucket import bridge_link
+from scummbucket import bridge_link, library_list
 
 ROM = "ab" * 32
 PLUGIN = '''
@@ -244,7 +244,7 @@ class BundleTests(BridgeCase):
         build = lambda folder: bridge_link.load_export(folder, self.output).catalogue
         replaced = [build(rom), build(hand)]
         kept = build(shared)
-        deleted, problems = bridge_link.purge(self.output, [*replaced, kept], [kept])
+        deleted, problems = library_list.purge([self.output / "catalogues", self.output / "roms"], [*replaced, kept], [kept])
         self.assertEqual(problems, [])
         self.assertEqual(sorted(path.name for path in deleted), ["hand-made-c1", "old", "old-c1"])
         self.assertTrue(hand.is_dir() and shared.is_dir() and kept.is_file())
@@ -432,10 +432,10 @@ class BridgeWindowTests(BridgeCase):
         self.workbench.preferences.save(dict(self.workbench.preferences.data, libraries=rows, recent_projects=[str(scene)],
                                              active_library=""))
         workbench = self.restart(Preferences(self.workbench.preferences.path))
-        self.assertEqual(set(workbench.paths.values()), {made["newest"], made["in-scene"]})
+        self.assertEqual(set(workbench.paths.values()), {made["newest"]})
         self.assertEqual(workbench.errors, [])
-        self.assertEqual(set(workbench.preferences.data["libraries"]), {str(made["newest"]), str(made["in-scene"])})
-        self.assertEqual(set(workbench.preferences.data[bridge_link.REPLACED]), {str(made["broken"]), str(made["older"])})
+        self.assertEqual(set(workbench.preferences.data["libraries"]), {str(made["newest"])})
+        self.assertEqual(set(workbench.preferences.data[library_list.SET_ASIDE]), {str(made["broken"]), str(made["older"]), str(made["in-scene"])})
         self.assertTrue(all(path.is_file() for path in made.values()))      # a start deletes nothing
         window = workbench_bridge.open_window(workbench)
         self.assertEqual([row.state for row in window.rows.values()], ["Open from an old export"])
@@ -443,10 +443,10 @@ class BridgeWindowTests(BridgeCase):
         workbench.preferences.save(dict(workbench.preferences.data, **{bridge_link.MK_EXTRACTOR: str(self.folder)}))
         window.load_mk(self.games["kano"])
         self.wait(lambda: not window.busy)
-        self.assertIn("Replaced 3 older libraries", window.report.get("1.0", "end"))
+        self.assertIn("Replaced 1 older library", window.report.get("1.0", "end"))
         self.assertEqual({name for name, path in made.items() if path.is_file()}, {"in-scene"})
         self.assertTrue(all((output / name / "bundles").is_dir() for name in made))
-        self.assertEqual(workbench.preferences.data[bridge_link.REPLACED], {})
+        self.assertEqual(set(workbench.preferences.data[library_list.SET_ASIDE]), {str(made["in-scene"])})
 
 
 if __name__ == "__main__":

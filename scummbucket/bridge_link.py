@@ -28,7 +28,6 @@ MODULES = {"catalogue": ("build_catalogue",),
 REPORT = "bridge-report.json"
 GAME_FILES = "bridge_game_files"    # the original files each game was last loaded from
 OLD_RECENT = "bridge_bundle_folders"        # no longer used; dropped from the settings at the next load
-REPLACED = "bridge_replaced"        # libraries taken off the list at a start; their files go at the next load of the game
 MK_EXTRACTOR = "bridge_mk_extractor"
 
 GameRow = namedtuple("GameRow", "game source loader loaded state")
@@ -168,14 +167,6 @@ def game_rows(settings, libraries):
     return sorted(rows, key=lambda row: row.game.casefold())
 
 
-def library_name(catalogue):
-    """The folder name of a catalogue the bridge wrote (it leaves a report beside it), or None for any other catalogue."""
-    catalogue = Path(catalogue)
-    return catalogue.parent.name if catalogue.with_name(REPORT).is_file() else None
-
-
-# --- replacing ------------------------------------------------------------------------------------------------------
-
 def is_bridge_library(catalogue, output):
     """Whether the bridge made this catalogue: it left a report or a source note, or it is in the bridge's catalogues."""
     catalogue = Path(catalogue)
@@ -183,72 +174,10 @@ def is_bridge_library(catalogue, output):
             or catalogue.resolve().parent.parent == (Path(output) / "catalogues").resolve())
 
 
-def saved_bridge_rows(rows):
-    """The saved libraries the bridge made, by game: ``{(game, edition): [row, ...]}``, newest catalogue first.
-
-    The bridge marks the assets it writes, so this also knows its early catalogues, which have no report or source note.
-    An entry that cannot be read is left out: its own error is reported when it is opened."""
-    groups = {}
-    for row in rows:
-        try:
-            path = Path(row["path"]).resolve()
-            if row.get("origin") == "game-files":
-                continue
-            document = json.loads(path.read_bytes())
-            if (library_name(path) is None and source_of(path) is None
-                    and not any("bridge" in (asset.get("metadata") or {}) for asset in document["assets"])):
-                continue
-            groups.setdefault((document["game"], row["edition"]), []).append((path.stat().st_mtime, row))
-        except (OSError, ValueError, KeyError, TypeError, AttributeError):
-            continue
-    return {identity: [row for _, row in sorted(found, key=lambda item: -item[0])] for identity, found in groups.items()}
-
-
-def scene_libraries(workbench):
-    """Catalogues that an open, recent or recoverable scene uses. A scene opens only with the exact library it was made with."""
-    paths = {Path(source.path).resolve() for editor in list(workbench.documents.values())
-             for source in getattr(editor, "sources", {}).values() if getattr(source, "path", None)}
-    recovery = workbench.preferences.path.parent / "recovery"
-    for scene in [*workbench.preferences.data.get("recent_projects", []), *recovery.glob("*.json")]:
-        try:
-            document = json.loads(Path(scene).read_bytes())
-            for source in [document.get("library", {}), *document.get("sources", {}).values()]:
-                if isinstance(source.get("path"), str):
-                    paths.add(Path(source["path"]).resolve())
-        except (OSError, ValueError, TypeError, AttributeError):
-            continue        # a moved or damaged scene cannot name a library
-    return paths
-
-
-def purge(output, replaced, kept):
-    """Delete what the bridge generated for the ``replaced`` catalogues and no ``kept`` catalogue still needs.
-
-    Only folders directly inside ``output``'s ``catalogues`` and ``roms`` can go. Exports anywhere else, and the game files,
-    are never touched. Returns ``(deleted folders, problems)``."""
-    output = Path(output)
-    catalogues, roms = (output / "catalogues").resolve(), (output / "roms").resolve()
-
-    def made(catalogue):
-        folders = [Path(catalogue).resolve().parent]
-        source = source_of(catalogue)
-        if source is not None:
-            folders.append(source.resolve().parent)         # roms/<name>/bundles
-        return folders
-
-    needed = {folder for catalogue in kept for folder in made(catalogue)}
-    doomed = []
-    for catalogue in replaced:
-        for folder in made(catalogue):
-            if folder.parent in (catalogues, roms) and folder not in needed and folder not in doomed and folder.is_dir():
-                doomed.append(folder)
-    deleted, problems = [], []
-    for folder in doomed:
-        try:
-            shutil.rmtree(folder)
-            deleted.append(folder)
-        except OSError as exc:
-            problems.append(f"{folder}: {type(exc).__name__}: {exc}")
-    return deleted, problems
+def library_name(catalogue):
+    """The folder name of a catalogue the bridge wrote (it leaves a report beside it), or None for any other catalogue."""
+    catalogue = Path(catalogue)
+    return catalogue.parent.name if catalogue.with_name(REPORT).is_file() else None
 
 
 # --- building ------------------------------------------------------------------------------------------------------

@@ -15,7 +15,7 @@ MENU_LABEL = "Other games (Mario, Tetris, Mortal Kombat)…"
 INTRO = ("Super Mario Bros. 1 and 3, Tetris (Tengen) and Mortal Kombat assets come in through ScummBucketBridge, a separate program folder. "
          "Loading it runs the code in that folder, so choose only your own copy.")
 SOURCES = ("Load a game from its original files, which are only read. The NES games start from the ROM or a ZIP of it, through "
-           "SpriteMine. The first load of Super Mario Bros. 3 takes more than half an hour. "
+           "SpriteMine. The first load of Super Mario Bros. 3 takes more than an hour. "
            "Mortal Kombat starts from the game's folder, its program file or a ZIP of it, through mk-dos-archive. "
            "The list shows the games loaded so far. \"Load selected\" reads its files again; when neither they nor the extractor "
            "changed, the finished result opens at once.")

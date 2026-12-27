@@ -4,20 +4,21 @@ Two small, opt-in hooks. With no `plugins` setting and no `bundle_` media, Scumm
 
 ## The "Other games" window (`bridge_link.py`, `workbench_bridge.py`)
 
-**Import game files… › Other games (SMB3, Mortal Kombat)…** loads ScummBucketBridge and opens SMB3 and Mortal Kombat 1, 2 and 3 from their original files. Editing
+**Import game files… › Other games (Mario, Tetris, Mortal Kombat)…** loads ScummBucketBridge and opens Super Mario Bros., Super Mario Bros. 3, Tetris (Tengen) and Mortal Kombat 1, 2 and 3 from their original files. Editing
 `workbench.json` or starting from the bridge's own launcher is no longer needed; both still work.
 
 - **The bridge** stays a separate folder. A `ScummBucketBridge` folder beside this checkout is offered; otherwise browse for it once.
   It loads at once, without a restart, and is remembered as its plugin path in `"plugins"`. A second copy takes effect at the next start.
   "Stop using the bridge" removes that entry and deletes nothing.
-- **The games** open from their original files only. "Load SMB3 from ROM…" hands the ROM to the bridge, which runs SpriteMine.
+- **The games** open from their original files only. "Load NES game from ROM…" hands the ROM to the bridge, which runs SpriteMine;
+  SpriteMine recognises the three ROMs and refuses others.
   "Mortal Kombat from game folder…" and "Mortal Kombat from ZIP or program…" hand the game to the bridge's `mk_load`,
   which recognises the game and runs its exporter from mk-dos-archive with Node. Which games can be loaded, their program files and what is still missing come from the bridge's own
   list (`mk_load.GAMES`), so a bridge that learns another game needs no change here. It needs
   Node.js and an mk-dos-archive checkout with `npm install` done; the Workbench asks for that folder only when the bridge does not
   find one with the right exporter, and remembers it.
 - **The list** shows the games loaded so far with their original files (`bridge_game_files` in the settings) and when. "Load selected"
-  reads those files again. The bridge reuses its earlier result only while the game files and the extractor's code are unchanged (for SMB3
+  reads those files again. The bridge reuses its earlier result only while the game files and the extractor's code are unchanged (for the NES games
   this needs a bridge of 26 December 2026 or later). A library that did not come from game files is marked "Open from an old export", and its
   name in the game list ends in "(old export)". Folders of exported bundles are not listed and cannot be opened here; for work on an
   extractor the bridge's own launcher takes one (`--bundles`).
@@ -38,8 +39,9 @@ with an older one the window says to update it.
 Tested: `tests/test_bridge_link.py` (stand-in bridge, synthetic data). Checked by hand on Linux with the real bridge (`a5cb1d0`) and a few
 real SMB3 and Kano bundles, and with the owner's `mk1.zip` from start to open library (whole game, 370 assets, 45 seconds). On Windows, 26 December 2026, with the
 owner's files: MK1, MK2 and MK3 from their game folders (80, 205 and 101 objects; 93, 298 and 379 seconds), all back after a restart without
-errors, and a second load of MK1 from the finished result in 5 seconds. SMB3's ROM build was run in SpriteMine itself (29 minutes); it lacks
-the composed and animated level rooms and 32 objects of the owner's combined export. That build also ran through this window (26 minutes, no errors).
+errors, and a second load of MK1 from the finished result in 5 seconds. The NES games were built
+from their ROMs through the bridge on 27 December 2026 and opened in the Workbench without errors: Super Mario Bros. (26 objects with 177 sequences, 60 rooms, 40 sounds),
+Tetris (21 objects, 23 rooms, 21 sounds; 54 seconds) and Super Mario Bros. 3 (174 objects with 374 sequences, 504 rooms, 85 sounds; 71 minutes).
 
 ## Plugin loader (`workbench_plugins.py`)
 

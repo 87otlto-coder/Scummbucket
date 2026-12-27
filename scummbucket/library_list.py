@@ -76,7 +76,7 @@ def with_set_aside(workbench, available, references):
             continue
         for path, (_, edition) in aside.items():
             if Path(path).is_file() and digest_file(Path(path)) == digest:
-                found.append((Path(path), *workbench.prepare_library(path, edition, verify=True)))
+                found.append((Path(path), *workbench.prepare_library(path, edition)))   # its files are hash-checked when used
                 break
     return found
 

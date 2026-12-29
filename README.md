@@ -15,6 +15,7 @@ of Monkey Island (DOS VGA floppy)**.
 | Monkey Island 2: LeChuck's Revenge | DOS VGA, SCUMM v5 (`MONKEY2.000`, `MONKEY2.001`) | Game folder, ZIP or either file | Verified (owner's files) |
 | Monkey Island 2: LeChuck's Revenge | Steam Special Edition: the classic DOS VGA files inside `monkey2.pak` (`classic/en/`) | The `.pak` file, or the Steam game folder that holds it | Verified 13 December 2026: both files are byte-identical (SHA-256) to the owner's DOS VGA files |
 | The Secret of Monkey Island | Steam Special Edition (`monkey1.pak`) | Not supported | A different release: its classic files are a SCUMM v5-layout pair (`monkey1.000/.001`), not the floppy v4 files; see [the MI1 pak report](docs/research/MI1_SE_PAK_REPORT_20261213.md) |
+| Doom, Doom II | Original DOS `.wad`; also Freedoom 1 and 2 | The `.wad` file | Tried with Freedoom 0.13.0 only; pictures, sprites, sounds, music and textures, no levels ([details](docs/DOOM_WAD.md)) |
 
 Every other release, language and platform is untested. The Special Edition's remastered art and
 audio stay [parked](docs/SPECIAL_EDITION_PARKED.md): the pak reader only copies out the classic data

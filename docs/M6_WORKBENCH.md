@@ -8,7 +8,7 @@ python -m pip install -e '.[workbench,fontstudio]'
 python -m scummbucket.workbench
 ```
 
-Under **Import game files**, choose **Game folder** or **Game file, ZIP or SE .pak** and select an original DOS VGA game folder,
+Under **Import game files**, choose **Game folder** or **Game file, ZIP, SE .pak or Doom .wad** and select an original DOS VGA game folder,
 one of its resource files, or a ZIP containing the original game files.
 Monkey Island uses `000.LFL` and the matching disk files. Monkey Island 2
 uses `MONKEY2.000` and `MONKEY2.001`. Owners of the Steam *Monkey Island 2 Special Edition* can

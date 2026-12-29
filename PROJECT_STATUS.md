@@ -105,6 +105,9 @@ Every other release, language and platform is untested. Special Edition media st
   ([docs/BRIDGE_PLUGIN.md](docs/BRIDGE_PLUGIN.md)).
 - **One entry per game** (27 December 2026): importing a game again replaces its entry in the game list; scenes still
   open with the library they were made with ([docs/LIBRARY_LIST.md](docs/LIBRARY_LIST.md)).
+- **Doom WAD importer** (29 December 2026, draft pull request, not merged): Import game files… also opens a Doom, Doom II or
+  Freedoom `.wad`: pictures, sprites with authored animation previews, sounds, music and wall textures. Checked with
+  Freedoom only, on Linux; the owner's DOS WADs and Windows are next ([docs/DOOM_WAD.md](docs/DOOM_WAD.md)).
 - **Owner reviews**: costume identifications in `scummbucket/curated_semantics.json`, 30 by the
   owner so far (25 MI1, 5 MI2), each with its script evidence.
 

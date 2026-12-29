@@ -20,7 +20,7 @@ from .native_audio import loop_wav
 from .scene_export import json_bytes, missing_ffmpeg_message
 
 EVIDENCE = {"adlib": "RUNTIME OBSERVED", "mt32": "RUNTIME OBSERVED", "pcspk": "RUNTIME OBSERVED",
-            "soundblaster": "ARCHIVE DECODED"}
+            "soundblaster": "ARCHIVE DECODED", "dmx": "ARCHIVE DECODED"}
 LOOP_EVIDENCE = "loop points ENGINE-SOURCE BACKED; 40 ms cross-fade at the join SYNTHETIC"
 MP3_LOOP_NOTE = ("MP3 adds silence at the start and end, so it will not loop seamlessly; "
                  "use FLAC, OGG or WAV for loops.")

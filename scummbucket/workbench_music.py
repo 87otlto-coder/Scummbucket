@@ -39,6 +39,14 @@ class MusicLibrary:
                 except (OSError, ValueError, KeyError) as exc:
                     self.errors.append(f"{path}: {exc}")
 
+    def add_catalogue(self, path, document):
+        """Take the MIDI files that a library carries itself (Doom music): ``metadata.midi`` rows, files in its ``midi`` folder."""
+        sounds = {str(asset["metadata"]["id"]): {"midi": asset["metadata"]["midi"]} for asset in document["assets"]
+                  if asset["kind"] == "sound" and asset["metadata"].get("midi")}
+        if sounds:
+            self.indexes[document["game"], document["edition"]] = (Path(path).resolve().parent, {
+                "sounds": sounds, "overlay": {"schema": "scummbucket-semantic-overlay/1", "assets": []}})
+
     def overlays(self):
         return [document["overlay"] for _, document in self.indexes.values()]
 

@@ -293,6 +293,10 @@ def picked_up_overlay(catalogue, inventory, evidence):
 
 def overlays(catalogue, *, inventory=None, labels=None, evidence=None):
     """All generated overlays for one game import, as a single overlay document."""
+    from .doom_import import is_doom, overlay_rows
+
+    if is_doom(catalogue.get("game")):
+        return {"schema": SCHEMA, "assets": overlay_rows(catalogue)}
     rows = (room_overlay(catalogue, inventory) + font_overlay(catalogue)
             + script_overlay(catalogue, evidence, inventory) + sound_overlay(catalogue, labels)
             + picked_up_overlay(catalogue, inventory, evidence))

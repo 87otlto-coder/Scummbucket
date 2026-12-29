@@ -24,7 +24,8 @@ OVERLAY_SCHEMA = "scummbucket-semantic-overlay/1"
 MI2_INDEX = re.compile(r"MONKEY2\.000", re.I)
 START_OPERATIONS = {"startSound", "startMusic"}
 ROOM_TAGS = {"LSCR", "ENCD", "EXCD", "VERB"}
-TAG_NAMES = {"ROL": "Roland MT-32", "ADL": "AdLib", "SPK": "PC speaker", "SBL": "Sound Blaster"}
+TAG_NAMES = {"MUS": "MUS", "MID": "Stored MIDI",
+             "ROL": "Roland MT-32", "ADL": "AdLib", "SPK": "PC speaker", "SBL": "Sound Blaster"}
 
 
 def _digest(path):

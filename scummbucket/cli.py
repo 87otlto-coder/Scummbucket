@@ -101,6 +101,10 @@ def main(argv=None) -> int:
     pak_extract.add_argument("--output-dir", type=Path, required=True, help="New folder; an existing one is refused")
     pak_extract.add_argument("--language", help="Classic language folder (default: en, or the only one)")
     pak_extract.add_argument("--file", action="append", help="MONKEY2.000 or MONKEY2.001 (default: both)")
+    wad = sub.add_parser("wad", help="Inventory a Doom WAD: decode every entry and list what is unsupported or damaged")
+    wad.add_argument("wad", type=Path, help="A .wad file, or a folder or ZIP that holds one")
+    wad.add_argument("--json", action="store_true", help="Print the complete JSON report")
+    wad.add_argument("--output", type=Path, help="Write the JSON report to this new file")
     command = sub.add_parser("inspect", help="Inspect a ZIP, game folder, MONKEY2.000 file or SE .pak")
     command.add_argument("input")
     command.add_argument("--json", action="store_true", help="Print complete JSON report")
@@ -295,6 +299,8 @@ def main(argv=None) -> int:
     native.add_argument("--raw-log", required=True)
     native.add_argument("--output-dir", required=True, help="New directory for frames, player and manifest")
     args = parser.parse_args(argv)
+    if args.command == "wad":
+        return _wad_command(args)
     if args.command in ("pak-list", "pak-extract"):
         return _pak_command(args)
     args.pak_source = None
@@ -986,6 +992,32 @@ def main(argv=None) -> int:
             print("Decoded/exported assets: 0 (inventory only)")
         for d in report["diagnostics"]:
             print(f"{d['severity'].upper()} {d['code']}: {d['message']}", file=sys.stderr)
+    return 0 if report["status"] == "success" else 2
+
+
+def _wad_command(args):
+    from .doom_wad import Wad, inventory
+
+    try:
+        report = inventory(Wad.open(args.wad))
+        if args.output:
+            with open(args.output, "x", encoding="utf-8") as handle:
+                json.dump(report, handle, indent=2)
+    except (OSError, ValueError) as exc:
+        print(f"ERROR WAD_READ_FAILED: {exc}", file=sys.stderr)
+        return 2
+    if args.json:
+        print(json.dumps(report, indent=2))
+    else:
+        source = report["sources"][0]
+        print(f"WAD: {source['label']} ({source['size']:,} bytes, SHA-256 {source['sha256']})")
+        print(f"Game: {report['title']}; edition: {report['edition']}"
+              + ("" if report["recognised_edition"] else " (this exact file is not in the list of known releases)"))
+        for row in report["counts"]:
+            print(f"  {row['kind']}: {row['count']:,} {row['status']}")
+    for row in report["problems"]:
+        if row["status"] == "failed":
+            print(f"FAILED {row['name']} (entry {row['index']}): {row['reason']}", file=sys.stderr)
     return 0 if report["status"] == "success" else 2
 
 

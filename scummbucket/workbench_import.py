@@ -16,6 +16,7 @@ from .asset_coverage import make_media_manifest, requested_exports, sweep
 from .asset_media import pack_media_manifests, validate_media
 from .audio_media import export_audio_manifest
 from .costume_batch import export_costumes
+from .doom_wad import Wad, is_wad_input
 from .game_archive import open_archive
 from .music import parse_sbl, pcm_wave, sound_rendition_chunks
 from .room_delivery import export_rooms
@@ -29,12 +30,12 @@ MI2_MEMBER = re.compile(r"MONKEY2\.00[01]", re.I)
 
 def source_path(path):
     path = Path(path).resolve(strict=True)
-    if path.is_dir() or path.suffix.casefold() in (".zip", ".pak"):
+    if path.is_dir() or path.suffix.casefold() in (".zip", ".pak", ".wad"):
         return path
     if path.is_file() and (MEMBER.fullmatch(path.name) or MI2_MEMBER.fullmatch(path.name)):
         return path.parent
     raise ValueError("Choose a game folder, a DOS game resource file, a ZIP containing the DOS files, "
-                     "or a Special Edition .pak")
+                     "a Special Edition .pak or a Doom .wad")
 
 
 class OutdatedImport(ValueError):
@@ -60,6 +61,8 @@ def import_receipt(catalogue_path):
 
 
 def checked_archive(source):
+    if is_wad_input(source):
+        return Wad.open(source)
     archive = open_archive(source)
     if not isinstance(archive, V4Archive) and archive.report["status"] != "success":
         diagnostics = archive.report["diagnostics"]
@@ -188,6 +191,40 @@ def import_mi2(source, archive, workspace, library, costume_manifest, report=lam
     return graphics["failed_exports"] + len(failures)
 
 
+def import_wad(source, wad, library, pak_notes, report):
+    """Fill the new folder ``library`` from a Doom WAD, with the same receipt and coverage files as the SCUMM imports."""
+    from .doom_import import build_library
+
+    failed = build_library(wad, library, lambda done, total: report(
+        f"Decoding pictures, sprites and sounds… {done:,} of {total:,} entries", 0.02 + 0.68 * done / max(1, total)))
+    report("Validating the source provenance and media hashes…", 0.70)
+    if checked_archive(source).sources != wad.sources:
+        raise ValueError("Game files changed during import. Run the import again with a stable source.")
+    path = library / "catalogue.json"
+    catalogue = json.loads(path.read_bytes())
+    validation = validate_media(catalogue, library)
+    if not validation["references"]:
+        raise ValueError("The selected WAD has no picture or sound that can be read")
+    (library / "import-coverage.json").write_text(json.dumps(catalogue["coverage"], indent=2), encoding="utf-8")
+    (library / "game-import.json").write_text(json.dumps({
+        "schema": IMPORT_SCHEMA, "source": str(source), "catalogue_sha256": sha256(path.read_bytes()).hexdigest(),
+        "asset_count": len(catalogue["assets"]), **validation, "decode_failures": len(failed),
+        "unavailable_costume_selections": 0, **pak_notes}, indent=2), encoding="utf-8")
+
+
+def publish_library(library, target, final, notes, pak_notes, report):
+    """Move a finished library into the cache, or use the one another import put there meanwhile."""
+    report("Saving the local import…", 0.97)
+    receipt = import_receipt(library / "catalogue.json")
+    try:
+        library.rename(target)
+    except FileExistsError:
+        cached = import_receipt(final)
+        validate_media(json.loads(final.read_bytes()), target)
+        return final, dict(cached, reused=True, **notes, **pak_notes)
+    return final, dict(receipt, reused=False, **notes)
+
+
 def build_import(path, cache, progress=lambda message: None, pak_cache=None):
     """Import original game files. A Special Edition pak (or the Steam folder holding it) is first
     reduced to its classic DOS files, copied once into ``pak_cache`` (default: beside ``cache``)."""
@@ -233,6 +270,9 @@ def build_import(path, cache, progress=lambda message: None, pak_cache=None):
     cache.mkdir(parents=True, exist_ok=True)
     with staging_directory(cache, ".import-") as workspace:
         library = workspace / "library"
+        if isinstance(archive, Wad):
+            import_wad(source, archive, library, pak_notes, report)
+            return publish_library(library, target, final, notes, pak_notes, report)
         costume_dir = workspace / "costume-build"
         report("Decoding costume animations…", 0.02)
         # The preview palette follows the package pipeline's existing defaults for these editions.
@@ -284,12 +324,5 @@ def build_import(path, cache, progress=lambda message: None, pak_cache=None):
             "unavailable_costume_selections": failed_costumes,
             "coverage": catalogue.get("coverage", {}),
         }, indent=2), encoding="utf-8")
-        report("Saving the local import…", 0.97)
         (library / "game-import.json").write_text(json.dumps(receipt, indent=2), encoding="utf-8")
-        try:
-            library.rename(target)
-        except FileExistsError:
-            cached = import_receipt(final)
-            validate_media(json.loads(final.read_bytes()), target)
-            return final, dict(cached, reused=True, **notes, **pak_notes)
-    return final, dict(receipt, reused=False, **notes)
+        return publish_library(library, target, final, notes, pak_notes, report)

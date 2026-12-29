@@ -42,6 +42,7 @@ from .special_edition_settings import enabled as special_edition_enabled
 from .workbench_playback import MODES, ROOM_TRACKS, filter_room, room_component_rows
 from .role_facing import is_mirrored
 from .room_objects import load_inventory as load_room_objects, semantic_overlay as room_object_overlay
+from .doom_import import is_doom
 from .workbench_descriptions import overlays as generated_descriptions
 from . import piano_roll, soundfonts, workbench_roll as roll_view, workbench_soundfonts
 from .workbench_tree import SORTS, VIEWS as TREE_VIEWS, layout as tree_layout, sort_rows
@@ -59,7 +60,7 @@ from .object_states import FOLDER as OBJECT_STATES_FOLDER, ObjectStateLibrary, e
 from .workbench_import import OutdatedImport, build_import, checked_archive, import_receipt
 from .workbench_editor import SceneEditor, load_room, load_room_mask
 from .workbench_assets import (
-    no_media_note,
+    BUNDLE_ROLE_PREFIX, no_media_note,
     CATEGORIES, DIRECTION, GAMES, UNKNOWN_KINDS, Preferences, asset_name, coverage_summary, default_option, load_costume_motion, functional_coverage, inspector_sections, list_key, matches, media_options, natural_key, open_preview,
 )
 
@@ -668,6 +669,8 @@ class Workbench:
         inventory = load_room_objects(path)
         extra = (room_object_overlay(inventory),) if inventory else ()
         game, labels = document.get("game"), None
+        if is_doom(game):
+            self.music.add_catalogue(path, dict(document, edition=edition))
         found = self.music.indexes.get((game, edition))
         if found:
             labels = found[1]
@@ -819,7 +822,7 @@ class Workbench:
     def choose_game_files(self):
         menu = tk.Menu(self.root, tearoff=False)
         menu.add_command(label="Game folder…", command=self.choose_game_folder)
-        menu.add_command(label="Game file, ZIP or SE .pak…", command=self.choose_game_archive)
+        menu.add_command(label="Game file, ZIP, SE .pak or Doom .wad…", command=self.choose_game_archive)
         menu.add_command(label=workbench_bridge.MENU_LABEL, command=lambda: workbench_bridge.open_window(self))
         menu.add_separator()
         advanced = tk.Menu(menu, tearoff=False)
@@ -841,8 +844,8 @@ class Workbench:
 
     def choose_game_archive(self):
         path = filedialog.askopenfilename(
-            parent=self.root, title="Select an original DOS game file, ZIP or Special Edition .pak",
-            filetypes=(("DOS game files, ZIPs and SE paks", "*.lfl *.lec *.000 *.001 *.zip *.pak"),
+            parent=self.root, title="Select an original DOS game file, ZIP, Special Edition .pak or Doom .wad",
+            filetypes=(("DOS game files, ZIPs, SE paks and Doom WADs", "*.lfl *.lec *.000 *.001 *.zip *.pak *.wad"),
                        ("All files", "*.*")))
         if path:
             self.import_game(path)
@@ -1344,6 +1347,8 @@ class Workbench:
         self.costume_palette_button.configure(state="normal" if kind == "costume" else "disabled")
         self.costume_init_button.configure(state="normal" if kind == "costume" and self.options else "disabled")
         studio = {"font": "Font Studio…", "sound": "Audio Studio…"}
+        if asset_id and is_doom(asset_id.game):
+            studio = {}         # the studios read SCUMM files
         if asset_id and asset_id.game == "monkey2":
             studio.update(room="Environmental evidence…", object="Environmental evidence…")
         self.export.configure(text="Export audio…" if kind == "sound" else "Export media")
@@ -2113,6 +2118,9 @@ class Workbench:
                     self.room_layers()
             else:
                 self.seek(0)
+                note = record["metadata"].get("bundle_origin_note")
+                if note:
+                    self.timing_note.set(note)
         elif kind == "image":
             view = self.room_camera_view(self.asset_id, payload) if record["kind"] == "room" else None
             self.image = payload.crop((view["x"], 0, view["x"] + view["width"], view["height"])) if view else payload
@@ -2162,7 +2170,9 @@ class Workbench:
         record = self.records[self.asset_id]
         if ((record["kind"] == "room" and (role == "room_layer" or suffix == ".zip"))
                 or (record["kind"] == "costume" and DIRECTION.fullmatch(role))
-                or (record["kind"] == "object" and role.startswith("im") and "_zp" not in role)):
+                or (record["kind"] == "object" and (
+                    role.startswith("im") and "_zp" not in role
+                    or suffix == ".zip" and role.startswith(BUNDLE_ROLE_PREFIX)))):
             self.compose.configure(state="normal")
 
     def change_workspace(self, event=None):

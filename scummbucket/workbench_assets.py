@@ -11,6 +11,7 @@ from PIL import Image
 
 from .asset_semantics import group_of
 from .compiled_scene import load_scene
+from .doom_wad import TITLES as DOOM_TITLES
 from .role_facing import (  # DIRECTION is also imported from here by the other Workbench modules
     BUNDLE_ROLE_PREFIX, DIRECTION, about_pixel, drawn_facing, drawn_role, is_mirrored, mirrored_role,
 )
@@ -18,7 +19,8 @@ from .workbench_costume_state import recovery_options
 
 GAMES = {"monkey": "The Secret of Monkey Island", "monkey2": "Monkey Island 2", "super-mario-bros": "Super Mario Bros.",
          "super-mario-bros-3": "Super Mario Bros. 3", "tetris-tengen": "Tetris (Tengen)",
-         "mortal-kombat": "Mortal Kombat", "mortal-kombat-ii": "Mortal Kombat II", "mortal-kombat-3": "Mortal Kombat 3"}
+         "mortal-kombat": "Mortal Kombat", "mortal-kombat-ii": "Mortal Kombat II", "mortal-kombat-3": "Mortal Kombat 3",
+         **DOOM_TITLES}
 EDITIONS = {"dos-vga": "DOS VGA", "dos-vga-floppy": "DOS VGA floppy"}
 CATEGORIES = {
     "Unclassified": "unclassified", "Rooms": "room", "Objects": "object", "Fonts": "font", "Audio": "sound",
@@ -196,8 +198,10 @@ def media_options(record, annotation=None, motion=None):
             if motion and role in motion:
                 label += f" · {MOTION_LABELS.get(motion[role], motion[role])}"
         elif suffix == ".zip" and role.startswith(BUNDLE_ROLE_PREFIX):
-            names = (record.get("metadata") or {}).get("bundle_labels") or {}
-            label = "Bridge animation · " + (names.get(role) or role.removeprefix(BUNDLE_ROLE_PREFIX))
+            metadata = record.get("metadata") or {}
+            names = metadata.get("bundle_labels") or {}
+            origin = "Animation" if metadata.get("bundle_origin_note") else "Bridge animation"
+            label = f"{origin} · {names.get(role) or role.removeprefix(BUNDLE_ROLE_PREFIX)}"
             other = mirrored_role(record, role)
             if other:
                 # One stored animation, two views: the second one is mirrored when shown.
@@ -210,11 +214,16 @@ def media_options(record, annotation=None, motion=None):
         elif suffix == ".png" and not role.endswith("thumbnail"):
             from .workbench_tree import state_label
 
-            label = ({"room_layer": "Native room background", "atlas": "Glyph atlas"}.get(role)
+            stored = next((state.get("label") for state in (record.get("metadata") or {}).get("states", ())
+                           if state.get("tag") == role), None)
+            label = (stored or {"room_layer": "Native room background", "atlas": "Glyph atlas"}.get(role)
                      or state_label(role) or role)
         elif suffix == ".wav":
             from .mi2_audio_render import HARDWARE_NAMES
 
+            if role == "audio_dmx":
+                options.append(("Digital sound effect", role, suffix))
+                continue
             hardware, _, capture = role.removeprefix("audio_").partition("_")
             name = HARDWARE_NAMES.get(hardware)
             # The capture token only tells two renders of one hardware apart.
@@ -403,10 +412,13 @@ def inspector_sections(asset_id, record, annotation):
     if record["kind"] == "sound":
         from .mi2_audio_render import HARDWARE_NAMES
 
+        if metadata.get("sample_rate"):
+            source.append(("Stored sound", f"8-bit mono, {metadata['sample_rate']:,} Hz, {metadata['samples']:,} samples"))
         tags = native_audio_tags(record)
         names = {tag: name for name, tag in HARDWARE_NAMES.values()}
-        source.append(("Native renditions", ", ".join(names.get(tag, tag.strip()) for tag in sorted(tags))
-                       if tags else "None listed in this catalogue"))
+        if not metadata.get("sample_rate"):
+            source.append(("Native renditions", ", ".join(names.get(tag, tag.strip()) for tag in sorted(tags))
+                           if tags else "None listed in this catalogue"))
     if record["kind"] == "object":
         if metadata.get("room") is not None:
             source.append(("Physical room", str(metadata["room"])))

@@ -7,6 +7,7 @@ from fractions import Fraction
 from concurrent.futures import ThreadPoolExecutor
 import json
 import os
+import shutil
 from pathlib import Path
 from queue import Empty, SimpleQueue
 import time
@@ -42,7 +43,7 @@ from .special_edition_settings import enabled as special_edition_enabled
 from .workbench_playback import MODES, ROOM_TRACKS, filter_room, room_component_rows
 from .role_facing import is_mirrored
 from .room_objects import load_inventory as load_room_objects, semantic_overlay as room_object_overlay
-from .doom_import import is_doom
+from .doom_import import PACKAGE_ROLE, is_doom
 from .workbench_descriptions import overlays as generated_descriptions
 from . import doom_adlib, piano_roll, soundfonts, workbench_roll as roll_view, workbench_soundfonts
 from .workbench_tree import SORTS, VIEWS as TREE_VIEWS, layout as tree_layout, sort_rows
@@ -140,6 +141,8 @@ class Workbench:
         self.records = {}
         self.editions = {}
         self.executor = ThreadPoolExecutor(max_workers=2)
+        # Previews have workers of their own: checking the saved libraries at the start can keep the others busy for minutes.
+        self.preview_executor = ThreadPoolExecutor(max_workers=2)
         self.jobs = []
         self.errors = []
         self.log_path = preferences.path.with_suffix(".errors.log")
@@ -525,6 +528,11 @@ class Workbench:
         def complete(result):
             self.restore_future = None
             verified, errors, locked = result
+            # An import during this check replaces its game's saved library: the old one is not missing, it is not wanted any more.
+            saved = {str(Path(row.get("path", "")).resolve()) for row in self.preferences.data["libraries"].values()}
+            errors = [(path, error) for path, error in errors if str(Path(path).resolve()) in saved]
+            imported = set(self.editions.values()) - set(opened)
+            verified = [row for row in verified if row[2][1] not in imported]
             prior = self.paths.get(self.game.get())
             for path, receipt, prepared in verified:
                 if path not in self.paths.values():
@@ -915,8 +923,8 @@ class Workbench:
         if event is not None:
             self.save_settings()
 
-    def submit(self, operation, action, completed, current=lambda: True, failed=None):
-        future = self.executor.submit(action)
+    def submit(self, operation, action, completed, current=lambda: True, failed=None, *, preview=False):
+        future = (self.preview_executor if preview else self.executor).submit(action)
         self.jobs.append((future, operation, completed, current, failed))
         return future
 
@@ -1976,6 +1984,8 @@ class Workbench:
             self.status.set("")
         if doom_adlib.handles(role):
             self.preview_note.set("Making the AdLib version. The first time takes up to a minute…")
+        elif soundfonts.handles(role):
+            self.preview_note.set("Making the soundfont version. The first time can take a minute…")
         library = self.library
         link = self.linked_rooms.get(role)
         catalogue = self.paths[self.game.get()]
@@ -1991,6 +2001,8 @@ class Workbench:
             self.import_progress.put(Step("Making the AdLib version…", fraction))
 
         def prepare():
+            if not current():
+                raise ValueError("Another preview was chosen")      # nobody sees this: it only leaves the queue sooner
             if archive:
                 if configuration:
                     scene, package, note = room_configuration_scene(
@@ -2058,7 +2070,7 @@ class Workbench:
 
             self.preview_future = self.submit(
                 f"Load static fallback for {asset_id.key}",
-                lambda: open_preview(library, asset_id, "room_layer"), show_static, current, fallback_failed)
+                lambda: open_preview(library, asset_id, "room_layer"), show_static, current, fallback_failed, preview=True)
 
         def completed(result):
             if result[0] == "static_only":
@@ -2078,7 +2090,7 @@ class Workbench:
                 return
         self.preview_future = self.submit(
             f"Load preview for {asset_id.game}/{asset_id.edition}/{asset_id.key} ({role})",
-            prepare, completed, current, preview_failed)
+            prepare, completed, current, preview_failed, preview=True)
 
     def show_media(self, result):
         kind, payload = result
@@ -2200,7 +2212,8 @@ class Workbench:
                 or (record["kind"] == "costume" and DIRECTION.fullmatch(role))
                 or (record["kind"] == "object" and (
                     role.startswith("im") and "_zp" not in role
-                    or suffix == ".zip" and role.startswith(BUNDLE_ROLE_PREFIX)))):
+                    or suffix == ".zip" and role.startswith(BUNDLE_ROLE_PREFIX)))
+                or (record["kind"] == "font" and any(ref["role"] == PACKAGE_ROLE for ref in record.get("media", ())))):
             self.compose.configure(state="normal")
 
     def change_workspace(self, event=None):
@@ -2504,6 +2517,16 @@ class Workbench:
         _, role, _ = self.options[self.role.current()]
         record = self.records[asset]
         path = self.paths[self.game.get()]
+        if record["kind"] == "font":
+            # Projects find a font package by its path, and a library's folder goes away when the game is imported again.
+            package = self.library.media_path(asset, PACKAGE_ROLE)
+            kept = self.preferences.path.parent / "font-packages" / package.name
+            if not kept.is_file():
+                kept.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(package, kept)
+            self.editor.add_text_layer(kept)
+            self.tabs.select(self.create_tab)
+            return
         if record["kind"] != "room":
             source = SourceLibrary(path, self.library, (asset.game, asset.edition))
             self.editor.add_layer(asset, role, source=source)
@@ -2763,7 +2786,8 @@ class Workbench:
     def show_error_banner(self, summary):
         self.error_summary.set(summary)
         self.error_banner.pack(before=self.tabs, fill="x", padx=14, pady=(0, 6))
-        self.root.bell()
+        if not (self.audio and self.playing):       # Windows plays one sound at a time: the bell would cut the music off
+            self.root.bell()
 
     def show_errors(self):
         dialog = tk.Toplevel(self.root)
@@ -2814,6 +2838,7 @@ class Workbench:
             if callback is not None:
                 self.root.after_cancel(callback)
         self.executor.shutdown(wait=False, cancel_futures=True)
+        self.preview_executor.shutdown(wait=False, cancel_futures=True)
         workbench_bridge.stop(self)
         native_audio_ui.stop(self)  # renders in progress finish; the rest resumes next time
         self.root.destroy()

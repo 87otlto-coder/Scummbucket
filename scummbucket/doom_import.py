@@ -1,7 +1,7 @@
 """Build a Workbench library from a Doom WAD (no Tk in here). The reading is in ``doom_wad``.
 
 A WAD has no rooms. Full-screen pictures, such as the title screen, become rooms, so they can be a scene's background. Sprites, flats,
-wall patches, wall textures and other pictures become objects without a room. Asset numbers are positions in the WAD's directory; wall
+wall patches, wall textures and other pictures become objects without a room. Letter and digit sets become fonts (``doom_fonts``). Asset numbers are positions in the WAD's directory; wall
 textures are numbered from ``FIRST_TEXTURE`` in the order of their list.
 """
 
@@ -13,7 +13,7 @@ from pathlib import Path
 
 from PIL import Image, ImageOps
 
-from . import doom_names as names
+from . import doom_fonts, doom_names as names
 from .asset_catalogue import SCHEMA, asset_key, validate_catalogue
 from .doom_animation import GAME_NOTE, NOTE, Sequence, Shown, game_sequences, milliseconds, package, sequences, views_by_frame
 from .doom_exe import actions, find_program, read_program
@@ -21,17 +21,19 @@ from .doom_names import label
 from .doom_opl import decode_instruments
 from .doom_wad import SCREEN, TITLES, Wad, WadError, decode, decode_palettes, sprite_views, summary, textures
 from .extraction import _write_new_verified
+from .font_package import encode
 from .music import pcm_wave
 
 SOUND_ROLE = "audio_dmx"
-VERSION = 2                 # part of the library's key: raise it when an import gives a different library, so that old ones are built again
+PACKAGE_ROLE = "font_package"
+VERSION = 3                 # part of the library's key: raise it when an import gives a different library, so that old ones are built again
 FIRST_TEXTURE = 1_000_000
 PALETTE_NOTE = "the WAD's first PLAYPAL palette, baked into the decoded image"
 GROUPS = {"sprite": "Other sprites", "flat": "Floors and ceilings", "patch": "Wall patches (parts of walls)",
           "texture": "Other walls", "music": "Music", "picture": "Other pictures"}
 LIST = (names.PLAYER, names.MONSTERS, names.HAND, names.PICKUPS, names.AMMO, names.HEALTH, names.POWERS, names.KEYS, names.SHOTS,
         names.EFFECTS, names.LIGHTS, names.DECOR, names.GORE, GROUPS["sprite"], "Moving walls", "Moving floors", "Switches", "Doors")
-KINDS = ("room", "sprite", "sound", "music", "texture", "flat", "patch", "picture")
+KINDS = ("room", "sprite", "sound", "music", "texture", "flat", "patch", "picture", "font")
 # What the place in the WAD says about an entry whose code is not known.
 KIND_CLASSES = {"sound": "sound_effect", "music": "music", "flat": "surface_texture", "texture": "surface_texture", "patch": "surface_texture"}
 NAMED = "Name and type suggested from the entry's code: ScummBucket's own list of what Doom's codes show"
@@ -46,6 +48,8 @@ EVIDENCE = {
                 "not compared with the running game"),
     "music": "ARCHIVE DECODED notes and timing; the instruments of a MIDI player are not the game's",
     "sound": "ARCHIVE DECODED: digital sound lump (name starts with DS)",
+    "font": ("ARCHIVE DECODED characters, one picture each; which character a picture shows is suggested from its code. "
+             "The WAD has no font format: ScummBucket gathers the set"),
 }
 
 
@@ -133,6 +137,7 @@ def build_library(wad, library, report=lambda done, total: None):
         return {**source(lump), "size": [picture.width, picture.height], "origin": [picture.left, picture.top]}
 
     assets, results, sprites, colours, surfaces, bank = [], [], defaultdict(list), {}, {}, None
+    pictures = []
     for lump in wad.lumps:
         if lump.kind == "adlib_bank":
             try:
@@ -188,6 +193,8 @@ def build_library(wad, library, report=lambda done, total: None):
                     add("room", lump.index, {**facts, "source_sha256": facts["source"]["sha256"]}, [publish(payload, ".png", "room_layer")])
                 else:
                     add("object", lump.index, {**facts, "group": lump.kind}, [publish(payload, ".png", "im01")])
+                    if lump.kind == "picture":
+                        pictures.append((lump, value))
                     if lump.kind == "flat":
                         surfaces[False, lump.name] = lump, value, assets[-1]
         results.append(result)
@@ -203,6 +210,24 @@ def build_library(wad, library, report=lambda done, total: None):
                 "source": source(wad.lumps[lump.index]),
             }, [publish(png(picture, palette), ".png", "im01")])
             surfaces[True, lump.name] = lump, picture, assets[-1]
+    unbuilt_fonts = []
+    for row, glyphs in doom_fonts.collect(pictures):
+        number = min(glyph.lump.index for glyph in glyphs)
+        try:
+            font = doom_fonts.build(row, glyphs)
+            packed = encode(doom_fonts.package(row, font, game=wad.game, edition=wad.edition, number=number, palette=palette))
+        except ValueError as exc:
+            unbuilt_fonts.append(f"{row.code}: {exc}")      # its characters stay single pictures
+            continue
+        sheet, boxes = doom_fonts.atlas(glyphs, palette)
+        inside = {asset_key("object", glyph.lump.index) for glyph in glyphs}
+        assets[:] = [asset for asset in assets if asset["key"] not in inside]
+        add("font", number, {
+            "name": row.code, "status": "decoded", "font_height": font["font_height"], "bits_per_pixel": font["bits_per_pixel"],
+            "palette": PALETTE_NOTE, "palette_sha256": palette_sha256,
+            "glyphs": [{"code": glyph.code, "character": glyph.character, "name": glyph.lump.name, "atlas_box": box,
+                        **pictured(glyph.lump, glyph.picture)} for glyph, box in zip(glyphs, boxes)],
+        }, [publish(sheet, ".png", "atlas"), publish(packed, ".sbfont.json", PACKAGE_ROLE, "fonts")])
     # An animation package names a room of its library, and only full-screen pictures are rooms here.
     rooms = [asset["metadata"] for asset in assets if asset["kind"] == "room"]
     room = next((row for row in rooms if row["name"] == "TITLEPIC"), rooms[0] if rooms else None)
@@ -278,7 +303,7 @@ def build_library(wad, library, report=lambda done, total: None):
                                                     f"the game's own, from {program.source['label']}" if program else
                                                     "authored previews: no DOOM.EXE or DOOM2.EXE beside the WAD" if not wad_problem else
                                                     f"authored previews: {wad_problem}"),
-                              "animations_not_built": unbuilt,
+                              "animations_not_built": unbuilt, "fonts_not_built": unbuilt_fonts,
                               "adlib_instruments": "stored" if bank else "none: the WAD has no readable GENMIDI",
                               "problems": problems}}
     validate_catalogue(catalogue)
@@ -303,7 +328,10 @@ def overlay_rows(catalogue):
                "display_name": f"{known.name} · {code}" if known else code,
                "classification": (known and known.classification) or KIND_CLASSES.get(kind, "unclassified"), "verification": "suggested",
                "tags": ["full-screen picture"] if kind == "room" else [], "evidence": evidence}
-        if group and kind != "room":
+        if kind == "font":
+            row["description"] = (f"{len(metadata['glyphs'])} characters: " + " ".join(glyph["character"] for glyph in metadata["glyphs"])
+                                  + ". Use in Create writes text with them.")
+        if group and kind not in ("room", "font"):
             row["asset_group"] = {"id": "doom:" + "-".join(group.lower().split()), "name": group, "verification": "suggested",
                                   "evidence": evidence}
         if kind == "sprite":

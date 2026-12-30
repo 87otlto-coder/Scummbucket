@@ -8,6 +8,8 @@ stays unclassified.
 from collections import namedtuple
 import re
 
+from .doom_fonts import SETS
+
 Label = namedtuple("Label", "name classification group")
 
 MONSTERS, PLAYER, HAND, PICKUPS, AMMO = "Monsters", "Player", "Weapons in the hand", "Weapons to pick up", "Ammunition"
@@ -105,7 +107,7 @@ INTERFACE = [(re.compile(pattern), group, name) for pattern, group, name in (
     ("STBAR", STATUS, "Status bar"), ("STARMS", STATUS, "Weapons panel"), ("STDISK", STATUS, "Disk access icon"),
     ("STCDROM", STATUS, "CD access icon"), ("STTPRCNT", STATUS, "Large red percent sign"), ("STTMINUS", STATUS, "Large red minus"),
     (r"STTNUM(\d)", STATUS, "Large red digit {}"), (r"STYSNUM(\d)", STATUS, "Small yellow digit {}"),
-    (r"STGNUM(\d)", STATUS, "Small grey digit {}"), (r"AMMNUM(\d)", STATUS, "Ammunition digit {}"),
+    (r"STGNUM(\d)", STATUS, "Small grey digit {}"), (r"AMMNUM(\d)", STATUS, "Map mark digit {}"),
     ("STKEYS0", STATUS, "Blue keycard icon"), ("STKEYS1", STATUS, "Yellow keycard icon"), ("STKEYS2", STATUS, "Red keycard icon"),
     ("STKEYS3", STATUS, "Blue skull key icon"), ("STKEYS4", STATUS, "Yellow skull key icon"), ("STKEYS5", STATUS, "Red skull key icon"),
     (r"STFB(\d)", STATUS, "Face background, player {+}"), (r"STPB(\d)", STATUS, "Player background {+}"),
@@ -138,6 +140,9 @@ SMALL_LETTER = re.compile(r"STCFN(\d{3})")
 EDGES = {"TL": "top left", "T": "top", "TR": "top right", "L": "left", "R": "right", "BL": "bottom left", "B": "bottom", "BR": "bottom right"}
 SLIDER = {"L": "left end", "M": "middle", "R": "right end", "O": "knob", "T": "empty slot"}
 SLOT = {"LEFT": "left end", "CNTR": "middle", "RGHT": "right end"}
+
+# Letter and digit sets, by the start of their codes.
+FONTS = {row.code: row.name for row in SETS}
 
 # Families of floors, ceilings and walls by the first letters of the code.
 FLOORS = [(re.compile(pattern), name, classification) for pattern, name, classification in (
@@ -209,6 +214,8 @@ def label(game, kind, code):
         rows = (row.strip().partition(" ") for row in SONGS.get(game, "").split(";"))
         name = next((name for song, _, name in rows if song == code.removeprefix("D_")), None)
         return Label(name, "music", None) if name else None
+    if kind == "font":
+        return Label(FONTS[code], None, None) if code in FONTS else None
     if kind == "room":
         return Label(SCREENS[code], None, SCREEN) if code in SCREENS else None
     if kind == "picture":

@@ -30,6 +30,7 @@ unknown file is imported as `unrecognised-<hash>`. Add-on WADs (PWADs) and WADs 
 | Moving floors and walls, such as nukage | One looping animation on each of their pictures (needs the game program) | ARCHIVE DECODED |
 | `DS…` sounds | WAV at the stored sample rate | ARCHIVE DECODED |
 | `D_…` music (MUS, or MIDI as in Freedoom) | MIDI with a piano roll and soundfonts | Notes and timing ARCHIVE DECODED; instruments are not the game's |
+| Letter and digit sets (`STCFN`, `STTNUM`, `STYSNUM`, `STGNUM`, `AMMNUM`, `WINUM`) | One font per set, which Create can write text with | Characters ARCHIVE DECODED; which character a picture shows is suggested; spacing ENGINE-SOURCE BACKED, except the spaces of the digit sets and the map mark digits (AUTHORED) |
 | `GENMIDI`, the game's 175 AdLib instruments | "AdLib · the game's own instruments" for each song | Instruments ARCHIVE DECODED; sound SYNTHETIC (own chip model) |
 
 Not read, and listed as unsupported: levels, PC speaker sounds (`DP…`), the Gravis UltraSound list
@@ -50,6 +51,11 @@ Not read, and listed as unsupported: levels, PC speaker sounds (`DP…`), the Gr
 - **Names, types and groups** come from ScummBucket's own list of what the codes show (`doom_names`). They are suggestions; the
   code stays in the name. An unknown code gets no invented name. Two types were added for this: `surface_texture` and
   `interface_picture`.
+- **Fonts** (`doom_fonts`). A WAD has no font format, every character is a picture. A set of at least ten becomes one font, and its
+  pictures leave the object list. **Use in Create** adds a text layer in the font's own colours. Lower-case text uses the capitals, as
+  in the game. The package is kept in `font-packages` in the settings folder, so scenes still find it after the game is imported again.
+- **General MIDI preview.** The Windows MIDI player does not find files whose path is longer than 127 characters, so a long one is
+  played from a copy in the temporary folder.
 - **AdLib music** (`doom_opl`). The instrument registers come from the WAD. The chip (YM3812) is our own model, and the way the
   game's sound library shares nine voices and turns volume and pitch into registers is ENGINE-SOURCE BACKED (read in
   Chocolate Doom, written in our own way). A song takes up to about a minute the first time and is then kept beside the Workbench
@@ -113,6 +119,14 @@ The owner tried the first version on Windows and liked it.
 
 Not checked: Doom (1) and its program, other versions of `DOOM2.EXE`, the animations beside a running game, wall textures against a
 running game, and this round's sound by ear.
+
+## Checks (30 December 2026, second round, Linux cloud session)
+
+| Check | Result |
+| --- | --- |
+| Import of the same `DOOM2.WAD` and `DOOM2.EXE` | 1,504 assets, six of them fonts (119 characters). 0 objects unclassified |
+| Workbench (virtual display) | The fonts shown in Explore; text in the small red letters over the title screen in Create; a FluidR3 soundfont version made in 8 seconds |
+| **Not checked** | General MIDI sound on Windows by ear |
 
 ## Deferred
 

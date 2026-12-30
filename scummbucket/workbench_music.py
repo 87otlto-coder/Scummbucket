@@ -12,13 +12,16 @@ Indexes live outside Git in the Workbench settings folder
   with the Special Edition opt-in (docs/SPECIAL_EDITION_PARKED.md).
 """
 
+from hashlib import sha256
 from pathlib import Path
 import re
 import sys
+import tempfile
 
 from .music_labels import TAG_NAMES, game_file_view, load_labels
 
 ROLE = re.compile(r"(?:music_midi_(?P<tag>[A-Z]{3})|se_(?P<bank>original|new)_(?P<stream>\d+))")
+MCI_PATH = 127
 GM_APPROXIMATION = "General MIDI approximation (not the game's instruments)"
 
 
@@ -98,6 +101,23 @@ class MusicLibrary:
         return prepare(document, entry, int(match["stream"]), match["bank"], cache)
 
 
+def short_copy(path, folder=None):
+    """``path``, or a copy of the file under a short name when the path is too long for the Windows MIDI player.
+
+    MCI answers "Cannot find the specified file" for a path of more than 127 characters, and a library's own MIDI files, in two folders
+    named after fingerprints, are longer than that."""
+    path = Path(path)
+    if len(str(path)) <= MCI_PATH:
+        return path
+    data = path.read_bytes()
+    folder = Path(folder or Path(tempfile.gettempdir()) / "ScummBucket-midi")
+    folder.mkdir(parents=True, exist_ok=True)
+    target = folder / f"{sha256(data).hexdigest()[:16]}{path.suffix}"
+    if not target.is_file() or target.read_bytes() != data:
+        target.write_bytes(data)
+    return target
+
+
 class MidiPlayer:
     """Play a MIDI file through the Windows MCI sequencer."""
 
@@ -121,7 +141,8 @@ class MidiPlayer:
 
     def play(self, path):
         self.stop()
-        self._send(f'open "{Path(path)}" type sequencer alias {self.alias}')
+        path = short_copy(path)
+        self._send(f'open "{path}" type sequencer alias {self.alias}')
         self.active = True
         self._send(f"play {self.alias}")
 

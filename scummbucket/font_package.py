@@ -352,6 +352,17 @@ def export_bmfont(package, output_fnt, *, colours=None):
 
 # -- Windows fonts (.ttf) ------------------------------------------------------------------------
 
+def default_windows_family(package):
+    """The font name to suggest: the package's own ``family``, else one from its game and number."""
+    from .font_studio import default_family
+
+    provenance, edited = package["provenance"], bool(package["provenance"].get("edits"))
+    own = package.get("family")
+    if own:
+        return own[:31 - len(" Edited")].strip() + " Edited" if edited else own
+    return default_family(provenance["game"], provenance["font_id"], edited=edited)
+
+
 def windows_font(package, *, family=None):
     """``(ttf bytes, report)``: a TrueType font Windows 11 can install with a double click.
 
@@ -359,13 +370,15 @@ def windows_font(package, *, family=None):
     a TTF draws in one colour). Characters follow the package's Unicode map, so with the suggested
     ASCII map typing ``A`` in any Windows program draws the game's ``A``. One em is the declared
     line height, so the font is pixel-exact at that size in pixels and at whole multiples of it."""
-    from .font_studio import check_family, default_family, outline_font
+    from .font_studio import check_family, outline_font
 
     validate(package)
     provenance = package["provenance"]
-    edited = bool(provenance.get("edits"))
-    family = check_family(family or default_family(provenance["game"], provenance["font_id"], edited=edited))
+    family = check_family(family or default_windows_family(package))
     font, mapping = font_of(package), mapping_of(package)
+    ink = package.get("ink_slots")
+    if ink is not None:         # a font with shaded letters names the slots that are the letter itself
+        font["glyphs"] = [dict(glyph, slots=bytes(slot if slot in ink else 0 for slot in glyph["slots"])) for glyph in font["glyphs"]]
     height = font["font_height"]
     ascii_count = sum(1 for value in mapping.values() if 32 <= value <= 126)
     private = sum(1 for value in mapping.values() if 0xE000 <= value <= 0xF8FF)
@@ -381,7 +394,8 @@ def windows_font(package, *, family=None):
               "line_height_px": height, "units_per_em": max(16, height * 64),
               "pixel_exact_sizes_px": [height * n for n in (1, 2, 3, 4)],
               "pixel_exact_sizes_pt_at_100_percent": [height * n * 3 / 4 for n in (1, 2, 3, 4)],
-              "colour": "monochrome silhouette (any non-transparent slot is filled)",
+              "colour": "monochrome silhouette (any non-transparent slot is filled)" if ink is None else
+              "monochrome silhouette without the letters' dark edge (AUTHORED choice of colour slots)",
               "kerning": "not written (classic SCUMM fonts have none; user kerning applies to BMFont and Create only)",
               "evidence": {"glyph_shapes": provenance["glyphs"], "unicode_mapping": provenance["unicode_mapping"],
                            "baseline": "AUTHORED (declared height)",
@@ -412,7 +426,19 @@ def export_windows_font(package, output, *, family=None):
 
 
 def export_windows_fonts(archive, output_dir, *, suggest_ascii=True):
-    """Every font of a game as Windows ``.ttf`` files in a new folder, plus ``manifest.json``.
+    """Every font of a SCUMM game as Windows ``.ttf`` files in a new folder, plus ``manifest.json``."""
+    def package(row):
+        return package_from_font(archive.font(row), game=archive.game, edition=archive.edition, font_id=row["id"],
+                                 resource_sha256=row.get("sha256"), suggest_ascii=suggest_ascii)
+
+    return write_windows_fonts([(row["id"], lambda row=row: package(row)) for row in archive.fonts()], output_dir, {
+        "game": archive.game, "edition": archive.edition, "sources": archive.sources,
+        "unicode_mapping": "explicit map plus suggested ASCII 32-126" if suggest_ascii
+        else "explicit map and reversible private-use defaults"})
+
+
+def write_windows_fonts(fonts, output_dir, facts):
+    """``fonts``: ``[(font id, function that gives its package)]``; ``facts`` go into ``manifest.json``.
 
     Fonts that fail are listed with their error; the others are still written."""
     from tempfile import TemporaryDirectory
@@ -426,21 +452,15 @@ def export_windows_fonts(archive, output_dir, *, suggest_ascii=True):
     with TemporaryDirectory(prefix=".fonts-", dir=output_dir.parent) as temporary:
         staged = Path(temporary) / "fonts"
         staged.mkdir()
-        for row in archive.fonts():
-            font_id = row["id"]
+        for font_id, package in fonts:
             try:
-                package = package_from_font(archive.font(row), game=archive.game, edition=archive.edition,
-                                            font_id=font_id, resource_sha256=row.get("sha256"),
-                                            suggest_ascii=suggest_ascii)
-                data, report = windows_font(package)
+                data, report = windows_font(package())
                 name = f"{report['family']}.ttf"
                 _write_new_verified(staged / name, data)
                 rows.append(dict(report, file=name, font_id=font_id, status="success"))
             except (OSError, ValueError, KeyError) as exc:
                 rows.append({"font_id": font_id, "status": "failed", "error": str(exc)})
-        manifest = {"schema": "scummbucket-windows-fonts/1", "game": archive.game, "edition": archive.edition,
-                    "sources": archive.sources, "unicode_mapping": "explicit map plus suggested ASCII 32-126"
-                    if suggest_ascii else "explicit map and reversible private-use defaults",
+        manifest = {"schema": "scummbucket-windows-fonts/1", **facts,
                     "install": "Select the .ttf files in Explorer, right-click and choose Install "
                                "(or Install for all users).",
                     "summary": {"success": sum(r["status"] == "success" for r in rows),

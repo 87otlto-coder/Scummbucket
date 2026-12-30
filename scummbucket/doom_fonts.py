@@ -15,6 +15,7 @@ import re
 
 from PIL import Image
 
+from .doom_wad import TITLES
 from .font_package import package_from_font
 
 MINIMUM = 10                # fewer pictures than this are not a set: they stay single pictures
@@ -31,6 +32,7 @@ SETS = (
 NAMES = {row.code: row.name for row in SETS}
 LETTERS, MARKS = "STCFN", "AMMNUM"
 SPACE = 4                   # pixels, in the letter set
+SHADOW = 84                 # of 255: a colour with no brighter part than this is a letter's dark edge, not the letter
 BAR = 121                   # STCFN121 shows a vertical bar, not a y
 
 
@@ -103,6 +105,22 @@ def package(row, font, *, game, edition, number, palette):
         "; lower-case letters are the capitals, as the game writes them" if row.code == LETTERS else ""))
     result["provenance"]["spacing"] = ("AUTHORED" if row.code == MARKS else "ENGINE-SOURCE BACKED"
                                        + ("" if row.code == LETTERS else "; the space is AUTHORED"))
+    return result
+
+
+def for_windows(font):
+    """A copy of the font package ``font`` ready for Windows fonts, which have one colour: its name, and the colour slots to draw.
+
+    Doom's letters have a dark edge that fills the gaps between them. Leaving it out keeps them readable (AUTHORED); a font with a
+    character that has no other colour keeps every slot."""
+    colours = font["font"]["raw_color_map"]
+    palette = bytes.fromhex(font["palette"])
+    ink = {slot for slot, index in enumerate(colours) if slot and max(palette[index * 3:index * 3 + 3]) >= SHADOW}
+    drawn = [set(bytes.fromhex(glyph["slots"])) - {0} for glyph in font["font"]["glyphs"]]
+    game = TITLES.get(font["provenance"]["game"], "Doom").replace(": Phase", "")
+    result = dict(font, family=f"{game} {font['name'].removeprefix('Doom · ')}"[:31].strip())
+    if all(slots & ink for slots in drawn if slots):
+        result["ink_slots"] = sorted(ink)
     return result
 
 

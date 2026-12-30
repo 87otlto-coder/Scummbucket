@@ -1,5 +1,6 @@
 """Doom's letter and digit sets as fonts, and the MIDI player's long paths. Made-up data only."""
 
+import importlib.util
 import sys
 import tempfile
 from pathlib import Path
@@ -81,6 +82,57 @@ class FontTests(unittest.TestCase):
         rows = {row["display_name"]: row for row in overlay_rows(catalogue)}
         self.assertEqual(set(rows), {"Small red letters · STCFN", "Between levels digits · WINUM"})
         self.assertIn("11 characters: - 0 1", rows["Between levels digits · WINUM"]["description"])
+
+
+class WindowsFontTests(unittest.TestCase):
+    """The letters have a dark edge in palette colour 200 of a made-up palette."""
+
+    def package(self, edge):
+        from collections import namedtuple
+        from scummbucket import doom_fonts
+
+        lump, picture = namedtuple("Lump", "name"), namedtuple("Picture", "width height left top pixels alpha")
+        palette = bytearray(768)
+        palette[100 * 3], palette[200 * 3] = 255, 67
+        middle = 200 if edge == "only" else 100
+        rows = [(lump(f"WINUM{digit}"), picture(3, 3, 0, 0, bytes([200] * 4 + [middle] + [200] * 4), b"\xff" * 9)) for digit in range(10)]
+        (row, glyphs), = doom_fonts.collect(rows)
+        return doom_fonts.for_windows(doom_fonts.package(row, doom_fonts.build(row, glyphs), game="doom2", edition="1.9", number=5,
+                                                         palette=bytes(palette)))
+
+    def test_the_dark_edge_is_left_out_unless_nothing_would_remain(self):
+        self.assertEqual(self.package("round")["ink_slots"], [1])
+        self.assertNotIn("ink_slots", self.package("only"))
+
+    def test_names_fit_windows(self):
+        from scummbucket import font_package as fp
+
+        package = self.package("round")
+        self.assertEqual(fp.default_windows_family(package), "Doom II Between levels digits")
+        edited = fp.default_windows_family(fp.set_pixels(package, ord("1"), {(0, 0): 1}))
+        self.assertTrue(edited.endswith(" Edited") and len(edited) <= 31, edited)
+
+    @unittest.skipUnless(importlib.util.find_spec("fontTools"), "fontTools not installed")
+    def test_the_ttf_draws_the_letter_without_its_edge(self):
+        from io import BytesIO
+        from fontTools.ttLib import TTFont
+        from scummbucket import font_package as fp
+
+        data, report = fp.windows_font(self.package("round"))
+        font = TTFont(BytesIO(data))
+        glyph = font["glyf"][font.getBestCmap()[ord("7")]]
+        self.assertEqual((glyph.xMin, glyph.yMin, glyph.xMax, glyph.yMax), (64, 64, 128, 128))      # the middle pixel of three
+        self.assertEqual(font["hmtx"][font.getBestCmap()[ord("7")]][0], 3 * 64)
+        self.assertIn("without the letters' dark edge", report["colour"])
+
+    @unittest.skipUnless(importlib.util.find_spec("fontTools"), "fontTools not installed")
+    def test_all_fonts_go_into_one_folder(self):
+        from scummbucket import font_package as fp
+
+        with tempfile.TemporaryDirectory() as folder:
+            manifest = fp.write_windows_fonts([("font:5", lambda: self.package("round"))], Path(folder) / "fonts", {"game": "doom2"})
+            self.assertEqual((manifest["game"], manifest["summary"]), ("doom2", {"success": 1, "failed": 0}))
+            self.assertTrue((Path(folder) / "fonts" / "Doom II Between levels digits.ttf").is_file())
 
 
 class MidiPathTests(unittest.TestCase):

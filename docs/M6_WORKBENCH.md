@@ -164,6 +164,7 @@ AdLib, Roland MT-32, and PC Speaker auditions in either edition.
   one colour and is pixel-exact at its line height in pixels and whole
   multiples (an 8 px font at 6, 12 or 18 pt at 100 % scaling). Command line:
   `python -m scummbucket windows-fonts <game folder> --output-dir <new folder>`.
+  Doom fonts work the same way in Font Studio, but not on the command line.
 
 ## Error reporting
 

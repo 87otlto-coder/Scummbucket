@@ -13,12 +13,13 @@ from .archive_v4 import read_members
 from .asset_library import source_fingerprints
 from .asset_media import confined_path
 from .font_decode import preview_colors, render_glyph_run
+from .font_package import mapping_of
 from .font_studio import character_mapping, export_native_font, find_font
 from .inspector import _read_pair
 from .mi2_audio_render import HARDWARE_NAMES, audition_wav, render_hardware
 from .object_relationship_audit import audit_v5
 from .workbench_import import checked_archive
-from .workbench_font_tools import add_font_tools
+from .workbench_font_tools import add_font_tools, own_colours
 
 
 def matching_archive(source, asset, library):
@@ -99,7 +100,8 @@ def font_text_codes(native, text, supplied):
     return [reverse[char] for char in text]
 
 
-def font_dialog(app, asset, metadata, archive, native):
+def font_dialog(app, asset, metadata, archive, native, *, package=None, export_all=None):
+    """Font Studio. ``package``: a font without an original archive to read (Doom), shown and exported from its font package."""
     dialog = tk.Toplevel(app.root)
     dialog.title(f"Font Studio · {asset.key}")
     dialog.transient(app.root)
@@ -116,10 +118,11 @@ def font_dialog(app, asset, metadata, archive, native):
     message = tk.StringVar()
     formats = {kind: tk.BooleanVar(value=False) for kind in ("ttf", "otf")}
     shades, _ = preview_colors(native["bits_per_pixel"])
-    colors = {index: [shade] * 3 for index, shade in enumerate(shades)}
+    colors = own_colours(package) or {index: [shade] * 3 for index, shade in enumerate(shades)}
+    characters = {str(code): chr(value) for code, value in mapping_of(package).items()} if package else None
 
     def selection():
-        supplied = json.loads(Path(mapping.get()).read_bytes()) if mapping.get() else None
+        supplied = json.loads(Path(mapping.get()).read_bytes()) if mapping.get() else characters
         value = font_text_codes(native, text.get(), supplied) if text.get() else codes.get().split()
         if len(value) > 128:
             raise ValueError("Enter at most 128 source codes")
@@ -181,15 +184,17 @@ def font_dialog(app, asset, metadata, archive, native):
     ttk.Button(panel, text="Preview glyphs", command=render).pack(anchor="w", pady=4)
     preview.pack(anchor="w", pady=6)
     extras = ttk.Frame(panel)
-    extras.pack(fill="x")
+    if package is None:
+        extras.pack(fill="x")
     for kind, flag in formats.items():
         ttk.Checkbutton(extras, text=kind.upper(), variable=flag).pack(side="left")
     ttk.Button(extras, text="Unicode map…", command=choose_mapping).pack(side="left", padx=4)
     ttk.Label(panel, textvariable=mapping).pack(anchor="w")
     button = ttk.Button(panel, text="Export glyph package…", command=export)
-    button.pack(anchor="w", pady=4)
+    if package is None:
+        button.pack(anchor="w", pady=4)
     ttk.Label(panel, textvariable=message, wraplength=500).pack(anchor="w")
-    add_font_tools(app, dialog, panel, asset, metadata, archive, native, mapping, message)
+    add_font_tools(app, dialog, panel, asset, metadata, archive, native, mapping, message, package=package, export_all=export_all)
     render()
 
 

@@ -13,6 +13,10 @@ dist/
 *.000
 *.001
 *.zip
+*.wad
+*.WAD
+*.mus
+*.op2
 *.pak
 *.GRA
 *.ROM

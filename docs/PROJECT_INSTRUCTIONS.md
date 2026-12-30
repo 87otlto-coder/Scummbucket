@@ -13,6 +13,8 @@ The ultimate goal is to extract, inspect, reconstruct, preview and export origin
 
 The project must support faithful extraction first, with asset-level HD scaling and more advanced reconstruction added incrementally. It is not intended to replace ScummVM.
 
+Non-SCUMM formats may be added as small, separately approved importers that prove the engine and Workbench are reusable. They do not displace Monkey Island work.
+
 ## Non-Negotiable Rules
 
 ### 1. Evidence over assumptions

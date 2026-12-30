@@ -6,7 +6,7 @@ CHANNEL_COLOURS = ("#f0b36d", "#6dc3f0", "#9be07a", "#e07a9b", "#c39bf0", "#f0e0
                    "#8aa3f0", "#d4f06d", "#f06d9b", "#6df09b", "#b0b0b0", "#f0c8c8", "#a0d0d0", "#d0a0d0")
 BLACK_KEYS = {1, 3, 6, 8, 10}
 HARDWARE_TAGS = {"adlib": "ADL", "mt32": "ROL", "pcspk": "SPK"}
-ROLES = (re.compile(r"music_midi_(?P<tag>[A-Z]{3})"), re.compile(r"music_sf_[0-9a-f]{8}_(?P<tag>[A-Z]{3})"),
+ROLES = (re.compile(r"music_midi_(?P<tag>[A-Z]{3})"), re.compile(r"music_(?:sf_[0-9a-f]{8}|opl)_(?P<tag>[A-Z]{3})"),
          re.compile(r"audio_(?P<hardware>adlib|mt32|pcspk)(?:_.*)?"))
 
 

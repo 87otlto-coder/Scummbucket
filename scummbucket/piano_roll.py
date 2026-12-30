@@ -42,8 +42,10 @@ def _vlq(data, cursor):
             return value, cursor
 
 
-def parse(data):
-    """The ``Roll`` of an SMF; ``ValueError`` when ``data`` is not a readable MIDI file."""
+def messages(data):
+    """Every channel message of an SMF, as ``(seconds, status byte, first, second)`` in playing order.
+
+    ``ValueError`` when ``data`` is not a readable MIDI file."""
     if data[:4] != b"MThd" or len(data) < 14:
         raise ValueError("Not a Standard MIDI File")
     count = int.from_bytes(data[10:12], "big")
@@ -81,10 +83,8 @@ def parse(data):
                     status, at = byte, at + 1
                 if status is None:
                     raise ValueError("MIDI data starts without a status byte")
-                kind, channel = status >> 4, status & 0x0F
-                width = 1 if kind in (0xC, 0xD) else 2
-                if kind in (0x8, 0x9):
-                    events.append((tick, channel, track[at], track[at + 1] if kind == 0x9 else 0))
+                width = 1 if status >> 4 in (0xC, 0xD) else 2
+                events.append((tick, status, track[at], track[at + 1] if width == 2 else 0))
                 at += width
     except IndexError as exc:
         raise ValueError("The MIDI file is cut short") from exc
@@ -100,20 +100,27 @@ def parse(data):
         return total + (tick - last_tick) * tempo / division / 1e6
 
     events.sort(key=lambda row: row[0])
+    return [(seconds(tick), *rest) for tick, *rest in events]
+
+
+def parse(data):
+    """The ``Roll`` of an SMF; ``ValueError`` when ``data`` is not a readable MIDI file."""
+    events = [(at, status & 15, pitch, velocity if status >> 4 == 0x9 else 0)
+              for at, status, pitch, velocity in messages(data) if status >> 4 in (0x8, 0x9)]
     open_notes, notes = {}, []
-    for tick, channel, pitch, velocity in events:
+    for at, channel, pitch, velocity in events:
         key = channel, pitch
         if velocity:
             if key in open_notes:  # retriggered without a note-off: close the earlier one
                 started, loudness = open_notes.pop(key)
-                notes.append(Note(seconds(started), seconds(tick), channel, pitch, loudness))
-            open_notes[key] = tick, velocity
+                notes.append(Note(started, at, channel, pitch, loudness))
+            open_notes[key] = at, velocity
         elif key in open_notes:
             started, loudness = open_notes.pop(key)
-            notes.append(Note(seconds(started), seconds(tick), channel, pitch, loudness))
-    end = seconds(events[-1][0]) if events else 0.0
+            notes.append(Note(started, at, channel, pitch, loudness))
+    end = events[-1][0] if events else 0.0
     for (channel, pitch), (started, loudness) in open_notes.items():
-        notes.append(Note(seconds(started), max(end, seconds(started)), channel, pitch, loudness))
+        notes.append(Note(started, max(end, started), channel, pitch, loudness))
     notes.sort(key=lambda note: (note.start, note.channel, note.pitch))
     return Roll(tuple(notes), max([end, *(note.end for note in notes)]))
 

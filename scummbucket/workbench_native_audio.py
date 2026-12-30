@@ -11,6 +11,7 @@ import tkinter as tk
 from tkinter import filedialog, ttk
 
 from . import native_audio
+from .doom_import import SOUND_ROLE, is_doom
 
 TOOLS_KEY = "native_audio_tools"
 MIDI_KEY = "show_approximate_midi"
@@ -79,6 +80,8 @@ def folder_for(workbench, label):
     if label not in workbench.import_info or label not in workbench.editions:
         return None
     game, edition = workbench.editions[label]
+    if is_doom(game):
+        return None         # its sounds are stored as samples; there is nothing to render
     library = workbench.libraries[label]
     return native_audio.library_folder(workbench.preferences.path.parent, game, edition,
                                        library.catalogue_digest(game, edition), library.archive_sources(game, edition))
@@ -268,6 +271,8 @@ def wav_note(library, asset_id, role):
     """Provenance line for a native WAV: hardware, how it ends, and (MI2 music) that it is standalone."""
     if not role.startswith("audio_"):
         return None
+    if role == SOUND_ROLE:
+        return "Digital sound effect stored in the WAD, ARCHIVE DECODED"
     hardware, _, token = role.removeprefix("audio_").partition("_")
     from .mi2_audio_render import HARDWARE_NAMES
 

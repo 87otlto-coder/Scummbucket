@@ -6,7 +6,7 @@ SCHEMA = "scummbucket-semantic-overlay/1"
 CLASSIFICATIONS = frozenset({
     "character", "character_component", "creature", "prop", "prop_or_component",
     "interactive_scenery", "room_variant_component",
-    "animated_prop", "environmental_effect", "special_purpose_sprite", "music", "sound_effect", "unclassified",
+    "animated_prop", "environmental_effect", "special_purpose_sprite", "surface_texture", "interface_picture", "music", "sound_effect", "unclassified",
 })
 VERIFICATION = frozenset({"unverified", "suggested", "verified"})
 # Producers can check this set before they write a field that an older ScummBucket would reject.

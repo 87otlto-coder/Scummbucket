@@ -110,7 +110,7 @@ class SourceLibrary:
                 raise ValueError(f"{asset.key} / {role} has no provenance")
             context["selection"] = provenance
             context["resource_sha256"] = media["sha256"]
-            context["palette"] = {"context": "colours baked into the bridge frames", "room": None}
+            context["palette"] = {"context": record["metadata"].get("palette") or "colours baked into the bridge frames", "room": None}
         elif match:
             _, preview = self.library.open_scene_package(*self.identity, path)
             if len(preview.entities) != 1 or len(preview.entities[0][2]) != 1:
@@ -138,7 +138,7 @@ class SourceLibrary:
                                   if row.get("tag", "").casefold() == role), None)
             context["resource"] = metadata.get("source") or decoded_state or metadata
             context["resource_sha256"] = context["resource"].get("sha256", media["sha256"])
-            context["palette"] = {"context": "source room colours baked into decoded image",
+            context["palette"] = {"context": metadata.get("palette") or "source room colours baked into decoded image",
                                   "room": metadata.get("room")}
         self.sequences[key] = sequence, context
         return self.sequences[key]

@@ -5,6 +5,8 @@ underlying catalogue, resource IDs, archive provenance and playback
 packages stay intact. The six primary values are `character`,
 `creature`, `animated_prop`, `environmental_effect`, `special_purpose_sprite`
 and `unclassified`.
+The Doom import adds `surface_texture` (walls and floors) and `interface_picture`
+(status bar, menus).
 Unknown assets have no display name and report `unclassified` with
 `unverified` status. A COST header supplies no semantic evidence.
 

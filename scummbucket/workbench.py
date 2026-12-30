@@ -7,6 +7,7 @@ from fractions import Fraction
 from concurrent.futures import ThreadPoolExecutor
 import json
 import os
+import shutil
 from pathlib import Path
 from queue import Empty, SimpleQueue
 import time
@@ -42,8 +43,9 @@ from .special_edition_settings import enabled as special_edition_enabled
 from .workbench_playback import MODES, ROOM_TRACKS, filter_room, room_component_rows
 from .role_facing import is_mirrored
 from .room_objects import load_inventory as load_room_objects, semantic_overlay as room_object_overlay
+from .doom_import import PACKAGE_ROLE, is_doom
 from .workbench_descriptions import overlays as generated_descriptions
-from . import piano_roll, soundfonts, workbench_roll as roll_view, workbench_soundfonts
+from . import doom_adlib, piano_roll, soundfonts, workbench_roll as roll_view, workbench_soundfonts
 from .workbench_tree import SORTS, VIEWS as TREE_VIEWS, layout as tree_layout, sort_rows
 from .workbench_phases import apply_phase, default_phase, phase_options, restarted_scripts
 from .workbench_room_overrides import apply_actor_overrides, filter_runs, room_camera, room_override
@@ -56,10 +58,11 @@ from .workbench_room_kit import (ARRANGEMENTS, DEFAULT_ARRANGEMENT, KIT_ROLE, cl
                                  kit_configuration, shared_boxes, typical_arrangement,
                                  multi_state_objects, suggested_keyframes)
 from .object_states import FOLDER as OBJECT_STATES_FOLDER, ObjectStateLibrary, entered_arrangement
-from .workbench_import import OutdatedImport, build_import, checked_archive, import_receipt
+from .workbench_pickers import AnimationPickers
+from .workbench_import import OutdatedImport, Step, build_import, checked_archive, import_receipt
 from .workbench_editor import SceneEditor, load_room, load_room_mask
 from .workbench_assets import (
-    no_media_note,
+    BUNDLE_ROLE_PREFIX, no_media_note,
     CATEGORIES, DIRECTION, GAMES, UNKNOWN_KINDS, Preferences, asset_name, coverage_summary, default_option, load_costume_motion, functional_coverage, inspector_sections, list_key, matches, media_options, natural_key, open_preview,
 )
 
@@ -138,6 +141,8 @@ class Workbench:
         self.records = {}
         self.editions = {}
         self.executor = ThreadPoolExecutor(max_workers=2)
+        # Previews have workers of their own: checking the saved libraries at the start can keep the others busy for minutes.
+        self.preview_executor = ThreadPoolExecutor(max_workers=2)
         self.jobs = []
         self.errors = []
         self.log_path = preferences.path.with_suffix(".errors.log")
@@ -350,6 +355,7 @@ class Workbench:
         self.retry_role = None
         preview = ttk.Frame(center)
         preview.pack(fill="both", expand=True, padx=8)
+        self.pickers = AnimationPickers(center, self.choose_role, fill="x", before=preview)
         preview.rowconfigure(0, weight=1)
         preview.columnconfigure(0, weight=1)
         self.canvas = tk.Canvas(preview, bg="#111217", highlightthickness=0)
@@ -522,6 +528,11 @@ class Workbench:
         def complete(result):
             self.restore_future = None
             verified, errors, locked = result
+            # An import during this check replaces its game's saved library: the old one is not missing, it is not wanted any more.
+            saved = {str(Path(row.get("path", "")).resolve()) for row in self.preferences.data["libraries"].values()}
+            errors = [(path, error) for path, error in errors if str(Path(path).resolve()) in saved]
+            imported = set(self.editions.values()) - set(opened)
+            verified = [row for row in verified if row[2][1] not in imported]
             prior = self.paths.get(self.game.get())
             for path, receipt, prepared in verified:
                 if path not in self.paths.values():
@@ -668,6 +679,8 @@ class Workbench:
         inventory = load_room_objects(path)
         extra = (room_object_overlay(inventory),) if inventory else ()
         game, labels = document.get("game"), None
+        if is_doom(game):
+            self.music.add_catalogue(path, dict(document, edition=edition))
         found = self.music.indexes.get((game, edition))
         if found:
             labels = found[1]
@@ -819,7 +832,7 @@ class Workbench:
     def choose_game_files(self):
         menu = tk.Menu(self.root, tearoff=False)
         menu.add_command(label="Game folder…", command=self.choose_game_folder)
-        menu.add_command(label="Game file, ZIP or SE .pak…", command=self.choose_game_archive)
+        menu.add_command(label="Game file, ZIP, SE .pak or Doom .wad…", command=self.choose_game_archive)
         menu.add_command(label=workbench_bridge.MENU_LABEL, command=lambda: workbench_bridge.open_window(self))
         menu.add_separator()
         advanced = tk.Menu(menu, tearoff=False)
@@ -841,8 +854,8 @@ class Workbench:
 
     def choose_game_archive(self):
         path = filedialog.askopenfilename(
-            parent=self.root, title="Select an original DOS game file, ZIP or Special Edition .pak",
-            filetypes=(("DOS game files, ZIPs and SE paks", "*.lfl *.lec *.000 *.001 *.zip *.pak"),
+            parent=self.root, title="Select an original DOS game file, ZIP, Special Edition .pak or Doom .wad",
+            filetypes=(("DOS game files, ZIPs, SE paks and Doom WADs", "*.lfl *.lec *.000 *.001 *.zip *.pak *.wad"),
                        ("All files", "*.*")))
         if path:
             self.import_game(path)
@@ -873,6 +886,7 @@ class Workbench:
                 f"{receipt['unavailable_costume_selections']:,} unavailable costume selections. See Coverage."
                 + (f" Skipped {len(receipt['inaccessible_cache_folders'])} earlier import folder(s) Windows "
                    "would not let this account open." if receipt.get("inaccessible_cache_folders") else "")
+                + (f" Animations: {receipt['sprite_animations']}." if receipt.get("sprite_animations") else "")
                 + (f" {replaced[0]}" if replaced else ""))
 
         self.submit(f"Import original DOS game from {path}",
@@ -909,8 +923,8 @@ class Workbench:
         if event is not None:
             self.save_settings()
 
-    def submit(self, operation, action, completed, current=lambda: True, failed=None):
-        future = self.executor.submit(action)
+    def submit(self, operation, action, completed, current=lambda: True, failed=None, *, preview=False):
+        future = (self.preview_executor if preview else self.executor).submit(action)
         self.jobs.append((future, operation, completed, current, failed))
         return future
 
@@ -1273,6 +1287,7 @@ class Workbench:
                 asset_id, include_midi=not native_audio_ui.midi_hidden(self, asset_id) and (
                     not native or native_audio_ui.show_midi(self.preferences)),
                 include_special_edition=special_edition_enabled(self.preferences)))
+            self.options.extend(doom_adlib.options(self.records[asset_id]))
             _, _, entry = self.music.entry(asset_id)
             self.options.extend(soundfonts.options(self.preferences, (entry or {}).get("midi", [])))
         self.linked_rooms = {}
@@ -1330,6 +1345,7 @@ class Workbench:
         self.role.set("")
         if self.options:
             self.role.current(animated if animated is not None else default_option(self.options, motion))
+        self.pickers.load(self.records[asset_id] if asset_id else None, self.options)
         self.inspect()
         self.choose_media()
 
@@ -1344,6 +1360,8 @@ class Workbench:
         self.costume_palette_button.configure(state="normal" if kind == "costume" else "disabled")
         self.costume_init_button.configure(state="normal" if kind == "costume" and self.options else "disabled")
         studio = {"font": "Font Studio…", "sound": "Audio Studio…"}
+        if asset_id and is_doom(asset_id.game):
+            studio = {}         # the studios read SCUMM files
         if asset_id and asset_id.game == "monkey2":
             studio.update(room="Environmental evidence…", object="Environmental evidence…")
         self.export.configure(text="Export audio…" if kind == "sound" else "Export media")
@@ -1920,6 +1938,12 @@ class Workbench:
             self.role.current(self.retry_role)
             self.choose_media()
 
+    def choose_role(self, role):
+        """Show and play one entry of the media list, by its role (the animation boxes)."""
+        self.role.current([value for _, value, _ in self.options].index(role))
+        self.autoplay = self.asset_id
+        self.choose_media()
+
     def choose_media(self, event=None):
         self.retry_role = None
         self.retry_preview.pack_forget()
@@ -1955,6 +1979,13 @@ class Workbench:
             return
         self.preview_note.set("Loading and checking media…")
         asset_id, (_, role, _) = self.asset_id, self.options[index]
+        self.pickers.show(role)
+        if self.status.get().startswith("Making the AdLib"):
+            self.status.set("")
+        if doom_adlib.handles(role):
+            self.preview_note.set("Making the AdLib version. The first time takes up to a minute…")
+        elif soundfonts.handles(role):
+            self.preview_note.set("Making the soundfont version. The first time can take a minute…")
         library = self.library
         link = self.linked_rooms.get(role)
         catalogue = self.paths[self.game.get()]
@@ -1962,8 +1993,16 @@ class Workbench:
         archive = None
         override = self.costume_palettes.get(asset_id)
         initializer = self.costume_initializers.get((asset_id, role))
+        record = self.records[asset_id]
+
+        def adlib_progress(fraction):
+            if generation != self.generation:
+                raise doom_adlib.Stopped("Another preview was chosen")
+            self.import_progress.put(Step("Making the AdLib version…", fraction))
 
         def prepare():
+            if not current():
+                raise ValueError("Another preview was chosen")      # nobody sees this: it only leaves the queue sooner
             if archive:
                 if configuration:
                     scene, package, note = room_configuration_scene(
@@ -1994,6 +2033,9 @@ class Workbench:
                 return "costume", costume_playback(source.preview_selection(asset_id, role,
                                                                            palette_context=palette_context,
                                                                            initialize_with=initializer))
+            if doom_adlib.handles(role):
+                return "audio", doom_adlib.prepare(record, self.music, asset_id, role, self.preferences.path.parent / "adlib-renders",
+                                                   adlib_progress)
             if soundfonts.handles(role):
                 return "audio", soundfonts.prepare(self.preferences, self.music, asset_id, role,
                                                    self.preferences.path.parent / "soundfont-renders")
@@ -2028,7 +2070,7 @@ class Workbench:
 
             self.preview_future = self.submit(
                 f"Load static fallback for {asset_id.key}",
-                lambda: open_preview(library, asset_id, "room_layer"), show_static, current, fallback_failed)
+                lambda: open_preview(library, asset_id, "room_layer"), show_static, current, fallback_failed, preview=True)
 
         def completed(result):
             if result[0] == "static_only":
@@ -2048,7 +2090,7 @@ class Workbench:
                 return
         self.preview_future = self.submit(
             f"Load preview for {asset_id.game}/{asset_id.edition}/{asset_id.key} ({role})",
-            prepare, completed, current, preview_failed)
+            prepare, completed, current, preview_failed, preview=True)
 
     def show_media(self, result):
         kind, payload = result
@@ -2113,6 +2155,9 @@ class Workbench:
                     self.room_layers()
             else:
                 self.seek(0)
+                note = record["metadata"].get("bundle_origin_note")
+                if note:
+                    self.timing_note.set(note)
         elif kind == "image":
             view = self.room_camera_view(self.asset_id, payload) if record["kind"] == "room" else None
             self.image = payload.crop((view["x"], 0, view["x"] + view["width"], view["height"])) if view else payload
@@ -2140,7 +2185,10 @@ class Workbench:
             self.audio, rendition = payload
             role = self.options[self.role.current()][1]
             provenance = "Verified native rendition" if rendition else "Packaged WAV"
-            if soundfonts.handles(role):
+            if doom_adlib.handles(role):
+                provenance = doom_adlib.NOTE
+                self.status.set("The AdLib version is ready.")
+            elif soundfonts.handles(role):
                 provenance = soundfonts.note(self.preferences, role)
             elif self.music.handles(role):
                 provenance = "Special Edition recording decoded from your local banks (parked, opt-in)"
@@ -2162,7 +2210,10 @@ class Workbench:
         record = self.records[self.asset_id]
         if ((record["kind"] == "room" and (role == "room_layer" or suffix == ".zip"))
                 or (record["kind"] == "costume" and DIRECTION.fullmatch(role))
-                or (record["kind"] == "object" and role.startswith("im") and "_zp" not in role)):
+                or (record["kind"] == "object" and (
+                    role.startswith("im") and "_zp" not in role
+                    or suffix == ".zip" and role.startswith(BUNDLE_ROLE_PREFIX)))
+                or (record["kind"] == "font" and any(ref["role"] == PACKAGE_ROLE for ref in record.get("media", ())))):
             self.compose.configure(state="normal")
 
     def change_workspace(self, event=None):
@@ -2466,6 +2517,16 @@ class Workbench:
         _, role, _ = self.options[self.role.current()]
         record = self.records[asset]
         path = self.paths[self.game.get()]
+        if record["kind"] == "font":
+            # Projects find a font package by its path, and a library's folder goes away when the game is imported again.
+            package = self.library.media_path(asset, PACKAGE_ROLE)
+            kept = self.preferences.path.parent / "font-packages" / package.name
+            if not kept.is_file():
+                kept.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(package, kept)
+            self.editor.add_text_layer(kept)
+            self.tabs.select(self.create_tab)
+            return
         if record["kind"] != "room":
             source = SourceLibrary(path, self.library, (asset.game, asset.edition))
             self.editor.add_layer(asset, role, source=source)
@@ -2725,7 +2786,8 @@ class Workbench:
     def show_error_banner(self, summary):
         self.error_summary.set(summary)
         self.error_banner.pack(before=self.tabs, fill="x", padx=14, pady=(0, 6))
-        self.root.bell()
+        if not (self.audio and self.playing):       # Windows plays one sound at a time: the bell would cut the music off
+            self.root.bell()
 
     def show_errors(self):
         dialog = tk.Toplevel(self.root)
@@ -2776,6 +2838,7 @@ class Workbench:
             if callback is not None:
                 self.root.after_cancel(callback)
         self.executor.shutdown(wait=False, cancel_futures=True)
+        self.preview_executor.shutdown(wait=False, cancel_futures=True)
         workbench_bridge.stop(self)
         native_audio_ui.stop(self)  # renders in progress finish; the rest resumes next time
         self.root.destroy()

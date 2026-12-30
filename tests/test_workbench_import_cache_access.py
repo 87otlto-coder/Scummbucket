@@ -131,5 +131,31 @@ class RestoreLockedLibraryTests(unittest.TestCase):
             fake.mount.assert_not_called()
 
 
+    def test_an_import_during_the_start_check_does_not_leave_an_error(self):
+        """The import replaced the saved library while the check was still on its way to it."""
+        from scummbucket import workbench
+
+        with tempfile.TemporaryDirectory() as directory:
+            cache = Path(directory) / "game-libraries"
+            old, new = (cache / name / "catalogue.json" for name in ("old", "new"))
+            row = {"path": str(old), "edition": "1.9", "origin": "game-files"}
+            fake = mock.Mock()
+            fake.import_cache, fake.paths, fake.editions = cache, {}, {}
+            fake.game.get.return_value = "Doom II"
+            fake.preferences.data = {"libraries": {"a": row}}
+
+            def submit(label, prepare, complete, failed=None):
+                result = prepare()
+                fake.preferences.data = {"libraries": {"b": dict(row, path=str(new))}}
+                fake.paths["Doom II"], fake.editions["Doom II"] = new, ("doom2", "1.9")
+                complete(result)
+
+            fake.submit = submit
+            workbench.Workbench.restore_libraries(fake, (row,), str(old))
+            fake.report_error.assert_not_called()
+            fake.mount.assert_not_called()
+            fake.change_library.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -572,7 +572,8 @@ class SceneEditor(ttk.Frame):
         key = f"layer-{self.serial}"
         layer = Layer(f"Text ({source.package.get('name', 'font')})", source.asset,
                       [Waypoint(0, (x + width // 2, y + height // 3), TEXT_ROLE)], source=source.digest,
-                      text=dict(default_text_settings(sample), anchor="top"))
+                      text=dict(default_text_settings(sample), anchor="top",
+                                **({"colour": {"mode": "font"}} if source.package.get("default_colour") == "font" else {})))
         self.update_model(replace(self.model, layers=dict(self.model.layers, **{key: layer})), key)
         text_dialog(self, key)
 

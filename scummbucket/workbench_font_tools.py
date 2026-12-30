@@ -18,9 +18,11 @@ from .font_studio import character_mapping
 from .text_layer import talk_colour_presets
 
 
-def add_font_tools(app, dialog, panel, asset, metadata, archive, native, mapping, message):
-    """Add the tools row to Font Studio. ``mapping`` is the dialog's Unicode-map path variable."""
-    state = {"package": None}
+def add_font_tools(app, dialog, panel, asset, metadata, archive, native, mapping, message, *, package=None, export_all=None):
+    """Add the tools row to Font Studio. ``mapping`` is the dialog's Unicode-map path variable.
+
+    ``package``: a font that is a package already (Doom), with ``export_all(folder)`` for all fonts of its game; no ``archive`` then."""
+    state = {"package": package}
     palette_room = tk.StringVar(value="")
     ascii_map = tk.BooleanVar(value=True)
 
@@ -87,20 +89,17 @@ def add_font_tools(app, dialog, panel, asset, metadata, archive, native, mapping
                                               defaultextension=".fnt",
                                               initialfile=f"{asset.game}-{asset.key.replace(':', '-')}.fnt")
         if output:
-            report = fp.export_bmfont(current(), output)
+            report = fp.export_bmfont(current(), output, colours=own_colours(package))
             message.set(f"Wrote {report['fnt']} and {Path(report['png']).name}: {report['glyphs']} glyphs; "
                         f"base {report['base']} is {report['base_note']}; kerning: {report['kerning_note']}")
 
     def export_windows_font():
         from tkinter import simpledialog
-        from .font_studio import default_family
 
         package = current()
-        provenance = package["provenance"]
         family = simpledialog.askstring(
             "Windows font name", "Font name shown in Windows and Word (up to 31 letters, digits, spaces):",
-            parent=dialog, initialvalue=default_family(provenance["game"], provenance["font_id"],
-                                                       edited=bool(provenance.get("edits"))))
+            parent=dialog, initialvalue=fp.default_windows_family(package))
         if not family:
             return
         output = filedialog.asksaveasfilename(parent=dialog, title="Save Windows font (.ttf)",
@@ -115,7 +114,7 @@ def add_font_tools(app, dialog, panel, asset, metadata, archive, native, mapping
         if not parent:
             return
         output = Path(parent) / f"{asset.game}-windows-fonts"
-        manifest = fp.export_windows_fonts(archive, output, suggest_ascii=ascii_map.get())
+        manifest = export_all(output) if export_all else fp.export_windows_fonts(archive, output, suggest_ascii=ascii_map.get())
         failed = [str(row["font_id"]) for row in manifest["fonts"] if row["status"] != "success"]
         message.set(f"Wrote {manifest['summary']['success']} Windows fonts to {output}. Select the .ttf files "
                     "in Explorer, right-click and choose Install." +
@@ -182,7 +181,8 @@ def add_font_tools(app, dialog, panel, asset, metadata, archive, native, mapping
                            padding=6)
     tools.pack(fill="x", pady=(8, 0))
     row = ttk.Frame(tools)
-    row.pack(fill="x")
+    if package is None:         # a package has its palette and its characters already
+        row.pack(fill="x")
     ttk.Label(row, text="Palette from room").pack(side="left")
     ttk.Entry(row, textvariable=palette_room, width=5).pack(side="left", padx=4)
     ttk.Label(row, text="(for palette colours; blank = none)", foreground="#9a978f").pack(side="left")
@@ -210,6 +210,13 @@ def add_font_tools(app, dialog, panel, asset, metadata, archive, native, mapping
     return state
 
 
+def own_colours(package):
+    """``{slot: (r, g, b)}`` for a package that is drawn in its own colours, else None."""
+    from .text_layer import slot_colours
+
+    return slot_colours(package, {"mode": "font"}) if package and package.get("default_colour") == "font" else None
+
+
 def windows_font_message(report, output):
     sizes = ", ".join(f"{px} px" for px in report["pixel_exact_sizes_px"][:3])
     points = ", ".join(f"{pt:g} pt" for pt in report["pixel_exact_sizes_pt_at_100_percent"][:3])
@@ -230,11 +237,12 @@ def glyph_editor(parent, package, code, done, cell=18):
     slots = bytearray.fromhex(glyph["slots"])
     bpp = package["font"]["bits_per_pixel"]
     _, colours = preview_colors(bpp)
+    colours = {**dict(enumerate(colours)), **(own_colours(package) or {})}
     window = tk.Toplevel(parent)
     window.title(f"Glyph {code}")
     canvas = tk.Canvas(window, width=width * cell, height=height * cell, background="#3a3a3a", highlightthickness=0)
     canvas.pack(padx=8, pady=8)
-    paint = tk.IntVar(value=1)
+    paint = tk.IntVar(value=(package.get("ink_slots") or [1])[0])
     row = ttk.Frame(window)
     row.pack(fill="x", padx=8)
     ttk.Label(row, text="Slot").pack(side="left")

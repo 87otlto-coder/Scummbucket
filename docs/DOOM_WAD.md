@@ -54,6 +54,9 @@ Not read, and listed as unsupported: levels, PC speaker sounds (`DP…`), the Gr
 - **Fonts** (`doom_fonts`). A WAD has no font format, every character is a picture. A set of at least ten becomes one font, and its
   pictures leave the object list. **Use in Create** adds a text layer in the font's own colours. Lower-case text uses the capitals, as
   in the game. The package is kept in `font-packages` in the settings folder, so scenes still find it after the game is imported again.
+- **Windows fonts.** **Tools › Font Studio…** opens a Doom font, and **This font as .ttf…** or **All game fonts as .ttf…** writes
+  fonts that Windows 11 can install. They have one colour. Doom's letters have a dark edge that would fill the gaps between them, so
+  colours darker than a third of full brightness are left out (AUTHORED). The digit sets hold only digits and a few signs.
 - **General MIDI preview.** The Windows MIDI player does not find files whose path is longer than 127 characters, so a long one is
   played from a copy in the temporary folder.
 - **AdLib music** (`doom_opl`). The instrument registers come from the WAD. The chip (YM3812) is our own model, and the way the

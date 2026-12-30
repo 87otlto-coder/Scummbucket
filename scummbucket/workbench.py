@@ -43,7 +43,9 @@ from .special_edition_settings import enabled as special_edition_enabled
 from .workbench_playback import MODES, ROOM_TRACKS, filter_room, room_component_rows
 from .role_facing import is_mirrored
 from .room_objects import load_inventory as load_room_objects, semantic_overlay as room_object_overlay
+from .doom_fonts import for_windows
 from .doom_import import PACKAGE_ROLE, is_doom
+from .font_package import font_of, read_package, write_windows_fonts
 from .workbench_descriptions import overlays as generated_descriptions
 from . import doom_adlib, piano_roll, soundfonts, workbench_roll as roll_view, workbench_soundfonts
 from .workbench_tree import SORTS, VIEWS as TREE_VIEWS, layout as tree_layout, sort_rows
@@ -1361,7 +1363,8 @@ class Workbench:
         self.costume_init_button.configure(state="normal" if kind == "costume" and self.options else "disabled")
         studio = {"font": "Font Studio…", "sound": "Audio Studio…"}
         if asset_id and is_doom(asset_id.game):
-            studio = {}         # the studios read SCUMM files
+            # The studios read SCUMM files; a Doom font comes with a package that Font Studio can open.
+            studio = {"font": "Font Studio…"} if self.has_font_package(self.records[asset_id]) else {}
         if asset_id and asset_id.game == "monkey2":
             studio.update(room="Environmental evidence…", object="Environmental evidence…")
         self.export.configure(text="Export audio…" if kind == "sound" else "Export media")
@@ -1427,12 +1430,30 @@ class Workbench:
             self.costume_palettes[asset] = (room, source)
         self.choose_media()
 
+    @staticmethod
+    def has_font_package(record):
+        return record["kind"] == "font" and any(ref["role"] == PACKAGE_ROLE for ref in record.get("media", ()))
+
     def open_studio(self):
         asset, library = self.asset_id, self.library
         if asset is None:
             return
         record = self.records[asset]
-        if record["kind"] in {"font", "room", "object"}:
+        if self.has_font_package(record):
+            fonts = [key for key, row in self.records.items() if self.has_font_package(row)]
+
+            def read():
+                return {key: for_windows(read_package(library.media_path(key, PACKAGE_ROLE))[0]) for key in fonts}
+
+            def show(packages):
+                facts = {"game": asset.game, "edition": asset.edition, "sources": library.archive_sources(asset.game, asset.edition),
+                         "unicode_mapping": packages[asset]["provenance"]["unicode_mapping"]}
+                rows = [(key.key, lambda package=package: package) for key, package in packages.items()]
+                font_dialog(self, asset, record["metadata"], None, font_of(packages[asset]), package=packages[asset],
+                            export_all=lambda folder: write_windows_fonts(rows, folder, facts))
+
+            self.submit(f"Open Font Studio for {asset.key}", read, show)
+        elif record["kind"] in {"font", "room", "object"}:
             source = self.palette_archive(asset, library)
             if not source:
                 return
@@ -2213,7 +2234,7 @@ class Workbench:
                 or (record["kind"] == "object" and (
                     role.startswith("im") and "_zp" not in role
                     or suffix == ".zip" and role.startswith(BUNDLE_ROLE_PREFIX)))
-                or (record["kind"] == "font" and any(ref["role"] == PACKAGE_ROLE for ref in record.get("media", ())))):
+                or self.has_font_package(record)):
             self.compose.configure(state="normal")
 
     def change_workspace(self, event=None):

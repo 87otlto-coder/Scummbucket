@@ -54,10 +54,10 @@ SPRITE_NAME = re.compile(r"(.{4})([A-\]])([0-8])(?:([A-\]])([0-8]))?", re.S)
 # Kinds this reader names but does not read, with the reason shown to the user.
 DEFERRED = {"pc_speaker": "PC speaker sounds are not read",
             "level": "levels are not read",
-            "instruments": "instrument banks are not read", "demo": "recorded demos are not read",
+            "instruments": "Gravis UltraSound instrument lists are not read; the sounds themselves are not in the WAD", "demo": "recorded demos are not read",
             "text_screen": "the text-mode exit screen is not read"}
 EXACT = {"PLAYPAL": "palette", "COLORMAP": "colormap", "TEXTURE1": "wall_textures", "TEXTURE2": "wall_textures",
-         "PNAMES": "patch_names", "GENMIDI": "instruments", "DMXGUS": "instruments", "DMXGUSC": "instruments",
+         "PNAMES": "patch_names", "GENMIDI": "adlib_bank", "DMXGUS": "instruments", "DMXGUSC": "instruments",
          "ENDOOM": "text_screen"}
 PREFIXES = (("DS", "sound"), ("DP", "pc_speaker"), ("D_", "music"), ("DEMO", "demo"))
 
@@ -299,7 +299,13 @@ def _patch_names(data):
     return decode_patch_names(data)
 
 
-READERS = {"music": _music, "wall_textures": _recipes, "patch_names": _patch_names, "palette": decode_palettes, "colormap": decode_colormaps, "flat": decode_flat, "patch": decode_picture,
+def _bank(data):
+    from .doom_opl import decode_instruments
+
+    return decode_instruments(data)
+
+
+READERS = {"music": _music, "adlib_bank": _bank, "wall_textures": _recipes, "patch_names": _patch_names, "palette": decode_palettes, "colormap": decode_colormaps, "flat": decode_flat, "patch": decode_picture,
            "sprite": decode_picture, "sound": decode_sound}
 
 

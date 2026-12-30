@@ -44,7 +44,7 @@ from .role_facing import is_mirrored
 from .room_objects import load_inventory as load_room_objects, semantic_overlay as room_object_overlay
 from .doom_import import is_doom
 from .workbench_descriptions import overlays as generated_descriptions
-from . import piano_roll, soundfonts, workbench_roll as roll_view, workbench_soundfonts
+from . import doom_adlib, piano_roll, soundfonts, workbench_roll as roll_view, workbench_soundfonts
 from .workbench_tree import SORTS, VIEWS as TREE_VIEWS, layout as tree_layout, sort_rows
 from .workbench_phases import apply_phase, default_phase, phase_options, restarted_scripts
 from .workbench_room_overrides import apply_actor_overrides, filter_runs, room_camera, room_override
@@ -57,7 +57,8 @@ from .workbench_room_kit import (ARRANGEMENTS, DEFAULT_ARRANGEMENT, KIT_ROLE, cl
                                  kit_configuration, shared_boxes, typical_arrangement,
                                  multi_state_objects, suggested_keyframes)
 from .object_states import FOLDER as OBJECT_STATES_FOLDER, ObjectStateLibrary, entered_arrangement
-from .workbench_import import OutdatedImport, build_import, checked_archive, import_receipt
+from .workbench_pickers import AnimationPickers
+from .workbench_import import OutdatedImport, Step, build_import, checked_archive, import_receipt
 from .workbench_editor import SceneEditor, load_room, load_room_mask
 from .workbench_assets import (
     BUNDLE_ROLE_PREFIX, no_media_note,
@@ -351,6 +352,7 @@ class Workbench:
         self.retry_role = None
         preview = ttk.Frame(center)
         preview.pack(fill="both", expand=True, padx=8)
+        self.pickers = AnimationPickers(center, self.choose_role, fill="x", before=preview)
         preview.rowconfigure(0, weight=1)
         preview.columnconfigure(0, weight=1)
         self.canvas = tk.Canvas(preview, bg="#111217", highlightthickness=0)
@@ -876,6 +878,7 @@ class Workbench:
                 f"{receipt['unavailable_costume_selections']:,} unavailable costume selections. See Coverage."
                 + (f" Skipped {len(receipt['inaccessible_cache_folders'])} earlier import folder(s) Windows "
                    "would not let this account open." if receipt.get("inaccessible_cache_folders") else "")
+                + (f" Animations: {receipt['sprite_animations']}." if receipt.get("sprite_animations") else "")
                 + (f" {replaced[0]}" if replaced else ""))
 
         self.submit(f"Import original DOS game from {path}",
@@ -1276,6 +1279,7 @@ class Workbench:
                 asset_id, include_midi=not native_audio_ui.midi_hidden(self, asset_id) and (
                     not native or native_audio_ui.show_midi(self.preferences)),
                 include_special_edition=special_edition_enabled(self.preferences)))
+            self.options.extend(doom_adlib.options(self.records[asset_id]))
             _, _, entry = self.music.entry(asset_id)
             self.options.extend(soundfonts.options(self.preferences, (entry or {}).get("midi", [])))
         self.linked_rooms = {}
@@ -1333,6 +1337,7 @@ class Workbench:
         self.role.set("")
         if self.options:
             self.role.current(animated if animated is not None else default_option(self.options, motion))
+        self.pickers.load(self.records[asset_id] if asset_id else None, self.options)
         self.inspect()
         self.choose_media()
 
@@ -1925,6 +1930,12 @@ class Workbench:
             self.role.current(self.retry_role)
             self.choose_media()
 
+    def choose_role(self, role):
+        """Show and play one entry of the media list, by its role (the animation boxes)."""
+        self.role.current([value for _, value, _ in self.options].index(role))
+        self.autoplay = self.asset_id
+        self.choose_media()
+
     def choose_media(self, event=None):
         self.retry_role = None
         self.retry_preview.pack_forget()
@@ -1960,6 +1971,11 @@ class Workbench:
             return
         self.preview_note.set("Loading and checking media…")
         asset_id, (_, role, _) = self.asset_id, self.options[index]
+        self.pickers.show(role)
+        if self.status.get().startswith("Making the AdLib"):
+            self.status.set("")
+        if doom_adlib.handles(role):
+            self.preview_note.set("Making the AdLib version. The first time takes up to a minute…")
         library = self.library
         link = self.linked_rooms.get(role)
         catalogue = self.paths[self.game.get()]
@@ -1967,6 +1983,12 @@ class Workbench:
         archive = None
         override = self.costume_palettes.get(asset_id)
         initializer = self.costume_initializers.get((asset_id, role))
+        record = self.records[asset_id]
+
+        def adlib_progress(fraction):
+            if generation != self.generation:
+                raise doom_adlib.Stopped("Another preview was chosen")
+            self.import_progress.put(Step("Making the AdLib version…", fraction))
 
         def prepare():
             if archive:
@@ -1999,6 +2021,9 @@ class Workbench:
                 return "costume", costume_playback(source.preview_selection(asset_id, role,
                                                                            palette_context=palette_context,
                                                                            initialize_with=initializer))
+            if doom_adlib.handles(role):
+                return "audio", doom_adlib.prepare(record, self.music, asset_id, role, self.preferences.path.parent / "adlib-renders",
+                                                   adlib_progress)
             if soundfonts.handles(role):
                 return "audio", soundfonts.prepare(self.preferences, self.music, asset_id, role,
                                                    self.preferences.path.parent / "soundfont-renders")
@@ -2148,7 +2173,10 @@ class Workbench:
             self.audio, rendition = payload
             role = self.options[self.role.current()][1]
             provenance = "Verified native rendition" if rendition else "Packaged WAV"
-            if soundfonts.handles(role):
+            if doom_adlib.handles(role):
+                provenance = doom_adlib.NOTE
+                self.status.set("The AdLib version is ready.")
+            elif soundfonts.handles(role):
                 provenance = soundfonts.note(self.preferences, role)
             elif self.music.handles(role):
                 provenance = "Special Edition recording decoded from your local banks (parked, opt-in)"

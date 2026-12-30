@@ -28,7 +28,7 @@ MP3_LOOP_NOTE = ("MP3 adds silence at the start and end, so it will not loop sea
 
 def evidence_label(role):
     """The project's evidence label for one audio role of a sound."""
-    if role.startswith("music_sf_"):
+    if role.startswith(("music_sf_", "music_opl_")):
         return "SYNTHETIC"
     if role.startswith("audio_"):
         return EVIDENCE.get(role.removeprefix("audio_").partition("_")[0], "UNKNOWN")

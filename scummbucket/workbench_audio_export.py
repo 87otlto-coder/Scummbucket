@@ -4,7 +4,7 @@ from pathlib import Path
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
-from . import audio_encode, audio_mix, scene_export, sound_export, soundfonts
+from . import audio_encode, audio_mix, doom_adlib, scene_export, sound_export, soundfonts
 from . import workbench_native_audio as native_ui
 
 
@@ -182,7 +182,8 @@ def sound_versions(app, asset_id):
     rows = [(label, role) for label, role, suffix in media_options(record, app.preferences.annotation(asset_id))
             if suffix == ".wav"]
     _, _, entry = app.music.entry(asset_id)
-    return rows + [(label, role) for label, role, _ in soundfonts.options(app.preferences, (entry or {}).get("midi", []))]
+    return rows + [(label, role) for label, role, _ in (
+        *doom_adlib.options(record), *soundfonts.options(app.preferences, (entry or {}).get("midi", [])))]
 
 
 def export_sound_dialog(app, asset_id, role=None):
@@ -244,9 +245,12 @@ def export_sound_dialog(app, asset_id, role=None):
         app.status.set(f"Exporting {Path(output).name}…")
 
         def work():
-            source = (soundfonts.prepare(app.preferences, music, asset_id, chosen,
-                                         app.preferences.path.parent / "soundfont-renders")[0]
-                      if soundfonts.handles(chosen) else library.media_path(asset_id, chosen))
+            if doom_adlib.handles(chosen):
+                source = doom_adlib.prepare(record, music, asset_id, chosen, app.preferences.path.parent / "adlib-renders")[0]
+            elif soundfonts.handles(chosen):
+                source = soundfonts.prepare(app.preferences, music, asset_id, chosen, app.preferences.path.parent / "soundfont-renders")[0]
+            else:
+                source = library.media_path(asset_id, chosen)
             return sound_export.export_sound(source, output, kind, loop=loop, provenance=provenance, **settings)
 
         app.submit(f"Export audio to {output}", work,

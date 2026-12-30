@@ -153,17 +153,20 @@ them; nothing here is re-verified by this summary.
 
 ## Doom WAD importer (29 December 2026, P8)
 
-Owner's go-ahead: 29 December 2026. Details, checks and limits are in [DOOM_WAD](DOOM_WAD.md). All checks so far used Freedoom
-0.13.0 or made-up files; the owner's Doom and Doom II WADs have not been read.
+Owner's go-ahead: 29 December 2026. Details, checks and limits are in [DOOM_WAD](DOOM_WAD.md). Checked with Freedoom
+0.13.0 and, since 30 December, the owner's Doom II 1.9. Doom (1) has not been read.
 
 | Capability | Evidence | Level | Engine | Workbench | Deferred / notes |
 | --- | --- | --- | --- | --- | --- |
 | WAD reader and inventory: every entry decoded, or listed as unsupported or failed; editions known by hash | [DOOM_WAD](DOOM_WAD.md); `doom_wad`; `tests/test_doom_wad` | ARCHIVE DECODED | Implemented (CLI `wad`) | Exposed (Import game files…, Coverage) | PWADs and other games' WADs are refused |
 | Palettes, flats, wall patches, sprites with angles and mirrored views, full-screen and interface pictures | same; `doom_import`; `tests/test_doom_import` | ARCHIVE DECODED; PIXEL VERIFIED for the palette, one flat and one sprite; mirrored placement ENGINE-SOURCE BACKED | Implemented | Exposed (Explore, Create layers; full-screen pictures as rooms) | Only the first of 14 palettes is used |
 | `DS…` sound effects as WAV at their stored rate | same | ARCHIVE DECODED | Implemented | Exposed (playback, Export audio…, Create audio tracks) | Not compared by ear |
-| Sprite animation previews by view angle | same; `doom_animation` | Frames ARCHIVE DECODED; order and speed AUTHORED | Implemented | Exposed (Explore, Create) | The game's own order and timing are in its program, not the WAD. Deferred: needs the owner's EXE |
+| Sprite animations by name and view angle, from the owner's `DOOM2.EXE` beside the WAD | same; `doom_exe`, `doom_animation`; `tests/test_doom_program` | ARCHIVE DECODED; 1 s hold of a last picture AUTHORED. Without the EXE: order and speed AUTHORED | Implemented | Exposed (Animation and View boxes in Explore, Create) | Not compared with a running game; `DOOM.EXE` not tried |
+| Moving floors and walls | same | ARCHIVE DECODED | Implemented | Exposed (Explore, Create) | Needs the EXE |
+| Names, types and groups for Doom's codes | same; `doom_names` | Suggested | Implemented | Exposed (Explore, Create) | Unknown codes keep only their code |
+| Music with the WAD's AdLib instruments | same; `doom_opl`, `doom_adlib` | Instruments ARCHIVE DECODED; voice sharing ENGINE-SOURCE BACKED; sound SYNTHETIC | Implemented | Exposed (Explore, audio export, Create audio tracks) | Own chip model, close to Chocolate Doom but not exact |
 | Light levels (`COLORMAP`) | same | ARCHIVE DECODED; one table PIXEL VERIFIED on one sprite | Implemented (`decode_colormaps`) | Not exposed | Deferred: needs a brightness control for full-colour previews. Owner's agreement pending |
-| MUS music as MIDI; stored MIDI kept as it is | same; `doom_music` | Notes and timing ARCHIVE DECODED; soundfont playback SYNTHETIC | Implemented | Exposed (piano roll, soundfonts, MIDI export) | No MUS file made by id has been read. `GENMIDI` instruments not read |
+| MUS music as MIDI; stored MIDI kept as it is | same; `doom_music` | Notes and timing ARCHIVE DECODED; soundfont playback SYNTHETIC | Implemented | Exposed (piano roll, soundfonts, MIDI export) | All 35 songs of Doom II read |
 | Wall textures assembled from patches | same; `doom_textures` | Recipes ARCHIVE DECODED; drawing ENGINE-SOURCE BACKED | Implemented | Exposed (Explore, Create) | Not compared with a running game |
 | Levels, PC speaker sounds, `GENMIDI`/`DMXGUS`, demos, PWADs | same | UNSUPPORTED | Not implemented | Listed as unsupported in Coverage | Deferred: outside the agreed scope |
 | "Use in Create" for an object's animation package, also for games from ScummBucketBridge | `workbench.show_media` | Not applicable | Not applicable | Exposed | Create's own asset list already offered these; the Explore button was disabled |

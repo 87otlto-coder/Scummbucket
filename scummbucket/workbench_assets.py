@@ -30,6 +30,7 @@ CATEGORIES = {
     "Room variant components": "room_variant_component",
     "Characters": "character", "Creatures": "creature", "Animated props": "animated_prop",
     "Environmental effects": "environmental_effect", "Special-purpose sprites": "special_purpose_sprite",
+    "Wall and floor textures": "surface_texture", "Interface pictures": "interface_picture",
 }
 
 

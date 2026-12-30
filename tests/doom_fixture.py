@@ -73,3 +73,42 @@ def game(*, level="MAP01", extra=(), sprites=None, titlepic=True):
         ("TEXTURE1", recipes(("BRICK", 4, 4, [(0, 0, 0), (1, 1, 1)]), ("LOST", 4, 4, [(0, 0, 2)]))),
         *extra,
     ]
+
+
+def operator(flags=0x21, attack=0xF0, sustain=0x0F, waveform=0, scale=0, level=0):
+    return bytes([flags, attack, sustain, waveform, scale, level])
+
+
+def bank(**changes):
+    """An AdLib bank of 175 equal instruments: one sine carrier, modulator silent. ``changes``: number -> the 36 bytes of one instrument."""
+    voice = operator(level=63) + b"\0" + operator() + b"\0" + struct.pack("<h", 0)
+    plain = struct.pack("<HBB", 0, 128, 0) + voice + voice
+    rows = [changes.get(f"i{number}", plain) for number in range(175)]
+    return b"#OPL_II#" + b"".join(rows) + b"".join(f"Tone {number}".encode().ljust(32, b"\0") for number in range(175))
+
+
+def program(*, states=None, things=True):
+    """A made-up DOS program with tables of Doom's shape. The imp's states are 1 to 13; nothing is taken from a game."""
+    names = ["TROO", "BAL1", "PUNG", "LAMP"] + [f"X{number:03}" for number in range(60)]
+    rows = [(0, 0, -1, 0)]                                                  # sprite, frame, tics, next state
+    rows += [(0, 0, 10, 2), (0, 1, 10, 1)]                                  # 1: stand
+    rows += [(0, 0, 3, 4), (0, 0, 3, 5), (0, 1, 4, 3)]                      # 3: walk
+    rows += [(0, 4, 8, 7), (0, 3 | 0x8000, 6, 3)]                           # 6: attack, back into the walk
+    rows += [(0, 8, 5, 9), (0, 9, -1, 0)]                                   # 8: death, stays
+    rows += [(0, 2, 7, 11), (0, 3, 7, 0)]                                   # 10: a sequence that only code would start
+    rows += [(3, 0, 4, 13), (3, 1, 4, 12)]                                  # 12: a lamp
+    rows += [(2, 0, 1, 14), (2, 0, 1, 15), (2, 1, 1, 16), (2, 1, 4, 17), (2, 2, 4, 14)]    # 14: a weapon: ready, up, down, attack
+    if states:
+        rows = states(rows)
+    rows += [(4 + number % 60, 0, -1, 0) for number in range(320 - len(rows))]
+    table = b"".join(struct.pack("<IIiIIii", sprite, frame, tics, 0, follow, 0, 0) for sprite, frame, tics, follow in rows)
+
+    def thing(number, spawn, see=0, death=0, melee=0, missile=0, flags=0):
+        fields = [number, spawn, 60, see, 0, 8, 0, 0, 0, 0, melee, missile, death, 0, 0, 8, 1 << 20, 1 << 20, 100, 0, 0, flags, 0]
+        return struct.pack("<23i", *fields)
+
+    things = (thing(3001, 1, see=3, death=8, melee=6, missile=6) + thing(34, 12) + b"".join(thing(100 + n, 20 + n) for n in range(60))) if things else b""
+    weapons = struct.pack("<6i", 5, 15, 16, 14, 17, 0) * 8
+    cycles = b"".join(struct.pack("<i9s9si", *row) for row in ((0, b"NUKAGE3", b"NUKAGE1", 8), (1, b"FALL9", b"FALL1", 8))) + b"\xff" * 26
+    return (b"MZ" + b"\x90" * 62 + weapons + b"\xff" * 64 + table + b"\xff" * 64 + things + b"\xff" * 64
+            + b"".join(name.encode() + b"\0\xee\xee\xee" for name in names) + b"\0" * 8 + cycles)

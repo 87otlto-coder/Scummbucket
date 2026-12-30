@@ -16,7 +16,8 @@ from .asset_coverage import make_media_manifest, requested_exports, sweep
 from .asset_media import pack_media_manifests, validate_media
 from .audio_media import export_audio_manifest
 from .costume_batch import export_costumes
-from .doom_wad import Wad, is_wad_input
+from .doom_import import VERSION as DOOM_VERSION, build_library, open_game
+from .doom_wad import TITLES as DOOM_TITLES, Wad, is_wad_input
 from .game_archive import open_archive
 from .music import parse_sbl, pcm_wave, sound_rendition_chunks
 from .room_delivery import export_rooms
@@ -55,14 +56,17 @@ def import_receipt(catalogue_path):
                 and isinstance(receipt.get("source"), str)):
             raise OutdatedImport(receipt["source"])
         raise ValueError("Expected a Workbench game-file import receipt")
-    if sha256(catalogue_path.read_bytes()).hexdigest() != receipt.get("catalogue_sha256"):
+    payload = catalogue_path.read_bytes()
+    if sha256(payload).hexdigest() != receipt.get("catalogue_sha256"):
         raise ValueError("Imported catalogue differs from the recorded import")
+    if receipt.get("doom_version") != DOOM_VERSION and json.loads(payload).get("game") in DOOM_TITLES and isinstance(receipt.get("source"), str):
+        raise OutdatedImport(receipt["source"])
     return receipt
 
 
 def checked_archive(source):
     if is_wad_input(source):
-        return Wad.open(source)
+        return open_game(source)
     archive = open_archive(source)
     if not isinstance(archive, V4Archive) and archive.report["status"] != "success":
         diagnostics = archive.report["diagnostics"]
@@ -193,8 +197,6 @@ def import_mi2(source, archive, workspace, library, costume_manifest, report=lam
 
 def import_wad(source, wad, library, pak_notes, report):
     """Fill the new folder ``library`` from a Doom WAD, with the same receipt and coverage files as the SCUMM imports."""
-    from .doom_import import build_library
-
     failed = build_library(wad, library, lambda done, total: report(
         f"Decoding pictures, sprites and sounds… {done:,} of {total:,} entries", 0.02 + 0.68 * done / max(1, total)))
     report("Validating the source provenance and media hashes…", 0.70)
@@ -208,7 +210,8 @@ def import_wad(source, wad, library, pak_notes, report):
     (library / "import-coverage.json").write_text(json.dumps(catalogue["coverage"], indent=2), encoding="utf-8")
     (library / "game-import.json").write_text(json.dumps({
         "schema": IMPORT_SCHEMA, "source": str(source), "catalogue_sha256": sha256(path.read_bytes()).hexdigest(),
-        "asset_count": len(catalogue["assets"]), **validation, "decode_failures": len(failed),
+        "asset_count": len(catalogue["assets"]), **validation, "decode_failures": len(failed), "doom_version": DOOM_VERSION,
+        "sprite_animations": catalogue["coverage"]["sprite_animations"],
         "unavailable_costume_selections": 0, **pak_notes}, indent=2), encoding="utf-8")
 
 
@@ -250,7 +253,8 @@ def build_import(path, cache, progress=lambda message: None, pak_cache=None):
 
     report("Checking original game files…", 0.0)
     archive = checked_archive(source)
-    key = sha256(json.dumps([IMPORT_SCHEMA, str(source), archive.sources], sort_keys=True).encode()).hexdigest()
+    version = [DOOM_VERSION] if isinstance(archive, Wad) else []
+    key = sha256(json.dumps([IMPORT_SCHEMA, str(source), archive.sources, *version], sort_keys=True).encode()).hexdigest()
     target, locked = library_folder(cache, key)
     notes = {"inaccessible_cache_folders": locked} if locked else {}
     if locked:

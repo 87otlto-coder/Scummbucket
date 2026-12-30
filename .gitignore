@@ -16,6 +16,7 @@ dist/
 *.wad
 *.WAD
 *.mus
+*.op2
 *.pak
 *.GRA
 *.ROM
